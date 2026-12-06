@@ -60,7 +60,7 @@ The refusal is the whole of what a caller needs.
 ```text
 error[APPROVAL]: This run costs $0.15 for 476 characters at $0.30 per 1,000 characters. No terminal is here to approve it.
   hint: Run decktalk narrate --spend to approve that cost, or decktalk narrate --no-spend to play a placeholder wherever a take is missing.
-  docs: https://docs.decktalk.ai/reference/errors/APPROVAL
+  docs: https://docs.decktalk.ai/reference/errors#APPROVAL
 ```
 
 `--json` also turns every prompt off, so a caller that reads the output never blocks on a question it
@@ -96,7 +96,7 @@ lists every event and its fields.
 
 Every run appends the same lines to `build/events/<run>.jsonl` whether `--events` was passed or not,
 and the first line names that file. So a job that backgrounds a build can follow the file, and
-`decktalk status --json` lists any run whose file is still open under `runs`.
+`decktalk status --json` lists the unfinished run that holds the build directory under `runs`.
 `[events] keep_runs` prunes the oldest, and keeps twenty runs by default.
 
 ## The exit codes a job gates on
@@ -216,7 +216,7 @@ limit that suits one machine is wrong on the next:
 ```text
 error[INPUT]: decktalk.toml: 'record.concurrency' is machine-scoped, so it belongs in this machine's file, where the machine that runs the build states what it runs.
   hint: Remove it from decktalk.toml and run `decktalk config set record.concurrency <value> --scope machine`.
-  docs: https://docs.decktalk.ai/reference/errors/INPUT
+  docs: https://docs.decktalk.ai/reference/errors#INPUT
 ```
 
 Each also has its environment variable, such as `DECKTALK_RECORD_CONCURRENCY`, which is how a job
@@ -224,7 +224,6 @@ sets one for a container it does not keep.
 
 ## A GitHub Actions job
 
-{/* install-docs:ci-workflow:start */}
 ```yaml .github/workflows/video.yml
 name: video
 
@@ -245,10 +244,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@v0.11.3
-        with:
-          run-install: false
-      - run: pixi global install -c https://prefix.dev/jcbcodes/decktalk -c conda-forge decktalk
+      - run: pipx install decktalk
       - id: decktalk
         run: echo "version=$(decktalk --version)" >> "$GITHUB_OUTPUT"
       - name: Cache Chromium and ffmpeg
@@ -278,18 +274,16 @@ jobs:
           path: ${{ env.DECKTALK_PROJECT }}/build/final/*.mp4
           archive: false
 ```
-{/* install-docs:ci-workflow:end */}
 
 The job runs on every push to `main` and on every pull request, and its token can read the
 repository and nothing more. Each action is named by its release tag. To pin an action to a
 commit, as DeckTalk's own workflows do, write the commit the tag names in place of the tag, with the
-tag in a comment beside it. setup-pixi installs the newest Pixi in `~/.pixi/bin`, puts that folder
-on PATH and installs no workspace of its own, so `pixi global install` puts `decktalk` beside it, from DeckTalk's channel with
-conda-forge for its Python, Node and Playwright.
+tag in a comment beside it. GitHub's hosted runners carry pipx and a Python DeckTalk admits, so
+`pipx install decktalk` puts `decktalk` on PATH with no setup action before it.
 
-`pixi global install` takes the newest final release the channel holds, and the tool cache is
+`pipx install decktalk` takes the newest final release PyPI holds, and the tool cache is
 keyed on the version `decktalk --version` prints as well as on the runner. To hold the job to one
-release, write `"decktalk==<version>"` with a version from the [changelog](/changelog). Each
+release, name it, as `pipx install decktalk==0.6.0` does, with a version from the [changelog](https://github.com/jacobcbeaudin/decktalk/blob/main/CHANGELOG.md). Each
 DeckTalk version pins its own ffmpeg build and installs with the Playwright release that chooses its
 Chromium, so a new version starts from an empty cache and fetches the builds it wants, rather than
 restoring the ones the last version used. `decktalk install` fetches anything the restored cache
@@ -311,7 +305,7 @@ that runs `decktalk-voice` beside it gets every missing take voiced under the sa
 
 A project with a render section names a program, and the runner refuses it as any machine does by
 default: `record.programs` is `refuse`, and `ask` refuses too without a terminal, so the build is
-refused before its first stage with [`INPUT`](/reference/errors/INPUT). A job whose project's programs you have read
+refused before its first stage with [`INPUT`](/reference/errors#INPUT). A job whose project's programs you have read
 allows them with `DECKTALK_RECORD_PROGRAMS: run` in the build step's `env`. Never set it on a job that
 builds a fork's pull request, because the program runs with the job's rights.
 [Programs a project names](/reference/trust#programs-a-project-names) says why.
@@ -349,7 +343,7 @@ job is handed nothing at all. A project that keeps the id out of the file hands 
 
 A run with `--no-spend` plays every take on disk and never builds a voice that bills, so it reads no
 key. Each turn whose take is missing plays a placeholder and is reported as
-[`TAKE_MISSING`](/reference/findings/TAKE_MISSING), once per turn, which is once per section when one
+[`TAKE_MISSING`](/reference/findings#TAKE_MISSING), once per turn, which is once per section when one
 voice reads it, with the command that buys its take. A free provider is the exception: once a voice
 is named it makes the missing takes, and when its server is not running each turn plays a placeholder whose finding says to start it rather than to buy anything. That finding is a warning, because the film is still a whole film with estimated timing in that
 section, so the default `--fail-on error` builds it and exits 0 and the finding sits in
@@ -365,13 +359,13 @@ A pull request from a fork runs the fork's page on your runner. Under the defaul
 A hosted runner has no GPU that Chromium can use, so every frame is drawn in software and a recording
 takes longer. It does not land a reveal any later. The recorder steps the section clock one frame at
 a time and draws each frame at its own second, so a reveal shows on the same frame on a hosted runner
-as on your own machine, and [`CUE_OFF`](/reference/findings/CUE_OFF) fails the job above exactly as
+as on your own machine, and [`CUE_OFF`](/reference/findings#CUE_OFF) fails the job above exactly as
 it fails a build on your desk. DeckTalk's own end-to-end suite holds every reveal to its frame on
 every runner it runs on.
 
 A slower runner does have limits. One call into a page that takes longer than
 `record.page_deadline_seconds`, 15 seconds by default, stops the run with a
-[`TOOL`](/reference/errors/TOOL) error naming the section and the frame. A recording more than
+[`TOOL`](/reference/errors#TOOL) error naming the section and the frame. A recording more than
 `record.deadline_slowdown` times slower, 30 by default, than this machine's
 `record.chunk_startup_seconds` and `record.step_seconds` stops the same way. A chunk whose renderer
 crashed is recorded again in a fresh page up to `record.renderer_retries` times, once by default.
@@ -408,7 +402,7 @@ A build that does not spend runs with no network at all after these three steps.
 
 The starter's page points its KaTeX tags at the engine's path. A page of your own that points them
 anywhere else leaves its equations as plain text offline, and the run reports
-[`PAGE_KATEX_MISSING`](/reference/findings/PAGE_KATEX_MISSING).
+[`PAGE_KATEX_MISSING`](/reference/findings#PAGE_KATEX_MISSING).
 
 ```html deck/index.html
 <link rel="stylesheet" href="/__decktalk/katex/katex.min.css">
@@ -416,7 +410,7 @@ anywhere else leaves its equations as plain text offline, and the run reports
 ```
 
 Anything else a page loads from another origin is reported as
-[`PAGE_CDN_ASSET`](/reference/findings/PAGE_CDN_ASSET), which is the one finding that names a file an
+[`PAGE_CDN_ASSET`](/reference/findings#PAGE_CDN_ASSET), which is the one finding that names a file an
 offline build would not have. Put the file beside the page and the deck is self-contained.
 
 ## Related

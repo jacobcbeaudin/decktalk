@@ -7,14 +7,15 @@ could have.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
 
-from decktalk.artifacts import CueTimes, RecordingLog, stored
+from decktalk.artifacts import CueTimes, RecordingLog, file_digest, stored
 from decktalk.errors import NotBuiltError
 from decktalk.inputs import Inputs, PageSection, RenderSection
-from decktalk.results import CueTime, SectionCues
+from decktalk.results import CueTime, SectionCues, Word
 from decktalk.stages.record.capture import (
     Part,
     moved,
@@ -28,6 +29,7 @@ from decktalk.stages.record.capture import (
 )
 from support.pages import TWO_SCENE_PAGE, a_recording
 from support.projects import load_project
+from support.takes import a_take, narrated
 
 TOML = """
 [project]
@@ -74,8 +76,8 @@ def render_of(inputs: Inputs, number: int) -> RenderSection:
     return found
 
 
-def cue_times() -> CueTimes:
-    row = CueTime(id="1.1:open", phrase="one", seconds=1.5, nudge_seconds=0.0)
+def cue_times(seconds: float = 1.5) -> CueTimes:
+    row = CueTime(id="1.1:open", phrase="one", seconds=seconds, nudge_seconds=0.0)
     return CueTimes(sections=(SectionCues(section=1, key="01", estimated=False, cues=(row,)),))
 
 
@@ -154,6 +156,116 @@ def test_a_newer_engine_records_again_what_an_older_one_recorded(
     before = made_from(inputs, 1)
     monkeypatch.setattr(stored, "ENGINE_VERSION", "999.0.0")
     assert moved(before, made_from(inputs, 1)) == (part_key(Part.ENGINE),)
+
+
+def test_a_cue_that_lands_on_another_second_moves_the_key(tmp_path: Path) -> None:
+    """The page fires each reveal at its cue's second, so a recording made for other seconds shows them late."""
+    inputs = a_project(tmp_path)
+    section = section_of(inputs, 1)
+    before = page_made_from(inputs, section, cue_times(), 10.0, ())
+    assert moved(before, page_made_from(inputs, section, cue_times(), 10.0, ())) == ()
+    assert moved(before, page_made_from(inputs, section, cue_times(2.0), 10.0, ())) == (part_key(Part.CUES),)
+
+
+def test_a_section_that_runs_another_length_moves_the_key(tmp_path: Path) -> None:
+    inputs = a_project(tmp_path)
+    section = section_of(inputs, 1)
+    before = page_made_from(inputs, section, None, 10.0, ())
+    assert moved(before, page_made_from(inputs, section, None, 10.04, ())) == (part_key(Part.LENGTH),)
+
+
+def test_another_frame_size_moves_the_key(tmp_path: Path) -> None:
+    """A recording of the wide frame scaled into a square film is not the page drawn square."""
+    wide = a_project(tmp_path)
+    square = a_project(tmp_path / "other", TOML + '\n[video]\nsize = "square"\n')
+    assert moved(made_from(wide, 1), made_from(square, 1)) == (part_key(Part.FRAME),)
+
+
+def test_another_colour_scheme_moves_the_key(tmp_path: Path) -> None:
+    light = a_project(tmp_path)
+    dark = a_project(tmp_path / "other", TOML + '\n[record]\ncolor_scheme = "dark"\n')
+    assert moved(made_from(light, 1), made_from(dark, 1)) == (part_key(Part.COLOUR),)
+
+
+def test_a_section_s_own_query_parameters_move_the_key(tmp_path: Path) -> None:
+    """A section that states its own cue seconds opens another address, which the resolved cues say nothing about."""
+    plain = a_project(tmp_path)
+    own = TOML.replace('scene = "1"\n', 'scene = "1"\nparams = { cues = "1.1:open@9" }\n', 1)
+    stated = a_project(tmp_path / "other", own)
+    assert moved(made_from(plain, 1), made_from(stated, 1)) == (part_key(Part.ADDRESS),)
+
+
+def test_the_same_words_timed_again_move_the_key(tmp_path: Path) -> None:
+    """The page is handed every word's span, so a take voiced again with the same text draws its words elsewhere."""
+    inputs = a_project(tmp_path)
+    take = a_take(1, spoken="one")
+    narrated(inputs, take, words={1: (Word(word="one", start=0.0, end=0.4),)})
+    before = made_from(inputs, 1)
+    assert moved(before, made_from(inputs, 1)) == ()
+    narrated(inputs, take, words={1: (Word(word="one", start=0.2, end=0.6),)})
+    assert moved(before, made_from(Inputs.load(tmp_path, environ={}), 1)) == (part_key(Part.WORDS, "1.1"),)
+
+
+def test_a_page_saved_while_it_was_recorded_is_logged_as_the_page_the_plan_read(tmp_path: Path) -> None:
+    """Chromium loaded the page the plan read, so logging the saved one would keep the old picture for the new page."""
+    inputs = a_project(tmp_path)
+    picture = tmp_path / "deck" / "one.png"
+    picture.write_bytes(b"first")
+    section = section_of(inputs, 1)
+    recorded = RecordingLog(
+        section=1,
+        made_from=page_made_from(inputs, section, cue_times(), 10.0, ("deck/one.png",)),
+        recording=a_recording(requested_seconds=10.0, assets=("deck/index.html", "deck/one.png")),
+    )
+    job = plan_job(inputs, section, cue_times(), 10.0)
+    job.log_path.parent.mkdir(parents=True, exist_ok=True)
+    recorded.write(job.log_path)
+    job = plan_job(inputs, section, cue_times(), 10.0)
+    (tmp_path / "deck" / "index.html").write_text(TWO_SCENE_PAGE.replace("one</p>", "one more</p>"), encoding="utf-8")
+    picture.write_bytes(b"second")
+    assert job.made_from_now(inputs, ("deck/index.html", "deck/one.png")) == job.made_from
+    after = plan_job(inputs, section, cue_times(), 10.0)
+    assert set(moved(job.made_from, after.made_from)) == {part_key(Part.SCENE), part_key(Part.FILE, "deck/one.png")}
+
+
+def test_the_log_counts_the_files_the_page_loaded_this_time(tmp_path: Path) -> None:
+    """A file the last recording never loaded joins the parts, and one the page stopped loading leaves them."""
+    inputs = a_project(tmp_path)
+    for name in ("old.png", "new.png"):
+        (tmp_path / "deck" / name).write_bytes(name.encode())
+    section = section_of(inputs, 1)
+    job = plan_job(inputs, section, cue_times(), 10.0)
+    job.log_path.parent.mkdir(parents=True, exist_ok=True)
+    RecordingLog(
+        section=1,
+        made_from=job.made_from,
+        recording=a_recording(requested_seconds=10.0, assets=("deck/index.html", "deck/old.png")),
+    ).write(job.log_path)
+    job = plan_job(inputs, section, cue_times(), 10.0)
+    assert part_key(Part.FILE, "deck/old.png") in job.made_from
+    logged = job.made_from_now(inputs, ("deck/index.html", "deck/new.png"))
+    assert logged == page_made_from(inputs, section, cue_times(), 10.0, ("deck/new.png",))
+
+
+def test_a_file_saved_during_a_first_recording_is_recorded_again_on_the_next_run(tmp_path: Path) -> None:
+    """A first recording's plan knows no file the page loads, so a save after it is told by the file's own time."""
+    inputs = a_project(tmp_path)
+    still, saved = tmp_path / "deck" / "still.png", tmp_path / "deck" / "saved.png"
+    still.write_bytes(b"still")
+    saved.write_bytes(b"first")
+    section = section_of(inputs, 1)
+    job = plan_job(inputs, section, cue_times(), 10.0)
+    saved.write_bytes(b"second")
+    os.utime(saved, ns=(job.planned_ns + 1, job.planned_ns + 1))
+    loaded = ("deck/index.html", "deck/still.png", "deck/saved.png")
+    logged = job.made_from_now(inputs, loaded)
+    assert logged[part_key(Part.FILE, "deck/still.png")] == file_digest(still)
+    job.log_path.parent.mkdir(parents=True, exist_ok=True)
+    RecordingLog(section=1, made_from=logged, recording=a_recording(requested_seconds=10.0, assets=loaded)).write(
+        job.log_path
+    )
+    after = plan_job(inputs, section, cue_times(), 10.0)
+    assert moved(logged, after.made_from) == (part_key(Part.FILE, "deck/saved.png"),)
 
 
 def test_a_line_names_what_a_change_caused_and_not_what_followed_from_it() -> None:

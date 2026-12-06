@@ -12,6 +12,8 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import time
 import types
 import urllib.request
 from collections.abc import Callable, Generator, Mapping
@@ -24,6 +26,7 @@ import pytest
 from filelock import FileLock, Timeout
 
 import decktalk
+import decktalk.project as project_module
 from decktalk.errors import ApprovalRequired, Cancel, ErrorCode, InputError, ProjectLocked
 from decktalk.events import Event, Level, RunLog
 from decktalk.files import replace_all
@@ -49,7 +52,7 @@ from decktalk.results import (
 from decktalk.results import Layer as SettingLayer
 from decktalk.settings import ToolsConfig
 from decktalk.speech import PROVIDERS, SpeechFactory, SpeechProviders
-from decktalk.speech.sound import SoundProviders, SoundRequest
+from decktalk.speech.sound import SoundRequest
 from decktalk.stages.table import CALLS
 from support.costs import a_cost
 from support.fakes import FAKE_VOICE_NAME, FakeChromium, FakeVoice, stand_in, stand_in_sounds
@@ -426,7 +429,6 @@ def test_force_through_the_facade_never_buys_again_and_each_replace_flag_does(
         cwd=tmp_path,
         toolchain=Toolchain(tools=ToolsConfig(cache_dir=str(tmp_path / "cache"))),
         speech_providers=SpeechProviders(factories=voices.table),
-        sound_providers=SoundProviders(factories=sounds.table),
     )
     monkeypatch.setattr(audio, "sound_end", lambda _path, **_levels: 0.8)
     project = decktalk.open(tmp_path, machine=machine, threshold=Threshold(stop_on=None))
@@ -623,6 +625,28 @@ def test_a_second_writer_is_refused_while_the_first_holds_the_build(tmp_path: Pa
         project.cue()
     assert refused.value.code is ErrorCode.LOCKED
     assert "process 1, run abc" in str(refused.value)
+
+
+@pytest.mark.usefixtures("fake_stages")
+def test_a_writer_waits_out_a_lock_held_for_an_instant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`status` takes the lock for a moment to see whether a run still holds it, and a build must not be refused."""
+    project = a_project(tmp_path)
+    build = project._inputs.workspace.build
+    build.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(project_module, "LOCK_WAIT_SECONDS", 30.0)
+    taken = threading.Event()
+
+    def probe() -> None:
+        with FileLock(build / LOCK_FILE):
+            taken.set()
+            time.sleep(0.05)
+
+    holder = threading.Thread(target=probe)
+    holder.start()
+    taken.wait()
+    project.cue()
+    holder.join()
+    assert free(build)
 
 
 @pytest.mark.usefixtures("fake_stages")

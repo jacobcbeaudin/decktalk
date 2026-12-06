@@ -103,8 +103,10 @@ and agree. It looks in two places, in this order:
 2. The take store, [`narration.store_dir`](/reference/configuration#narration), a folder outside every
    project where this machine keeps a second copy of every take it buys. It is on by default, in the
    per-user data folder, and `decktalk config set narration.store_dir DIR --scope machine` moves it.
-   It is written once per take, so a re-buy with `--replace-voiced` changes this project's takes
-   directory and never the take another project plays. It holds the spoken words of every script
+   A take bought again with `--turn`, `--take` or `--replace-voiced` is written here too, and the
+   pair it replaces is set aside in the store's own `rejected/` folder, so a later run is never
+   handed back the take you turned down. Another project that plays the same take keeps the copy in
+   its own takes directory. It holds the spoken words of every script
    voiced on this machine, so keep it out of a synced or shared folder. Two projects that need the
    same take buy it once: a run that finds a good copy in the store once its turn comes copies it in
    rather than buying it again, and one that finds another run still buying waits as long as one whole
@@ -206,7 +208,7 @@ refused over them.
 
 `decktalk status` reads the project and writes only its run's events file. It is the one call that says what is on disk
 and whether that is still true. The one thing it judges is a file the project names and has not got,
-which is a [`FILE_MISSING`](/reference/findings/FILE_MISSING) error and the only way it exits 1.
+which is a [`FILE_MISSING`](/reference/findings#FILE_MISSING) error and the only way it exits 1.
 
 ```console
 decktalk status
@@ -289,8 +291,8 @@ Two fields carry the two caches.
 `decktalk build` whenever anything on disk is stale, and `decktalk verify` when the film on disk has
 not been measured. It is null once the film on disk is the one the last build measured, because then
 there is nothing to do. It is also null when the takes directory holds none of the takes the project
-played, which `status` says in one warning line, because a build would buy those takes again. `runs` lists any run whose events file is
-still open, which is how a caller finds a build it started in the background.
+played, which `status` says in one warning line, because a build would buy those takes again. `runs` lists the unfinished run
+that holds the build directory, which is how a caller finds a build it started in the background.
 
 ## A build that finds nothing changed
 
@@ -342,7 +344,7 @@ decktalk build --force --no-spend
 `--replace-voiced` spends money on words you already paid for. With
 `--spend` it voices each section it names again and plays the new take. Without it, a run that does
 not spend plays every voiced take on disk and puts a placeholder only where a take is missing, reporting
-each such section as [`TAKE_MISSING`](/reference/findings/TAKE_MISSING), so a film you have already
+each such section as [`TAKE_MISSING`](/reference/findings#TAKE_MISSING), so a film you have already
 voiced rehearses its new section for nothing. `--replace-voiced --no-spend` plays placeholders in
 place of the voiced takes for that one run, and the voiced takes stay on disk for the next. A voice
 that bills nothing, such as `dtsp`, voices each section it names again with or without `--spend`.
@@ -400,9 +402,8 @@ aside in the takes directory's `rejected/` folder as `<digest>.1.mp3` with its w
 `<digest>.1.words.json`, then `.2` for the next, and the run says where it went. To play a rejected
 take again, move its pair back over the take as `<digest>.mp3` and `<digest>.words.json`, after
 setting that pair aside the same way if you want to keep it, and run `decktalk narrate`. The take
-store keeps the take it first held, because another project may play it, so it holds the first take
-of that turn and not the new one: commit the takes directory once you keep a new take, because a
-takes directory that lost it is filled from the store with the first.
+store takes the new take as well and sets its old pair aside in its own `rejected/` folder, so a
+takes directory that lost the new take is filled from the store with the take you kept.
 
 `--replace-voiced` sets aside every voiced take it replaces the same way.
 
@@ -447,11 +448,16 @@ stage, run that stage alone and the two after it that read what it wrote.
 |---|---|
 | A slide moved and the script did not | `decktalk record --section N`, then `decktalk assemble`, then `decktalk verify --section N` |
 | A cue phrase moved | `decktalk cue`, then `decktalk record --section N`, then `decktalk assemble` |
+| A section was voiced again | `decktalk cue`, then `decktalk record --section N`, then `decktalk assemble` |
 | A clip section's file, `[transition]` or a `[mix]` level moved | `decktalk assemble`, then `decktalk verify` |
 | A sound effect's prompt moved | `decktalk score --spend`, then `decktalk assemble` |
 
 `--from STAGE` and `--to STAGE` do the same thing through `build`, which is the way to say it when
 the span is more than one stage.
+
+`cue` cannot be left out after a `narrate` or an edit to `cues.json`. `record` and `assemble` refuse
+cue times that were resolved from other words or other rows, naming `decktalk cue`, and `verify`
+reports them as [`CUE_STALE`](/reference/findings#CUE_STALE).
 
 ```console
 decktalk build --from record --to assemble

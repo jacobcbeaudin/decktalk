@@ -15,24 +15,27 @@ verdict is remembered by the stat of both files, inode, size and both change tim
 file rewritten since is hashed again. One instance therefore serves a project for its whole life,
 across runs and threads, and nothing else about the places is remembered.
 
-A voiced take is written to the take store first and the takes directory second, once per take: a
-store that holds a good copy keeps it, so a take voiced again on request changes this project's
-takes directory and never the take another project plays. Voicing holds the store's lock on that
-take, the operating system's own through `filelock`, so two runs on one machine voice one take once:
-the second waits for the lock as long as one whole take request can run, every attempt
-`[narration] timeout_seconds` long and `[narration] retries` waits between them, and keeps the copy
-the first left, and it is refused when the wait runs out. Before the voice is asked, each place the take will
-be written is made and proved writable, so a place that cannot hold it is refused before anything is
-paid.
+A voiced take is written to the take store first and the takes directory second. A take voiced again
+on request replaces the store's copy as well, so a project whose takes directory is lost gets back
+the take it chose and not the one it rejected. Another project that plays the same take holds its own
+copy in its own takes directory, which is looked in first, so it goes on playing what it played.
+Voicing holds the store's lock on that take, the operating system's own through `filelock`, so two
+runs on one machine voice one take once: the second waits for the lock as long as one whole take
+request can run, every attempt `[narration] timeout_seconds` long and `[narration] retries` waits
+between them, and keeps the copy the first left, and it is refused when the wait runs out. Before the
+voice is asked, each place the take will be written is made and proved writable, so a place that
+cannot hold it is refused before anything is paid.
 
 Nothing is ever deleted. A damaged copy is moved aside as `<name>.unreadable`, or as
 `<name>.<n>.unreadable` with the first number free for both files, in the same step that a good copy
-replaces it, and it is put back when that write fails. A good copy in the takes directory that a run
-was told to replace is a rejected take: it is moved into the takes directory's `rejected/` folder as
-`<digest>.<n>`, with the first number from 1 free for both files, in the same step that the take
-voiced again replaces it, so moving the pair back under its digest plays it again. When no place holds
-a good copy and one holds a damaged copy, the take is refused with the sentence a paid record is
-refused with, because the next step would voice it again. A pair whose words file records no audio
+replaces it, and it is put back when that write fails. A good copy that a run was told to replace is
+a rejected take: it is moved into its own place's `rejected/` folder as `<digest>.<n>`, with the first
+number from 1 free for both files, in the same step that the take voiced again replaces it, so moving
+the pair back under its digest plays it again. When no place holds a good copy and one holds a damaged
+copy with its audio there, the take is refused with the sentence a paid record is refused with, because
+the next step would voice it again. Audio with no words file beside it is such a copy, because the
+audio is the part that was paid for. A words file with no audio vouches for nothing, so its take is
+bought again as one no place holds is. A pair whose words file records no audio
 print was written before the print and can never be told good, so it counts as no copy: its take is
 bought again as one no place holds is, and the old pair is moved aside when the new one is written.
 """
@@ -126,7 +129,7 @@ class TakeFiles:
     _workspace: Workspace | None = field(default=None, repr=False, compare=False)
 
     def refusal(self, section: int) -> InputError | None:
-        """The paid record's refusal when a place holds both files of a damaged copy and none a good one, else None."""
+        """The paid record's refusal when a place holds the audio of a damaged copy and none a good one, else None."""
         if self.held or self._fault is None or self._workspace is None:
             return None
         return _damaged(self._workspace, section, self.digest, *self._fault)
@@ -185,7 +188,7 @@ class TakePlaces:
         copies = [self._judge(place, digest, whole=False) for place in self._places]
         takes = copies[0]
         good = next((copy for copy in copies if copy.good), None)
-        fault = next(((copy.place, copy.why()) for copy in copies if copy.pair and copy.damaged), None)
+        fault = next(((copy.place, copy.why()) for copy in copies if copy.damaged and copy.audio.is_file()), None)
         shown = good or takes
         return TakeFiles(
             digest,
@@ -224,9 +227,9 @@ class TakePlaces:
 
         Under the store's lock, a whole good copy in either place is kept unless `replacing`, which is
         whether this turn's plan was told to replace its voiced take. Otherwise each place is proved
-        writable, `speak` is asked, `charge` is called, and the pair is written to the store, unless it
-        holds a good copy, then to the takes directory, where a good copy it replaces is set aside as a
-        rejected take first. A charge that raises still leaves the pair, and is raised after it. The
+        writable, `speak` is asked, `charge` is called, and the pair is written to the store and then to
+        the takes directory, and in each a good copy it replaces is set aside as a rejected take first.
+        A charge that raises still leaves the pair, and is raised after it. The
         audio is written under `suffix`, which the voice that speaks it declares for what it returns, and
         its words file records it.
         """
@@ -242,16 +245,17 @@ class TakePlaces:
             if not replacing and (takes.good or (store is not None and store.good)):
                 self._keep(digest, witness, section=section, locked=True)
                 return TakeOutcome.KEPT
-            writes = store if store is not None and not store.good else None
             try:
                 self._preflight(workspace.takes, digest)
-                if replacing and takes.good:
+                if takes.good:
                     self._preflight(workspace.rejected_dir, digest)
             except OSError as failed:
                 raise self._takes_unwritable(digest, failed) from failed
-            if writes is not None:
+            if store is not None:
                 try:
-                    self._preflight(writes.place, digest)
+                    self._preflight(store.place, digest)
+                    if store.good:
+                        self._preflight(_rejected_in(store.place, workspace), digest)
                 except OSError as failed:
                     raise self._store_unwritable(digest, failed) from failed
             speech = speak()
@@ -266,7 +270,7 @@ class TakePlaces:
                     replacing=replacing,
                     suffix=suffix,
                     takes=takes,
-                    store=writes,
+                    store=store,
                 )
         return TakeOutcome.VOICED
 
@@ -450,7 +454,7 @@ class TakePlaces:
     ) -> None:
         """Write the voiced pair to the store when `store` is given, then to the takes directory, then say so.
 
-        A good copy in the takes directory is there only when `replacing`, and it is set aside as a rejected
+        A good copy in either place is there only when `replacing`, and it is set aside as a rejected
         take before the new pair is written, and put back when that write fails. The words file records
         whether the voice sent word times and the model it served, so a take that came with none is whole,
         fingerprinted, and timed by the aligner.
@@ -473,12 +477,12 @@ class TakePlaces:
         stored, unstored = False, None
         if store is not None:
             try:
-                in_store = _replace_pair(pair(store.place), _aside_names(store, audio_name))
+                in_store, _ = _into_place(pair(store.place), store, _rejected_in(store.place, workspace), digest)
                 stored = True
             except OSError as failed:
                 unstored = failed
         try:
-            in_takes, rejected = _into_takes(pair(workspace.takes), takes, workspace.rejected_dir, digest)
+            in_takes, rejected = _into_place(pair(workspace.takes), takes, workspace.rejected_dir, digest)
         except OSError as failed:
             raise self._landed(digest, failed, section=section, replacing=replacing, stored=stored, takes=takes) from (
                 failed
@@ -674,10 +678,15 @@ def _replace_pair(pair: dict[Path, str | bytes], aside: tuple[str, ...]) -> list
     return moved
 
 
-def _into_takes(
+def _rejected_in(store: Path, workspace: Workspace) -> Path:
+    """The folder in the take store a take voiced again sets the store's copy aside in, named as the project's is."""
+    return store / workspace.rejected_dir.name
+
+
+def _into_place(
     pair: dict[Path, str | bytes], takes: _Copy, rejected_dir: Path, digest: str
 ) -> tuple[list[tuple[Path, Path]], list[tuple[Path, Path]]]:
-    """Write a voiced pair into the takes directory over what `takes` holds there, and give back what moved where.
+    """Write a voiced pair into one place over `takes`, the copy it holds, and give back what moved where.
 
     A good copy is there only when it is being replaced, and it is set aside as a rejected take, and a damaged
     one is moved aside as `.unreadable`. A write that fails puts the rejected take back and is raised.

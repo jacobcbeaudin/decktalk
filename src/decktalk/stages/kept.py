@@ -20,6 +20,7 @@ from typing import ClassVar
 
 from pydantic import Field, JsonValue
 
+from decktalk.artifacts import words_beside
 from decktalk.artifacts.stored import Stored, engine_digest, file_digest
 from decktalk.findings import Finding, Model
 from decktalk.inputs import Inputs
@@ -28,7 +29,8 @@ from decktalk.settings import PROJECT_FILE
 from decktalk.stages import score
 
 BUILT: dict[Artifact, Callable[[Inputs], bool]] = {
-    Artifact.TAKES: lambda inputs: inputs.workspace.takes_path.is_file(),
+    # A narrate that stops part-way leaves the take index it reached and no track, so the index alone is not the takes.
+    Artifact.TAKES: lambda inputs: inputs.workspace.takes_path.is_file() and inputs.workspace.narration_path.is_file(),
     Artifact.CUE_TIMES: lambda inputs: inputs.workspace.cue_times_path.is_file(),
     Artifact.RECORDINGS: lambda inputs: all(
         inputs.workspace.recording(section.key).is_file() for section in inputs.document.recorded_sections
@@ -83,10 +85,10 @@ def assemble_digest(inputs: Inputs, options: Mapping[str, JsonValue]) -> str:
     """The digest of everything `assemble` reads, with the options a build runs it with.
 
     The list is deliberately wide: the project file, the script, the cue file, every file the local
-    origin serves, the take index and the joined narration, the cue times, every recording and every
-    generated sound, every setting in force and the engine's own version. A digest that missed an
-    input would ship a film the inputs no longer describe, and one that reads too much costs only a
-    repeated assemble.
+    origin serves, the words file beside every clip, the take index and the joined narration, the
+    cue times, every recording and every generated sound, every setting in force and the engine's
+    own version. A digest that missed an input would ship a film the inputs no longer describe, and
+    one that reads too much costs only a repeated assemble.
     """
     settings = json.dumps(dataclasses.asdict(inputs.settings), sort_keys=True, default=str)
     read = (f"{inputs.relative(path).as_posix()}:{file_digest(path)}" for path in _assemble_reads(inputs))
@@ -139,6 +141,8 @@ def _assemble_reads(inputs: Inputs) -> list[Path]:
     workspace = inputs.workspace
     named = [inputs.root / PROJECT_FILE, inputs.script_path, inputs.cues_path]
     named += [inputs.root / served for served in inputs.served_paths()]
+    # A clip's captions come from the words file beside it, which the origin never serves.
+    named += [words_beside(inputs.path(section.clip)) for section in inputs.document.clip_sections]
     named += [workspace.takes_path, workspace.narration_path, workspace.cue_times_path]
     named += [workspace.recordings_dir, workspace.score_dir, workspace.joined_dir]
     return sorted({found for path in named for found in _files(path)}, key=lambda path: path.as_posix())

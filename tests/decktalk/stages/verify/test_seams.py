@@ -12,6 +12,7 @@ from decktalk.machine.run import Run
 from decktalk.media import audio, frames
 from decktalk.stages.verify.plan import EPSILON
 from decktalk.stages.verify.seams import SEAM_SEARCH_FRAMES, cut_checks, planned_seams, seam_checks, start_checks
+from support.takes import a_take, narrated
 
 from .conftest import PAGES_TOML, SECTION_SECONDS, Measurements, opened
 
@@ -86,9 +87,27 @@ def test_a_start_whose_brightest_luma_is_on_the_black_limit_is_black(
 
 # ---- the cuts -----------------------------------------------------------------------------------
 
+SOUND_END = SECTION_SECONDS - 0.5
+"""Where the sound of a take that is cut early ends, half a second before its audio file does."""
 
-def test_a_cut_that_lands_on_speech_is_an_error(assembled: Callable[..., Inputs], measured: Measurements) -> None:
+
+def cut_early(inputs: Inputs) -> None:
+    """Voice both sections with takes whose audio runs on past the sound end the narration cuts them at."""
+    narrated(
+        inputs,
+        *(
+            a_take(number, seconds=SECTION_SECONDS, sound_end_seconds=SOUND_END, speech_end_seconds=SOUND_END,
+                   tail_seconds=SECTION_SECONDS - SOUND_END)
+            for number in STARTS
+        ),
+    )  # fmt: skip
+
+
+def test_a_take_still_sounding_past_its_sound_end_is_an_error(
+    assembled: Callable[..., Inputs], measured: Measurements
+) -> None:
     inputs = assembled()
+    cut_early(inputs)
     measured.rms_dbfs = -10.0
     with opened(inputs.root) as run:
         rows = cut_checks(inputs, run, inputs.workspace.film, inputs.takes(), STARTS)
@@ -98,10 +117,45 @@ def test_a_cut_that_lands_on_speech_is_an_error(assembled: Callable[..., Inputs]
     assert f"{inputs.settings.verify.cut_max_dbfs:.1f} dBFS" in found[0].message
 
 
+def test_the_level_is_read_from_the_take_itself_in_the_window_after_its_sound_end(
+    assembled: Callable[..., Inputs], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The narration holds silence after every take, so the sound a cut slices is only in the take's own audio."""
+    inputs = assembled()
+    cut_early(inputs)
+    film = inputs.workspace.film
+    read: list[tuple[object, float, float]] = []
+
+    def level(path: object, start: float, seconds: float) -> float:
+        if path != film:
+            read.append((path, start, seconds))
+        return -90.0
+
+    monkeypatch.setattr(audio, "rms_db", level)
+    with opened(inputs.root) as run:
+        cut_checks(inputs, run, film, inputs.takes(), STARTS)
+    window = inputs.settings.verify.cut_window_seconds
+    assert read == [
+        (inputs.take_places.find(a_take(number).digest).audio, SOUND_END, pytest.approx(window)) for number in STARTS
+    ]
+
+
+def test_a_take_that_ends_where_its_sound_does_holds_nothing_a_cut_could_slice(
+    assembled: Callable[..., Inputs], measured: Measurements
+) -> None:
+    inputs = assembled()
+    measured.rms_dbfs = -10.0
+    with opened(inputs.root) as run:
+        rows = cut_checks(inputs, run, inputs.workspace.film, inputs.takes(), STARTS)
+        assert run.findings == []
+    assert [row.speech_dbfs for row in rows] == [audio.RMS_SILENCE_DBFS, audio.RMS_SILENCE_DBFS]
+
+
 def test_a_quiet_cut_says_nothing_and_still_reports_its_level(
     assembled: Callable[..., Inputs], measured: Measurements
 ) -> None:
     inputs = assembled()
+    cut_early(inputs)
     measured.rms_dbfs = -90.0
     with opened(inputs.root) as run:
         rows = cut_checks(inputs, run, inputs.workspace.film, inputs.takes(), STARTS)
@@ -117,6 +171,7 @@ def test_a_cut_whose_level_is_on_the_limit_is_quiet_and_one_over_it_lands_on_spe
 ) -> None:
     """The limit is the loudest a silent cut may be, so a window that reaches it exactly is still silent."""
     inputs = assembled()
+    cut_early(inputs)
     measured.rms_dbfs = inputs.settings.verify.cut_max_dbfs + above
     with opened(inputs.root) as run:
         cut_checks(inputs, run, inputs.workspace.film, inputs.takes(), STARTS)
@@ -143,11 +198,10 @@ def test_the_row_reports_the_step_the_waveform_takes_across_the_cut(
     assert rows[0].step_dbfs == pytest.approx(40.0)
 
 
-def test_a_film_with_no_narration_track_has_no_cut_rows(assembled: Callable[..., Inputs]) -> None:
+def test_a_film_with_no_take_index_has_no_cut_rows(assembled: Callable[..., Inputs]) -> None:
     inputs = assembled()
-    inputs.workspace.narration_path.unlink()
     with opened(inputs.root) as run:
-        assert cut_checks(inputs, run, inputs.workspace.film, inputs.takes(), STARTS) == ()
+        assert cut_checks(inputs, run, inputs.workspace.film, None, STARTS) == ()
 
 
 # ---- the seams ------------------------------------------------------------------------------------

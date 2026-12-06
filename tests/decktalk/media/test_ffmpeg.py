@@ -20,6 +20,7 @@ from decktalk.media import ffmpeg
 from decktalk.media.environment import children_see
 from decktalk.settings import ToolsConfig
 from decktalk.toolchain.cache import cache_dir
+from support.interrupts import aimed_signals, interrupts_raise, press_ctrl_c
 from support.logs import data_of
 
 
@@ -331,6 +332,26 @@ def test_a_stopped_call_says_which_command_was_stopped_and_why(monkeypatch, capl
     assert record.levelname == "WARNING"
     assert data_of(record)["reason"] == reason and data_of(record)["limit"] == limit
     assert data_of(record)["argv"] == "ffmpeg -v error -i stuck.mp4 -"
+
+
+@aimed_signals
+@pytest.mark.usefixtures("tools")
+def test_an_interrupt_that_reaches_python_alone_stops_the_tool_too(monkeypatch):
+    """An interrupt sent to the process and not to its group never reaches the tool, and the call waited it out."""
+    started: list[subprocess.Popen[bytes]] = []
+    began = time.monotonic()
+
+    def working(_cmd: list[str]):
+        with children_see(os.environ):
+            started.append(SPAWN([sys.executable, "-c", "import time; time.sleep(30)"]))
+        return started[0]
+
+    monkeypatch.setattr(ffmpeg, "_spawn", working)
+    with interrupts_raise(), pytest.raises(KeyboardInterrupt):
+        threading.Timer(0.3, press_ctrl_c).start()
+        ffmpeg.run("-i", "long.mp4", "out.mp4")
+    assert started[0].poll() is not None
+    assert time.monotonic() - began < 5
 
 
 @pytest.mark.usefixtures("tools")

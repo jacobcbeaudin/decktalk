@@ -98,7 +98,7 @@ because frequent measured silences unsettle the voice.
 A model that renders no timed pause cannot voice a section that holds one. ElevenLabs renders one
 only on its v2 family, `eleven_multilingual_v2`, `eleven_flash_v2_5`, `eleven_flash_v2`,
 `eleven_turbo_v2_5` and `eleven_turbo_v2`, and v3 and v4 read no `<break>` tag. `check` reports such a section as
-[`SCRIPT_PAUSE_DROPPED`](/reference/findings/SCRIPT_PAUSE_DROPPED), and `narrate` refuses to buy its take
+[`SCRIPT_PAUSE_DROPPED`](/reference/findings#SCRIPT_PAUSE_DROPPED), and `narrate` refuses to buy its take
 rather than drop the pause. A beat is a dash every model reads, so a beat is never refused.
 
 ### What a script may not hold
@@ -117,7 +117,7 @@ the line it sits on.
 error[INPUT]: script.md has 1 thing the voice must not receive:
   line 32: [maybe] inside a paragraph, which becomes a pause nobody asked for
   hint: A direction goes on a line of its own. Inside a paragraph, write [beat] or [pause N] and nothing else.
-  docs: https://docs.decktalk.ai/reference/errors/INPUT
+  docs: https://docs.decktalk.ai/reference/errors#INPUT
 ```
 
 The rule reaches the body of every numbered section and nothing else, so a note in brackets above the
@@ -161,10 +161,10 @@ Four rules keep a direction from being misread.
 
 | Written | Result |
 |---|---|
-| `[voice gest]`, a name no `[voices.NAME]` table declares | Refused as [`SCRIPT_VOICE_UNKNOWN`](/reference/findings/SCRIPT_VOICE_UNKNOWN), with the voices there are and the nearest name. Every whole line whose bracket opens with the word voice is read as a voice direction, so `[voice]` alone and `[Voice over the title]` are refused the same way rather than kept as notes. |
-| A section that names a voice, with prose before its first direction | Refused as [`SCRIPT_VOICE_UNMARKED`](/reference/findings/SCRIPT_VOICE_UNMARKED). A section that names a voice names one before every turn, its first included. |
-| `[guest]`, a note that is exactly a voice's name | Warned about as [`SCRIPT_VOICE_BARE`](/reference/findings/SCRIPT_VOICE_BARE), naming `[voice guest]`. It plays as a beat, the way any note does. |
-| A voice the project declares that no turn reads | Warned about as [`VOICE_UNUSED`](/reference/findings/VOICE_UNUSED). |
+| `[voice gest]`, a name no `[voices.NAME]` table declares | Refused as [`SCRIPT_VOICE_UNKNOWN`](/reference/findings#SCRIPT_VOICE_UNKNOWN), with the voices there are and the nearest name. Every whole line whose bracket opens with the word voice is read as a voice direction, so `[voice]` alone and `[Voice over the title]` are refused the same way rather than kept as notes. |
+| A section that names a voice, with prose before its first direction | Refused as [`SCRIPT_VOICE_UNMARKED`](/reference/findings#SCRIPT_VOICE_UNMARKED). A section that names a voice names one before every turn, its first included. |
+| `[guest]`, a note that is exactly a voice's name | Warned about as [`SCRIPT_VOICE_BARE`](/reference/findings#SCRIPT_VOICE_BARE), naming `[voice guest]`. It plays as a beat, the way any note does. |
+| A voice the project declares that no turn reads | Warned about as [`VOICE_UNUSED`](/reference/findings#VOICE_UNUSED). |
 
 The captions and the transcript carry the words of each turn alone, never the voice's name, and a
 caption never spans two turns.

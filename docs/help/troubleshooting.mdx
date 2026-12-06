@@ -3,10 +3,10 @@ title: Troubleshooting
 description: Take the code DeckTalk printed from the symptom you saw to the change that clears it.
 ---
 
-DeckTalk answers in codes. Every error code and every finding code carries its own page, and this
-page is the map from what you saw to which code it was.
+DeckTalk answers in codes. Every code has a row in [Error codes](/reference/errors) or in
+[Finding codes](/reference/findings), and this page is the map from what you saw to which code it was.
 
-Each code's page carries its sentence, its severity and the settings keys that move it. They are
+Each code's row carries its sentence, its severity or exit code and what to do. The rows are
 generated from the same enums the tool prints from, so they are the authority on what a code means.
 This page is the other half: what the symptom looks like, which command to run to make the code
 appear as data, and what to change.
@@ -20,7 +20,7 @@ stops.
 ```text
 error[NOT_BUILT]: takes.json has not been built.
   hint: Run `decktalk narrate` first, or `decktalk narrate --no-spend` to spend nothing.
-  docs: https://docs.decktalk.ai/reference/errors/NOT_BUILT
+  docs: https://docs.decktalk.ai/reference/errors#NOT_BUILT
 ```
 
 A **finding** is a judgement DeckTalk made about your files or your film. The command ran, and this
@@ -70,13 +70,8 @@ half when you only want the reading of the files and the page.
 
 ## Apply the fix a finding carries
 
-A finding may carry a `fix`. It is one of three kinds, and it declares how far it may be trusted.
-
-| Kind | What it is |
-|---|---|
-| `edit` | One or more changes to files, each naming exactly one of a JSON pointer, a TOML key or a line. |
-| `setting` | A settings key and the value that clears the judgement. |
-| `command` | The whole command line to run, one argument per element. |
+A finding may carry a `fix`. It is one or more changes to files, each naming its file and the line
+it is made at, and it declares how far it may be trusted.
 
 | Applicability | What happens |
 |---|---|
@@ -84,8 +79,8 @@ A finding may carry a `fix`. It is one of three kinds, and it declares how far i
 | `unsafe` | It is printed and never applied by `--fix`, because applying it could lose your work. |
 | `display` | Only a person can make this change, so it is printed for you to make by hand. |
 
-`decktalk check --fix`, `decktalk doctor --fix` and `decktalk build --fix` apply every safe fix and
-print every other one. `--no-fix` applies none. In the library it is
+`decktalk check --fix` and `decktalk build --fix` apply every safe fix and print every other one.
+`--no-fix` applies none. `decktalk doctor --fix` fetches what this machine is missing. In the library it is
 `Project.apply(finding, unsafe=False)`, and passing `unsafe=True` is the only way an unsafe fix is
 ever written.
 
@@ -148,46 +143,46 @@ decktalk build --no-spend --allow CUE_UNKNOWN
 
 | What you saw | The code | What to do about it |
 |---|---|---|
-| A command said ffmpeg or Chromium is missing or failed | [TOOL](/reference/errors/TOOL) | [A missing toolchain](#a-missing-toolchain) |
-| A first download is slow, or stopped part way | [TOOL](/reference/errors/TOOL) | [A missing toolchain](#a-missing-toolchain) |
-| A recording stopped and named where the page was stuck, or its renderer crashed | [TOOL](/reference/errors/TOOL) | [A recording that stopped at its deadline](#a-recording-that-stopped-at-its-deadline) |
-| A command said a file, a key or an argument it reads is missing or malformed | [INPUT](/reference/errors/INPUT) | [An input error](#an-input-error) |
-| A build refused to start a program the project names | [PROGRAM_NAMED](/reference/findings/PROGRAM_NAMED), [INPUT](/reference/errors/INPUT) | [A program the project names](#a-program-the-project-names) |
-| `doctor` listed a component with no version and no path | [FILE_MISSING](/reference/findings/FILE_MISSING) | [A missing toolchain](#a-missing-toolchain) |
-| A file the project names is not on disk | [FILE_MISSING](/reference/findings/FILE_MISSING) | [A missing toolchain](#a-missing-toolchain) |
-| A sound the score describes plays as silence | [SOUND_MISSING](/reference/findings/SOUND_MISSING) | [A missing toolchain](#a-missing-toolchain) |
-| The command exited 2 without doing anything | [USAGE](/reference/errors/USAGE) | [A refused command line](#a-refused-command-line) |
-| A run refused because it would have spent money | [APPROVAL](/reference/errors/APPROVAL) | [A refused command line](#a-refused-command-line) |
-| A stage said a file it reads has not been built | [NOT_BUILT](/reference/errors/NOT_BUILT) | [A stage run before the one it reads](#a-stage-run-before-the-one-it-reads) |
-| A voiced run stopped on an answer from ElevenLabs | [PROVIDER](/reference/errors/PROVIDER) | [A voice that did not answer](#a-voice-that-did-not-answer) |
-| A command said another writer holds the build directory | [LOCKED](/reference/errors/LOCKED) | [A locked project](#a-locked-project) |
-| A reveal never happened, and the message names a cue | [CUE_UNRESOLVED](/reference/findings/CUE_UNRESOLVED), [CUE_UNLISTED](/reference/findings/CUE_UNLISTED), [CUE_UNKNOWN](/reference/findings/CUE_UNKNOWN), [PAGE_CUE_UNKNOWN](/reference/findings/PAGE_CUE_UNKNOWN) | [An unresolved cue](#an-unresolved-cue) |
-| Two reveals ran into each other | [CUE_OVERLAP](/reference/findings/CUE_OVERLAP) | [An unresolved cue](#an-unresolved-cue) |
-| `verify` says the cue times are older than cues.json | [CUE_STALE](/reference/findings/CUE_STALE) | [An unresolved cue](#an-unresolved-cue) |
-| A cue resolved and nothing on screen changed | [CUE_NO_CHANGE](/reference/findings/CUE_NO_CHANGE), [CUE_THIN_CHANGE](/reference/findings/CUE_THIN_CHANGE), [PAGE_THIN_DRAW](/reference/findings/PAGE_THIN_DRAW) | [A picture that does not change](#a-picture-that-does-not-change) |
-| The film is black somewhere, stops moving, or a section is short | [RECORD_BLACK](/reference/findings/RECORD_BLACK), [RECORD_TRUNCATED](/reference/findings/RECORD_TRUNCATED) | [A recording that opens black or runs short](#a-recording-that-opens-black-or-runs-short) |
-| Something on the page threw, or a wait never settled | [PAGE_RENDER_THREW](/reference/findings/PAGE_RENDER_THREW), [PAGE_ENTER_THREW](/reference/findings/PAGE_ENTER_THREW), [PAGE_HANDLER_THREW](/reference/findings/PAGE_HANDLER_THREW), [PAGE_SLIDE_HANDLER_THREW](/reference/findings/PAGE_SLIDE_HANDLER_THREW), [PAGE_FRAME_THREW](/reference/findings/PAGE_FRAME_THREW), [PAGE_WAIT_REJECTED](/reference/findings/PAGE_WAIT_REJECTED), [PAGE_WAIT_UNSETTLED](/reference/findings/PAGE_WAIT_UNSETTLED) | [A recording that opens black or runs short](#a-recording-that-opens-black-or-runs-short) |
-| A reveal arrived after its word | [CUE_OFF](/reference/findings/CUE_OFF), [CUE_NO_ONSET](/reference/findings/CUE_NO_ONSET) | [A late landing](#a-late-landing) |
-| A motion, a loop or a frame hook is reported, or a cue beside it reads as early | [PAGE_MOTION_UNDECLARED](/reference/findings/PAGE_MOTION_UNDECLARED), [PAGE_CHANGE_UNDECLARED](/reference/findings/PAGE_CHANGE_UNDECLARED), [MOTION_OFF](/reference/findings/MOTION_OFF), [MOTION_NO_EDGE](/reference/findings/MOTION_NO_EDGE), [MOTION_MASK_LARGE](/reference/findings/MOTION_MASK_LARGE), [MOTION_EASE_UNMEASURABLE](/reference/findings/MOTION_EASE_UNMEASURABLE), [PAGE_MOTION_CUE_UNKNOWN](/reference/findings/PAGE_MOTION_CUE_UNKNOWN), [PAGE_MOTION_UNFINISHED](/reference/findings/PAGE_MOTION_UNFINISHED), [PAGE_REALTIME_MEDIA](/reference/findings/PAGE_REALTIME_MEDIA) | [A motion verify cannot measure](#a-motion-verify-cannot-measure) |
-| A motion was still playing when the next cue was read | [PAGE_MOTION_OVERRUN](/reference/findings/PAGE_MOTION_OVERRUN), [PAGE_STAGGER_OVERRUN](/reference/findings/PAGE_STAGGER_OVERRUN), [PAGE_APPEAR_TOO_LONG](/reference/findings/PAGE_APPEAR_TOO_LONG) | [A late landing](#a-late-landing) |
-| A cut slices a word, or the picture pops at a seam | [CUT_SPEECH](/reference/findings/CUT_SPEECH), [CUT_POP](/reference/findings/CUT_POP) | [A late landing](#a-late-landing) |
-| The film is too quiet, too loud or too peaky | [MIX_LOUDNESS](/reference/findings/MIX_LOUDNESS) | [A loudness miss](#a-loudness-miss) |
-| The page fetched something from another server | [PAGE_CDN_ASSET](/reference/findings/PAGE_CDN_ASSET) | [A page that loads an asset from a network origin](#a-page-that-loads-an-asset-from-a-network-origin) |
-| Chromium would not start with its sandbox on | [TOOL](/reference/errors/TOOL) | [A sandbox that will not start](#a-sandbox-that-will-not-start) |
-| An attribute or a value the contract does not declare | [PAGE_ATTR_UNKNOWN](/reference/findings/PAGE_ATTR_UNKNOWN), [PAGE_BAD_VALUE](/reference/findings/PAGE_BAD_VALUE) | [A page the contract refuses](#a-page-the-contract-refuses) |
-| A slide, a scene or a template is wrong in the markup | [PAGE_SLIDE_NO_ID](/reference/findings/PAGE_SLIDE_NO_ID), [PAGE_SLIDE_DOUBLED](/reference/findings/PAGE_SLIDE_DOUBLED), [PAGE_SLIDE_UNUSED](/reference/findings/PAGE_SLIDE_UNUSED), [PAGE_TEMPLATE_IGNORED](/reference/findings/PAGE_TEMPLATE_IGNORED), [PAGE_SCENE_EMPTY](/reference/findings/PAGE_SCENE_EMPTY) | [A page the contract refuses](#a-page-the-contract-refuses) |
-| A moment has no owner, no element or the wrong order | [PAGE_MOMENT_UNKNOWN](/reference/findings/PAGE_MOMENT_UNKNOWN), [PAGE_MOMENT_ORDER](/reference/findings/PAGE_MOMENT_ORDER), [PAGE_NO_OWNER](/reference/findings/PAGE_NO_OWNER), [PAGE_FREEZE_CUE_UNKNOWN](/reference/findings/PAGE_FREEZE_CUE_UNKNOWN) | [A page the contract refuses](#a-page-the-contract-refuses) |
-| Two elements claim one thing | [PAGE_SWAP_AMBIGUOUS](/reference/findings/PAGE_SWAP_AMBIGUOUS), [PAGE_PREVIEW_AMBIGUOUS](/reference/findings/PAGE_PREVIEW_AMBIGUOUS), [PAGE_SWAP_APART](/reference/findings/PAGE_SWAP_APART) | [A page the contract refuses](#a-page-the-contract-refuses) |
-| A change reaches the picture and not the transcript | [PAGE_NO_DESCRIPTION](/reference/findings/PAGE_NO_DESCRIPTION), [PAGE_CLASS_UNDESCRIBED](/reference/findings/PAGE_CLASS_UNDESCRIBED), [PAGE_CLASS_NOT_REDUCED](/reference/findings/PAGE_CLASS_NOT_REDUCED) | [A page the contract refuses](#a-page-the-contract-refuses) |
-| An equation shows its source, or an error where the maths should be | [PAGE_KATEX_MISSING](/reference/findings/PAGE_KATEX_MISSING), [PAGE_KATEX_ERROR](/reference/findings/PAGE_KATEX_ERROR) | [A page the contract refuses](#a-page-the-contract-refuses) |
-| A word-synced line, a count, a stagger or a spotlight has nothing to work on | [PAGE_WORDS_NOT_FOUND](/reference/findings/PAGE_WORDS_NOT_FOUND), [PAGE_STAGGER_EMPTY](/reference/findings/PAGE_STAGGER_EMPTY), [PAGE_SPOTLIGHT_EMPTY](/reference/findings/PAGE_SPOTLIGHT_EMPTY) | [A page the contract refuses](#a-page-the-contract-refuses) |
-| The script is not ready for a voice to read it | [SCRIPT_UNFINISHED](/reference/findings/SCRIPT_UNFINISHED), [SCRIPT_SPOKEN_SYMBOL](/reference/findings/SCRIPT_SPOKEN_SYMBOL), [SCRIPT_PAUSE_DROPPED](/reference/findings/SCRIPT_PAUSE_DROPPED) | [A script that is not ready to be voiced](#a-script-that-is-not-ready-to-be-voiced) |
-| A voice direction names no voice, or a voice reads nothing | [SCRIPT_VOICE_UNKNOWN](/reference/findings/SCRIPT_VOICE_UNKNOWN), [SCRIPT_VOICE_UNMARKED](/reference/findings/SCRIPT_VOICE_UNMARKED), [SCRIPT_VOICE_BARE](/reference/findings/SCRIPT_VOICE_BARE), [VOICE_UNUSED](/reference/findings/VOICE_UNUSED) | [A voice direction that names no voice](#a-voice-direction-that-names-no-voice) |
-| A turn plays a placeholder because its take is not on disk | [TAKE_MISSING](/reference/findings/TAKE_MISSING) | [A take that is missing](#a-take-that-is-missing) |
-| A voiced turn plays silence, or its last word is cut | [TAKE_SILENT](/reference/findings/TAKE_SILENT), [TAKE_WORD_CUT](/reference/findings/TAKE_WORD_CUT), [TAKE_UNALIGNED](/reference/findings/TAKE_UNALIGNED) | [A take that plays silence or cuts a word](#a-take-that-plays-silence-or-cuts-a-word) |
+| A command said ffmpeg or Chromium is missing or failed | [TOOL](/reference/errors#TOOL) | [A missing toolchain](#a-missing-toolchain) |
+| A first download is slow, or stopped part way | [TOOL](/reference/errors#TOOL) | [A missing toolchain](#a-missing-toolchain) |
+| A recording stopped and named where the page was stuck, or its renderer crashed | [TOOL](/reference/errors#TOOL) | [A recording that stopped at its deadline](#a-recording-that-stopped-at-its-deadline) |
+| A command said a file, a key or an argument it reads is missing or malformed | [INPUT](/reference/errors#INPUT) | [An input error](#an-input-error) |
+| A build refused to start a program the project names | [PROGRAM_NAMED](/reference/findings#PROGRAM_NAMED), [INPUT](/reference/errors#INPUT) | [A program the project names](#a-program-the-project-names) |
+| `doctor` listed a component with no version and no path | [FILE_MISSING](/reference/findings#FILE_MISSING) | [A missing toolchain](#a-missing-toolchain) |
+| A file the project names is not on disk | [FILE_MISSING](/reference/findings#FILE_MISSING) | [A missing toolchain](#a-missing-toolchain) |
+| A sound the score describes plays as silence | [SOUND_MISSING](/reference/findings#SOUND_MISSING) | [A missing toolchain](#a-missing-toolchain) |
+| The command exited 2 without doing anything | [USAGE](/reference/errors#USAGE) | [A refused command line](#a-refused-command-line) |
+| A run refused because it would have spent money | [APPROVAL](/reference/errors#APPROVAL) | [A refused command line](#a-refused-command-line) |
+| A stage said a file it reads has not been built | [NOT_BUILT](/reference/errors#NOT_BUILT) | [A stage run before the one it reads](#a-stage-run-before-the-one-it-reads) |
+| A voiced run stopped on an answer from ElevenLabs | [PROVIDER](/reference/errors#PROVIDER) | [A voice that did not answer](#a-voice-that-did-not-answer) |
+| A command said another writer holds the build directory | [LOCKED](/reference/errors#LOCKED) | [A locked project](#a-locked-project) |
+| A reveal never happened, and the message names a cue | [CUE_UNRESOLVED](/reference/findings#CUE_UNRESOLVED), [CUE_UNLISTED](/reference/findings#CUE_UNLISTED), [CUE_UNKNOWN](/reference/findings#CUE_UNKNOWN), [PAGE_CUE_UNKNOWN](/reference/findings#PAGE_CUE_UNKNOWN) | [An unresolved cue](#an-unresolved-cue) |
+| Two reveals ran into each other | [CUE_OVERLAP](/reference/findings#CUE_OVERLAP) | [An unresolved cue](#an-unresolved-cue) |
+| `verify` says the cue times are older than cues.json | [CUE_STALE](/reference/findings#CUE_STALE) | [An unresolved cue](#an-unresolved-cue) |
+| A cue resolved and nothing on screen changed | [CUE_NO_CHANGE](/reference/findings#CUE_NO_CHANGE), [CUE_THIN_CHANGE](/reference/findings#CUE_THIN_CHANGE), [PAGE_THIN_DRAW](/reference/findings#PAGE_THIN_DRAW) | [A picture that does not change](#a-picture-that-does-not-change) |
+| The film is black somewhere, stops moving, or a section is short | [RECORD_BLACK](/reference/findings#RECORD_BLACK), [RECORD_TRUNCATED](/reference/findings#RECORD_TRUNCATED) | [A recording that opens black or runs short](#a-recording-that-opens-black-or-runs-short) |
+| Something on the page threw, or a wait never settled | [PAGE_RENDER_THREW](/reference/findings#PAGE_RENDER_THREW), [PAGE_ENTER_THREW](/reference/findings#PAGE_ENTER_THREW), [PAGE_HANDLER_THREW](/reference/findings#PAGE_HANDLER_THREW), [PAGE_SLIDE_HANDLER_THREW](/reference/findings#PAGE_SLIDE_HANDLER_THREW), [PAGE_FRAME_THREW](/reference/findings#PAGE_FRAME_THREW), [PAGE_WAIT_REJECTED](/reference/findings#PAGE_WAIT_REJECTED), [PAGE_WAIT_UNSETTLED](/reference/findings#PAGE_WAIT_UNSETTLED) | [A recording that opens black or runs short](#a-recording-that-opens-black-or-runs-short) |
+| A reveal arrived after its word | [CUE_OFF](/reference/findings#CUE_OFF), [CUE_NO_ONSET](/reference/findings#CUE_NO_ONSET) | [A late landing](#a-late-landing) |
+| A motion, a loop or a frame hook is reported, or a cue beside it reads as early | [PAGE_MOTION_UNDECLARED](/reference/findings#PAGE_MOTION_UNDECLARED), [PAGE_CHANGE_UNDECLARED](/reference/findings#PAGE_CHANGE_UNDECLARED), [MOTION_OFF](/reference/findings#MOTION_OFF), [MOTION_NO_EDGE](/reference/findings#MOTION_NO_EDGE), [MOTION_MASK_LARGE](/reference/findings#MOTION_MASK_LARGE), [MOTION_EASE_UNMEASURABLE](/reference/findings#MOTION_EASE_UNMEASURABLE), [PAGE_MOTION_CUE_UNKNOWN](/reference/findings#PAGE_MOTION_CUE_UNKNOWN), [PAGE_MOTION_UNFINISHED](/reference/findings#PAGE_MOTION_UNFINISHED), [PAGE_REALTIME_MEDIA](/reference/findings#PAGE_REALTIME_MEDIA) | [A motion verify cannot measure](#a-motion-verify-cannot-measure) |
+| A motion was still playing when the next cue was read | [PAGE_MOTION_OVERRUN](/reference/findings#PAGE_MOTION_OVERRUN), [PAGE_STAGGER_OVERRUN](/reference/findings#PAGE_STAGGER_OVERRUN), [PAGE_APPEAR_TOO_LONG](/reference/findings#PAGE_APPEAR_TOO_LONG) | [A late landing](#a-late-landing) |
+| A cut slices a word, or the picture pops at a seam | [CUT_SPEECH](/reference/findings#CUT_SPEECH), [CUT_POP](/reference/findings#CUT_POP) | [A late landing](#a-late-landing) |
+| The film is too quiet, too loud or too peaky | [MIX_LOUDNESS](/reference/findings#MIX_LOUDNESS) | [A loudness miss](#a-loudness-miss) |
+| The page fetched something from another server | [PAGE_CDN_ASSET](/reference/findings#PAGE_CDN_ASSET) | [A page that loads an asset from a network origin](#a-page-that-loads-an-asset-from-a-network-origin) |
+| Chromium would not start with its sandbox on | [TOOL](/reference/errors#TOOL) | [A sandbox that will not start](#a-sandbox-that-will-not-start) |
+| An attribute or a value the contract does not declare | [PAGE_ATTR_UNKNOWN](/reference/findings#PAGE_ATTR_UNKNOWN), [PAGE_BAD_VALUE](/reference/findings#PAGE_BAD_VALUE) | [A page the contract refuses](#a-page-the-contract-refuses) |
+| A slide, a scene or a template is wrong in the markup | [PAGE_SLIDE_NO_ID](/reference/findings#PAGE_SLIDE_NO_ID), [PAGE_SLIDE_DOUBLED](/reference/findings#PAGE_SLIDE_DOUBLED), [PAGE_SLIDE_UNUSED](/reference/findings#PAGE_SLIDE_UNUSED), [PAGE_TEMPLATE_IGNORED](/reference/findings#PAGE_TEMPLATE_IGNORED), [PAGE_SCENE_EMPTY](/reference/findings#PAGE_SCENE_EMPTY) | [A page the contract refuses](#a-page-the-contract-refuses) |
+| A moment has no owner, no element or the wrong order | [PAGE_MOMENT_UNKNOWN](/reference/findings#PAGE_MOMENT_UNKNOWN), [PAGE_MOMENT_ORDER](/reference/findings#PAGE_MOMENT_ORDER), [PAGE_NO_OWNER](/reference/findings#PAGE_NO_OWNER), [PAGE_FREEZE_CUE_UNKNOWN](/reference/findings#PAGE_FREEZE_CUE_UNKNOWN) | [A page the contract refuses](#a-page-the-contract-refuses) |
+| Two elements claim one thing | [PAGE_SWAP_AMBIGUOUS](/reference/findings#PAGE_SWAP_AMBIGUOUS), [PAGE_PREVIEW_AMBIGUOUS](/reference/findings#PAGE_PREVIEW_AMBIGUOUS), [PAGE_SWAP_APART](/reference/findings#PAGE_SWAP_APART) | [A page the contract refuses](#a-page-the-contract-refuses) |
+| A change reaches the picture and not the transcript | [PAGE_NO_DESCRIPTION](/reference/findings#PAGE_NO_DESCRIPTION), [PAGE_CLASS_UNDESCRIBED](/reference/findings#PAGE_CLASS_UNDESCRIBED), [PAGE_CLASS_NOT_REDUCED](/reference/findings#PAGE_CLASS_NOT_REDUCED) | [A page the contract refuses](#a-page-the-contract-refuses) |
+| An equation shows its source, or an error where the maths should be | [PAGE_KATEX_MISSING](/reference/findings#PAGE_KATEX_MISSING), [PAGE_KATEX_ERROR](/reference/findings#PAGE_KATEX_ERROR) | [A page the contract refuses](#a-page-the-contract-refuses) |
+| A word-synced line, a count, a stagger or a spotlight has nothing to work on | [PAGE_WORDS_NOT_FOUND](/reference/findings#PAGE_WORDS_NOT_FOUND), [PAGE_STAGGER_EMPTY](/reference/findings#PAGE_STAGGER_EMPTY), [PAGE_SPOTLIGHT_EMPTY](/reference/findings#PAGE_SPOTLIGHT_EMPTY) | [A page the contract refuses](#a-page-the-contract-refuses) |
+| The script is not ready for a voice to read it | [SCRIPT_UNFINISHED](/reference/findings#SCRIPT_UNFINISHED), [SCRIPT_SPOKEN_SYMBOL](/reference/findings#SCRIPT_SPOKEN_SYMBOL), [SCRIPT_PAUSE_DROPPED](/reference/findings#SCRIPT_PAUSE_DROPPED) | [A script that is not ready to be voiced](#a-script-that-is-not-ready-to-be-voiced) |
+| A voice direction names no voice, or a voice reads nothing | [SCRIPT_VOICE_UNKNOWN](/reference/findings#SCRIPT_VOICE_UNKNOWN), [SCRIPT_VOICE_UNMARKED](/reference/findings#SCRIPT_VOICE_UNMARKED), [SCRIPT_VOICE_BARE](/reference/findings#SCRIPT_VOICE_BARE), [VOICE_UNUSED](/reference/findings#VOICE_UNUSED) | [A voice direction that names no voice](#a-voice-direction-that-names-no-voice) |
+| A turn plays a placeholder because its take is not on disk | [TAKE_MISSING](/reference/findings#TAKE_MISSING) | [A take that is missing](#a-take-that-is-missing) |
+| A voiced turn plays silence, or its last word is cut | [TAKE_SILENT](/reference/findings#TAKE_SILENT), [TAKE_WORD_CUT](/reference/findings#TAKE_WORD_CUT), [TAKE_UNALIGNED](/reference/findings#TAKE_UNALIGNED) | [A take that plays silence or cuts a word](#a-take-that-plays-silence-or-cuts-a-word) |
 
-Every code links to its own page, which carries that code's sentence, its severity and the settings
-keys that move it. The rest of this page says what to change.
+Every code links to its own row, which carries that code's sentence, its severity and what to do.
+The rest of this page says what to change.
 
 ## A missing toolchain
 
@@ -202,9 +197,8 @@ fetches both the first time a command needs them and keeps them in a per-user ca
 1. Run `decktalk doctor`. It prints a row per component with its version and where it came from. On
    a terminal it then offers once to fetch what is missing, and with `--no-input` and no `--fix` it
    fetches nothing.
-2. Run `decktalk install`, or `decktalk doctor --fix`, which applies the safe `command` fix that
-   each `FILE_MISSING` carries. Both fetch the toolchain up front rather than in the middle of a
-   build.
+2. Run `decktalk install`, or `decktalk doctor --fix`. Both fetch the toolchain up front rather
+   than in the middle of a build.
 3. On Linux, `decktalk install` also asks Playwright for Chromium's system libraries, which it
    installs through sudo, so it may ask for a password. A build never does that, because a build
    runs unattended and a password prompt is a hang rather than a question. That is why a Chromium
@@ -225,7 +219,7 @@ refused. Set
 `FILE_MISSING` is also what a stage raises when a file the project names is not on disk, such as an
 audio file of your own that a `[[mix.effect]]` row cues or a clip a section names. There the fix is
 to write the file or correct the path. A sound the score describes and has not bought yet is
-[`SOUND_MISSING`](/reference/findings/SOUND_MISSING) instead, a warning that plays silence in its
+[`SOUND_MISSING`](/reference/findings#SOUND_MISSING) instead, a warning that plays silence in its
 place, and `decktalk score --spend` buys it.
 
 ## An input error
@@ -278,7 +272,7 @@ In the library there is no terminal to ask, so nothing spends without `spend=Tru
 ```text
 error[NOT_BUILT]: takes.json has not been built.
   hint: Run `decktalk narrate` first, or `decktalk narrate --no-spend` to spend nothing.
-  docs: https://docs.decktalk.ai/reference/errors/NOT_BUILT
+  docs: https://docs.decktalk.ai/reference/errors#NOT_BUILT
 ```
 
 Each stage reads what an earlier stage wrote, so a stage run on its own before that one fails here.
@@ -336,10 +330,10 @@ say which half is missing.
 
 | Code | Which half is missing | Where the change goes |
 |---|---|---|
-| [CUE_UNLISTED](/reference/findings/CUE_UNLISTED) | The page's half exists and the file's does not. | Add the row to `cues.json`, or let `--fix` add it. |
-| [CUE_UNKNOWN](/reference/findings/CUE_UNKNOWN) | The file's half exists and the page's does not. | Draw the element, correct the id, or delete the row. |
-| [CUE_UNRESOLVED](/reference/findings/CUE_UNRESOLVED) | Both halves exist and the narration has no such phrase. | Change the row's `phrase`, or change the script. |
-| [PAGE_CUE_UNKNOWN](/reference/findings/PAGE_CUE_UNKNOWN) | The deck declares no such cue at all. | Name the cue in a moment attribute on the slide, or take it out. |
+| [CUE_UNLISTED](/reference/findings#CUE_UNLISTED) | The page's half exists and the file's does not. | Add the row to `cues.json`, or let `--fix` add it. |
+| [CUE_UNKNOWN](/reference/findings#CUE_UNKNOWN) | The file's half exists and the page's does not. | Draw the element, correct the id, or delete the row. |
+| [CUE_UNRESOLVED](/reference/findings#CUE_UNRESOLVED) | Both halves exist and the narration has no such phrase. | Change the row's `phrase`, or change the script. |
+| [PAGE_CUE_UNKNOWN](/reference/findings#PAGE_CUE_UNKNOWN) | The deck declares no such cue at all. | Name the cue in a moment attribute on the slide, or take it out. |
 
 **Reading `CUE_UNRESOLVED`.** The message names the phrase and how many words the section actually
 speaks.
@@ -392,9 +386,9 @@ measure that, all of them by comparing frames.
 
 | Code | Severity | What it usually means |
 |---|---|---|
-| [CUE_NO_CHANGE](/reference/findings/CUE_NO_CHANGE) | error | The element never arrived, or it was already on screen before its cue. |
-| [CUE_THIN_CHANGE](/reference/findings/CUE_THIN_CHANGE) | warning | The element arrived and it is too small for a viewer to notice. |
-| [PAGE_THIN_DRAW](/reference/findings/PAGE_THIN_DRAW) | warning | A stroke that draws itself covers too little ground to be read as a change. |
+| [CUE_NO_CHANGE](/reference/findings#CUE_NO_CHANGE) | error | The element never arrived, or it was already on screen before its cue. |
+| [CUE_THIN_CHANGE](/reference/findings#CUE_THIN_CHANGE) | warning | The element arrived and it is too small for a viewer to notice. |
+| [PAGE_THIN_DRAW](/reference/findings#PAGE_THIN_DRAW) | warning | A stroke that draws itself covers too little ground to be read as a change. |
 
 **What you see.** The message carries the measured share of the frame and the floor it is under.
 
@@ -430,8 +424,8 @@ film.
 
 | Code | Look at | The setting that decides it |
 |---|---|---|
-| [RECORD_BLACK](/reference/findings/RECORD_BLACK) | Whether the page had drawn anything by that second. | `verify.black_max_luma`, `verify.after_dip_seconds` |
-| [RECORD_TRUNCATED](/reference/findings/RECORD_TRUNCATED) | Whether the recording stopped before the section's clock ran out. | None: one frame, the derived `record.truncated_slack_seconds` |
+| [RECORD_BLACK](/reference/findings#RECORD_BLACK) | Whether the page had drawn anything by that second. | `verify.black_max_luma`, `verify.after_dip_seconds` |
+| [RECORD_TRUNCATED](/reference/findings#RECORD_TRUNCATED) | Whether the recording stopped before the section's clock ran out. | None: one frame, the derived `record.truncated_slack_seconds` |
 
 **Where the black usually comes from.** The recorder steps the section clock from second 0, and
 frame `k` is exactly what the page shows at second `k / fps`. A black frame is therefore a page that
@@ -445,13 +439,13 @@ one of these:
 
 | Code | Which of your own code to open |
 |---|---|
-| [PAGE_RENDER_THREW](/reference/findings/PAGE_RENDER_THREW) | The slide's render. |
-| [PAGE_ENTER_THREW](/reference/findings/PAGE_ENTER_THREW) | The slide's enter. |
-| [PAGE_SLIDE_HANDLER_THREW](/reference/findings/PAGE_SLIDE_HANDLER_THREW) | That slide's own handler for the cue named in the message. |
-| [PAGE_HANDLER_THREW](/reference/findings/PAGE_HANDLER_THREW) | The handler registered for the cue named in the message. |
-| [PAGE_FRAME_THREW](/reference/findings/PAGE_FRAME_THREW) | The function handed to `DeckTalk.frame`, which stops drawing from the frame it threw on. |
-| [PAGE_WAIT_REJECTED](/reference/findings/PAGE_WAIT_REJECTED) | Whatever the page asked the runtime to wait for, which rejected. |
-| [PAGE_WAIT_UNSETTLED](/reference/findings/PAGE_WAIT_UNSETTLED) | The same wait, which never settled at all. |
+| [PAGE_RENDER_THREW](/reference/findings#PAGE_RENDER_THREW) | The slide's render. |
+| [PAGE_ENTER_THREW](/reference/findings#PAGE_ENTER_THREW) | The slide's enter. |
+| [PAGE_SLIDE_HANDLER_THREW](/reference/findings#PAGE_SLIDE_HANDLER_THREW) | That slide's own handler for the cue named in the message. |
+| [PAGE_HANDLER_THREW](/reference/findings#PAGE_HANDLER_THREW) | The handler registered for the cue named in the message. |
+| [PAGE_FRAME_THREW](/reference/findings#PAGE_FRAME_THREW) | The function handed to `DeckTalk.frame`, which stops drawing from the frame it threw on. |
+| [PAGE_WAIT_REJECTED](/reference/findings#PAGE_WAIT_REJECTED) | Whatever the page asked the runtime to wait for, which rejected. |
+| [PAGE_WAIT_UNSETTLED](/reference/findings#PAGE_WAIT_UNSETTLED) | The same wait, which never settled at all. |
 
 **What to do.**
 
@@ -499,10 +493,10 @@ picture did not.
 
 | Code | Severity | What a viewer would notice |
 |---|---|---|
-| [CUE_OFF](/reference/findings/CUE_OFF) | error | The picture arrives on the wrong word, or visibly after the right one. |
-| [CUE_NO_ONSET](/reference/findings/CUE_NO_ONSET) | warning | Nothing, yet. The measurement had no onset to work from, so the number is not trustworthy. |
-| [CUT_SPEECH](/reference/findings/CUT_SPEECH) | error | A word is cut in half at a section boundary. |
-| [CUT_POP](/reference/findings/CUT_POP) | error | The picture jumps at a boundary that promised to be seamless. |
+| [CUE_OFF](/reference/findings#CUE_OFF) | error | The picture arrives on the wrong word, or visibly after the right one. |
+| [CUE_NO_ONSET](/reference/findings#CUE_NO_ONSET) | warning | Nothing, yet. The measurement had no onset to work from, so the number is not trustworthy. |
+| [CUT_SPEECH](/reference/findings#CUT_SPEECH) | error | A word is cut in half where its take ends. |
+| [CUT_POP](/reference/findings#CUT_POP) | error | The picture jumps at a boundary that promised to be seamless. |
 
 **What to do about `CUE_OFF`.**
 
@@ -526,9 +520,9 @@ it.
 
 | Code | What to shorten |
 |---|---|
-| [PAGE_MOTION_OVERRUN](/reference/findings/PAGE_MOTION_OVERRUN) | `data-in-seconds` on the element, or `motion.scale` for the whole render. |
-| [PAGE_STAGGER_OVERRUN](/reference/findings/PAGE_STAGGER_OVERRUN) | `data-stagger`, or the number of children the container staggers. |
-| [PAGE_APPEAR_TOO_LONG](/reference/findings/PAGE_APPEAR_TOO_LONG) | The line itself, or swap `data-words` from `appear` to `highlight`. |
+| [PAGE_MOTION_OVERRUN](/reference/findings#PAGE_MOTION_OVERRUN) | `data-in-seconds` on the element, or `motion.scale` for the whole render. |
+| [PAGE_STAGGER_OVERRUN](/reference/findings#PAGE_STAGGER_OVERRUN) | `data-stagger`, or the number of children the container staggers. |
+| [PAGE_APPEAR_TOO_LONG](/reference/findings#PAGE_APPEAR_TOO_LONG) | The line itself, or swap `data-words` from `appear` to `highlight`. |
 
 Something meant to move for longer than half a second is a motion or a loop rather than a moment.
 Declare it, and verify masks it out of every cue and measures its own departure and arrival, as
@@ -541,10 +535,10 @@ every attribute with its range. `motion.scale` multiplies every declared length,
 is what pushes a deck that was fine over the ceiling.
 
 **`CUT_SPEECH` and `CUT_POP`** are about the cuts rather than the reveals. A cut that slices a word
-means the section's narration did not have room to finish, and `narration.tail_seconds` is the
-silence kept after the last word of a section so that a cut breathes.
-`verify.cut_max_dbfs` and `verify.cut_window_seconds` are how quiet, and for how long, a cut has to
-be to pass.
+means a take's sound end was measured before its last sound, so the narration cut the take while it
+was still sounding. Lower `narration.sound_end_noise_dbfs` and run `decktalk narrate` again.
+`verify.cut_max_dbfs` and `verify.cut_window_seconds` are how quiet, and for how long, a take has to
+be past its sound end to pass.
 
 `CUT_POP` is measured only where a section declares `seamless = true`, which is the promise that its
 picture continues the one before it. The last frame of the previous section and the first frame of
@@ -559,15 +553,15 @@ motion names a cue that never fires, or a declared motion lands away from its wo
 
 | Code | Severity | The change that clears it |
 |---|---|---|
-| [PAGE_MOTION_UNDECLARED](/reference/findings/PAGE_MOTION_UNDECLARED) | error | Declare it as a motion or a loop, or give its frame hook a region. |
-| [PAGE_CHANGE_UNDECLARED](/reference/findings/PAGE_CHANGE_UNDECLARED) | error | Make the change in a cue's handler, draw it from a frame hook with a region, or declare it as a motion. |
-| [PAGE_MOTION_CUE_UNKNOWN](/reference/findings/PAGE_MOTION_CUE_UNKNOWN) | error | Correct the cue name, add its row to `cues.json`, or list a script's cue in `data-owns`. |
-| [PAGE_MOTION_UNFINISHED](/reference/findings/PAGE_MOTION_UNFINISHED) | error | Move the arrival to a later cue, or end the change by the arrival. |
-| [PAGE_REALTIME_MEDIA](/reference/findings/PAGE_REALTIME_MEDIA) | error | Play the footage as a clip section, or draw the picture in a render section. |
-| [MOTION_EASE_UNMEASURABLE](/reference/findings/MOTION_EASE_UNMEASURABLE) | error | Make the ease `firm`, or mark the arrival cue `"verify": false`. |
-| [MOTION_OFF](/reference/findings/MOTION_OFF) | error | Read the offset in the message, and look at the cue's phrase as you would for `CUE_OFF`. |
-| [MOTION_NO_EDGE](/reference/findings/MOTION_NO_EDGE) | error | Make the ease `firm`. |
-| [MOTION_MASK_LARGE](/reference/findings/MOTION_MASK_LARGE) | warning | Make the moving thing smaller or move the cue away from it, so the reveal is judged on more of the picture. |
+| [PAGE_MOTION_UNDECLARED](/reference/findings#PAGE_MOTION_UNDECLARED) | error | Declare it as a motion or a loop, or give its frame hook a region. |
+| [PAGE_CHANGE_UNDECLARED](/reference/findings#PAGE_CHANGE_UNDECLARED) | error | Make the change in a cue's handler, draw it from a frame hook with a region, or declare it as a motion. |
+| [PAGE_MOTION_CUE_UNKNOWN](/reference/findings#PAGE_MOTION_CUE_UNKNOWN) | error | Correct the cue name, add its row to `cues.json`, or list a script's cue in `data-owns`. |
+| [PAGE_MOTION_UNFINISHED](/reference/findings#PAGE_MOTION_UNFINISHED) | error | Move the arrival to a later cue, or end the change by the arrival. |
+| [PAGE_REALTIME_MEDIA](/reference/findings#PAGE_REALTIME_MEDIA) | error | Play the footage as a clip section, or draw the picture in a render section. |
+| [MOTION_EASE_UNMEASURABLE](/reference/findings#MOTION_EASE_UNMEASURABLE) | error | Make the ease `firm`, or mark the arrival cue `"verify": false`. |
+| [MOTION_OFF](/reference/findings#MOTION_OFF) | error | Read the offset in the message, and look at the cue's phrase as you would for `CUE_OFF`. |
+| [MOTION_NO_EDGE](/reference/findings#MOTION_NO_EDGE) | error | Make the ease `firm`. |
+| [MOTION_MASK_LARGE](/reference/findings#MOTION_MASK_LARGE) | warning | Make the moving thing smaller or move the cue away from it, so the reveal is judged on more of the picture. |
 
 Everything that moves for longer than a moment is declared: `data-motion` or `data-loop` in the
 markup, `DeckTalk.motion` from a script, or `DeckTalk.frame` with the region it draws in. Verify masks
@@ -681,28 +675,28 @@ contract either declares a thing or it does not.
 
 | Code | The change that clears it |
 |---|---|
-| [PAGE_ATTR_UNKNOWN](/reference/findings/PAGE_ATTR_UNKNOWN) | Spell the attribute the way `decktalk schema page` spells it, or take it off. |
-| [PAGE_BAD_VALUE](/reference/findings/PAGE_BAD_VALUE) | Put the value back inside the published range, which the message quotes. |
-| [PAGE_MOMENT_UNKNOWN](/reference/findings/PAGE_MOMENT_UNKNOWN) | Declare that cue on the slide the element sits in, or correct the name. |
-| [PAGE_MOMENT_ORDER](/reference/findings/PAGE_MOMENT_ORDER) | Give the exit a cue that fires later than the entrance on the same element. |
-| [PAGE_NO_OWNER](/reference/findings/PAGE_NO_OWNER) | Name the cue in a moment attribute, or list it in the slide's `data-owns`. |
-| [PAGE_SCENE_EMPTY](/reference/findings/PAGE_SCENE_EMPTY) | Add a `<template data-slide>` to the scene, or remove the scene. |
-| [PAGE_SLIDE_NO_ID](/reference/findings/PAGE_SLIDE_NO_ID) | Give the template a `data-slide` value. |
-| [PAGE_SLIDE_DOUBLED](/reference/findings/PAGE_SLIDE_DOUBLED) | Rename one of the two, and rename its cues in `cues.json` with it. |
-| [PAGE_SLIDE_UNUSED](/reference/findings/PAGE_SLIDE_UNUSED) | Have a section play its scene, or delete the slide. Pass `--allow PAGE_SLIDE_UNUSED` while a slide is still being wired up. |
-| [PAGE_TEMPLATE_IGNORED](/reference/findings/PAGE_TEMPLATE_IGNORED) | Give the nested template its own `data-slide`, or take it out of the slide. |
-| [PAGE_SWAP_AMBIGUOUS](/reference/findings/PAGE_SWAP_AMBIGUOUS) | Give the arriving element and the one it replaces a cue they share. |
-| [PAGE_PREVIEW_AMBIGUOUS](/reference/findings/PAGE_PREVIEW_AMBIGUOUS) | Give the two sections different scenes. |
-| [PAGE_STAGGER_EMPTY](/reference/findings/PAGE_STAGGER_EMPTY) | Give the container children, or take `data-stagger` off it. |
-| [PAGE_SPOTLIGHT_EMPTY](/reference/findings/PAGE_SPOTLIGHT_EMPTY) | Give a child of the container a cue, or take `data-spotlight` off it. |
-| [PAGE_WORDS_NOT_FOUND](/reference/findings/PAGE_WORDS_NOT_FOUND) | Make the element's text words the script really speaks in that section. |
-| [PAGE_KATEX_MISSING](/reference/findings/PAGE_KATEX_MISSING) | Link `/__decktalk/katex/katex.min.css` and `/__decktalk/katex/katex.min.js`, which DeckTalk serves on the page's origin. |
-| [PAGE_KATEX_ERROR](/reference/findings/PAGE_KATEX_ERROR) | Correct the TeX the message quotes. The element's own text is the fallback a reader sees meanwhile. |
-| [PAGE_FREEZE_CUE_UNKNOWN](/reference/findings/PAGE_FREEZE_CUE_UNKNOWN) | Name a cue the slide declares. No command reports this code, because `decktalk storyboard --after` and `--before` draw a panel only for a cue a chosen slide declares, so only the page's own console says it. |
-| [PAGE_CLASS_UNDESCRIBED](/reference/findings/PAGE_CLASS_UNDESCRIBED) | Add the matching pair to `data-describe-class`. |
-| [PAGE_CLASS_NOT_REDUCED](/reference/findings/PAGE_CLASS_NOT_REDUCED) | Make your stylesheet honour `prefers-reduced-motion` for that class. |
-| [PAGE_NO_DESCRIPTION](/reference/findings/PAGE_NO_DESCRIPTION) | Add `data-describe`, or add it empty to say the element is decorative. |
-| [PAGE_SWAP_APART](/reference/findings/PAGE_SWAP_APART) | Move the two halves of the swap closer together. This one is a warning, because a deliberate jump is possible. |
+| [PAGE_ATTR_UNKNOWN](/reference/findings#PAGE_ATTR_UNKNOWN) | Spell the attribute the way `decktalk schema page` spells it, or take it off. |
+| [PAGE_BAD_VALUE](/reference/findings#PAGE_BAD_VALUE) | Put the value back inside the published range, which the message quotes. |
+| [PAGE_MOMENT_UNKNOWN](/reference/findings#PAGE_MOMENT_UNKNOWN) | Declare that cue on the slide the element sits in, or correct the name. |
+| [PAGE_MOMENT_ORDER](/reference/findings#PAGE_MOMENT_ORDER) | Give the exit a cue that fires later than the entrance on the same element. |
+| [PAGE_NO_OWNER](/reference/findings#PAGE_NO_OWNER) | Name the cue in a moment attribute, or list it in the slide's `data-owns`. |
+| [PAGE_SCENE_EMPTY](/reference/findings#PAGE_SCENE_EMPTY) | Add a `<template data-slide>` to the scene, or remove the scene. |
+| [PAGE_SLIDE_NO_ID](/reference/findings#PAGE_SLIDE_NO_ID) | Give the template a `data-slide` value. |
+| [PAGE_SLIDE_DOUBLED](/reference/findings#PAGE_SLIDE_DOUBLED) | Rename one of the two, and rename its cues in `cues.json` with it. |
+| [PAGE_SLIDE_UNUSED](/reference/findings#PAGE_SLIDE_UNUSED) | Have a section play its scene, or delete the slide. Pass `--allow PAGE_SLIDE_UNUSED` while a slide is still being wired up. |
+| [PAGE_TEMPLATE_IGNORED](/reference/findings#PAGE_TEMPLATE_IGNORED) | Give the nested template its own `data-slide`, or take it out of the slide. |
+| [PAGE_SWAP_AMBIGUOUS](/reference/findings#PAGE_SWAP_AMBIGUOUS) | Give the arriving element and the one it replaces a cue they share. |
+| [PAGE_PREVIEW_AMBIGUOUS](/reference/findings#PAGE_PREVIEW_AMBIGUOUS) | Give the two sections different scenes. |
+| [PAGE_STAGGER_EMPTY](/reference/findings#PAGE_STAGGER_EMPTY) | Give the container children, or take `data-stagger` off it. |
+| [PAGE_SPOTLIGHT_EMPTY](/reference/findings#PAGE_SPOTLIGHT_EMPTY) | Give a child of the container a cue, or take `data-spotlight` off it. |
+| [PAGE_WORDS_NOT_FOUND](/reference/findings#PAGE_WORDS_NOT_FOUND) | Make the element's text words the script really speaks in that section. |
+| [PAGE_KATEX_MISSING](/reference/findings#PAGE_KATEX_MISSING) | Link `/__decktalk/katex/katex.min.css` and `/__decktalk/katex/katex.min.js`, which DeckTalk serves on the page's origin. |
+| [PAGE_KATEX_ERROR](/reference/findings#PAGE_KATEX_ERROR) | Correct the TeX the message quotes. The element's own text is the fallback a reader sees meanwhile. |
+| [PAGE_FREEZE_CUE_UNKNOWN](/reference/findings#PAGE_FREEZE_CUE_UNKNOWN) | Name a cue the slide declares. No command reports this code, because `decktalk storyboard --after` and `--before` draw a panel only for a cue a chosen slide declares, so only the page's own console says it. |
+| [PAGE_CLASS_UNDESCRIBED](/reference/findings#PAGE_CLASS_UNDESCRIBED) | Add the matching pair to `data-describe-class`. |
+| [PAGE_CLASS_NOT_REDUCED](/reference/findings#PAGE_CLASS_NOT_REDUCED) | Make your stylesheet honour `prefers-reduced-motion` for that class. |
+| [PAGE_NO_DESCRIPTION](/reference/findings#PAGE_NO_DESCRIPTION) | Add `data-describe`, or add it empty to say the element is decorative. |
+| [PAGE_SWAP_APART](/reference/findings#PAGE_SWAP_APART) | Move the two halves of the swap closer together. This one is a warning, because a deliberate jump is possible. |
 
 **What to do.** Run `decktalk schema page`, which prints every attribute with their
 values, their defaults, their ranges and their spans. It is generated from `contract.ts`, the one
@@ -725,9 +719,9 @@ separated by a vertical bar, and the transcript prints it.
 
 | Code | Severity | The change that clears it |
 |---|---|---|
-| [SCRIPT_UNFINISHED](/reference/findings/SCRIPT_UNFINISHED) | error | Fill in the unfinished text on the line the message names with the words you mean. |
-| [SCRIPT_SPOKEN_SYMBOL](/reference/findings/SCRIPT_SPOKEN_SYMBOL) | warning | Write the symbol out as the voice must say it. |
-| [SCRIPT_PAUSE_DROPPED](/reference/findings/SCRIPT_PAUSE_DROPPED) | error | Set the model of the voice that reads the pause, `[voices.NAME] model` or its provider table's, to one that renders `[pause N]`, such as `eleven_multilingual_v2`, or take the timed pauses out of its turns. |
+| [SCRIPT_UNFINISHED](/reference/findings#SCRIPT_UNFINISHED) | error | Fill in the unfinished text on the line the message names with the words you mean. |
+| [SCRIPT_SPOKEN_SYMBOL](/reference/findings#SCRIPT_SPOKEN_SYMBOL) | warning | Write the symbol out as the voice must say it. |
+| [SCRIPT_PAUSE_DROPPED](/reference/findings#SCRIPT_PAUSE_DROPPED) | error | Set the model of the voice that reads the pause, `[voices.NAME] model` or its provider table's, to one that renders `[pause N]`, such as `eleven_multilingual_v2`, or take the timed pauses out of its turns. |
 
 All three come from `decktalk check` reading `script.md`, so all three are free to find and all
 three are found before a credit is spent. This is the cheapest check there is, and running it in a
@@ -750,10 +744,10 @@ models.
 
 | Code | Severity | The change that clears it |
 |---|---|---|
-| [SCRIPT_VOICE_UNKNOWN](/reference/findings/SCRIPT_VOICE_UNKNOWN) | error | Name a voice the project declares as a `[voices.NAME]` table, or reword a line that opens with the word voice. |
-| [SCRIPT_VOICE_UNMARKED](/reference/findings/SCRIPT_VOICE_UNMARKED) | error | Put a `[voice NAME]` line before the first turn of the section. |
-| [SCRIPT_VOICE_BARE](/reference/findings/SCRIPT_VOICE_BARE) | warning | Write the direction as `[voice NAME]` rather than the bare name. |
-| [VOICE_UNUSED](/reference/findings/VOICE_UNUSED) | warning | Hand a turn to the voice, or remove its `[voices.NAME]` table. |
+| [SCRIPT_VOICE_UNKNOWN](/reference/findings#SCRIPT_VOICE_UNKNOWN) | error | Name a voice the project declares as a `[voices.NAME]` table, or reword a line that opens with the word voice. |
+| [SCRIPT_VOICE_UNMARKED](/reference/findings#SCRIPT_VOICE_UNMARKED) | error | Put a `[voice NAME]` line before the first turn of the section. |
+| [SCRIPT_VOICE_BARE](/reference/findings#SCRIPT_VOICE_BARE) | warning | Write the direction as `[voice NAME]` rather than the bare name. |
+| [VOICE_UNUSED](/reference/findings#VOICE_UNUSED) | warning | Hand a turn to the voice, or remove its `[voices.NAME]` table. |
 
 Every voice a script hands a turn to needs a `[voices.NAME]` table, and in a section that names a
 voice, every turn opens with a `[voice NAME]` line. A line holding only a note that is exactly a
@@ -765,7 +759,7 @@ before anything is bought. [Write a dialogue](/guides/dialogue#check-it-before-y
 
 | Code | Severity | The change that clears it |
 |---|---|---|
-| [TAKE_MISSING](/reference/findings/TAKE_MISSING) | warning | Run the command the message names. For a provider that bills it is `decktalk narrate --section N --spend`. For a free provider that could not be reached, start its server, then run `decktalk narrate --section N`. |
+| [TAKE_MISSING](/reference/findings#TAKE_MISSING) | warning | Run the command the message names. For a provider that bills it is `decktalk narrate --section N --spend`. For a free provider that could not be reached, start its server, then run `decktalk narrate --section N`. |
 
 A run with `--no-spend` plays every take on disk and puts a placeholder in each turn whose take is
 missing, which is one `TAKE_MISSING` per turn, and one per section when one voice reads it. It is a
@@ -784,9 +778,9 @@ These three come from `narrate`, on the run that makes the take, and each names 
 
 | Code | Severity | The change that clears it |
 |---|---|---|
-| [TAKE_SILENT](/reference/findings/TAKE_SILENT) | warning | Run `decktalk narrate --turn N.T --spend` to buy that turn again, or lower `narration.sound_end_noise_dbfs` if the take holds quiet speech. |
-| [TAKE_WORD_CUT](/reference/findings/TAKE_WORD_CUT) | warning | Lower `narration.sound_end_noise_dbfs` so the take's sound end is measured after its last word, then run `decktalk narrate` again. |
-| [TAKE_UNALIGNED](/reference/findings/TAKE_UNALIGNED) | warning | Start the aligner the voice uses, then run `decktalk narrate` again. |
+| [TAKE_SILENT](/reference/findings#TAKE_SILENT) | error | Run `decktalk narrate --turn N.T --spend` to buy that turn again, or lower `narration.sound_end_noise_dbfs` if the take holds quiet speech. |
+| [TAKE_WORD_CUT](/reference/findings#TAKE_WORD_CUT) | error | Lower `narration.sound_end_noise_dbfs` so the take's sound end is measured after its last word, then run `decktalk narrate` again. |
+| [TAKE_UNALIGNED](/reference/findings#TAKE_UNALIGNED) | warning | Start the aligner the voice uses, then run `decktalk narrate` again. |
 
 A take is cut at its sound end, the point after which it stays under
 `narration.sound_end_noise_dbfs` for at least `narration.sound_end_min_run_seconds`. A take with

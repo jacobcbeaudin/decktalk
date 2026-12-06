@@ -32,6 +32,7 @@ than at the end.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Sequence
 
 from decktalk.artifacts import Takes
@@ -71,13 +72,6 @@ def selects(only: Sequence[int] | None) -> Callable[[int], bool]:
     return lambda number: number in numbers
 
 
-__all__ = [
-    "SECTION_START_SECONDS",
-    "selects",
-    "speech_context",
-]
-
-
 def section_targets(takes: Takes, fps: int) -> dict[int, float]:
     """Frame-exact video length per spoken section, from cumulative frame boundaries.
 
@@ -90,9 +84,36 @@ def section_targets(takes: Takes, fps: int) -> dict[int, float]:
 def page_seconds(takes: Takes, section: RecordedSection, fps: int) -> float:
     """How long one page section runs in the film, its frames in the narration and its hold, or zero with no take.
 
-    `record` records exactly this long and `assemble` cuts exactly this long from the recording, so
-    no frame is recorded that the film never plays. The narration pauses for a hold exactly as it
-    pauses for a clip, so the hold is picture alone.
+    `assemble` cuts exactly this long from the head of the recording. The narration pauses for a hold
+    exactly as it pauses for a clip, so the hold is picture alone.
     """
     span = section_targets(takes, fps).get(section.number, 0.0)
     return round(span + section.hold_seconds, SECOND_DIGITS) if span > 0 else 0.0
+
+
+def recorded_seconds(takes: Takes, section: RecordedSection, fps: int) -> float:
+    """How long one page section is recorded for, from its own takes and its hold alone, or zero with no take.
+
+    The length the film plays comes from where the section starts in the whole narration, so an edit
+    to an earlier section can move it by a frame. A recording that long would be made again after
+    every such edit. This length reads nothing outside the section, and it is the section's own span
+    rounded up to a frame and one frame more, which is the longest the film can ever play it.
+    `assemble` cuts the frames it needs from the head.
+    """
+    span = takes.span_seconds(section.number)
+    if span <= 0:
+        return 0.0
+    # The span is a whole number of milliseconds, so rounding its frames to the same digits removes
+    # the float noise that would otherwise push a whole frame count over to the next one.
+    frames = math.ceil(round(span * fps, SECOND_DIGITS)) + 1
+    return round(frames / fps + section.hold_seconds, SECOND_DIGITS)
+
+
+__all__ = [
+    "SECTION_START_SECONDS",
+    "page_seconds",
+    "recorded_seconds",
+    "section_targets",
+    "selects",
+    "speech_context",
+]

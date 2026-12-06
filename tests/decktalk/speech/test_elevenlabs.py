@@ -249,6 +249,34 @@ def test_a_reply_with_no_audio_in_it_is_a_provider_failure_rather_than_an_empty_
         provider().speak(request())
     # The service answered and may have charged for it, so nothing asks again and the flag says so.
     assert caught.value.retryable is False
+    assert caught.value.possibly_charged is True
+    assert caught.value.hint == _http.CHARGE_HINT
+
+
+def test_a_reply_whose_audio_is_not_base64_is_a_provider_failure_that_was_possibly_charged(monkeypatch):
+    answers(monkeypatch, {"audio_base64": "A", "alignment": alignment("Hi")})
+    with pytest.raises(ProviderError, match="not base64") as caught:
+        provider().speak(request())
+    assert caught.value.retryable is False
+    assert caught.value.possibly_charged is True
+
+
+@pytest.mark.parametrize(
+    "unreadable",
+    [
+        "aligned",
+        ["H", "i"],
+        {"characters": ["H", "i"], "character_start_times_seconds": [0.0, None]},
+        {"characters": ["H", "i"], "character_start_times_seconds": [0.0, 0.1], "character_end_times_seconds": 3},
+    ],
+    ids=["text", "list", "null-time", "no-end-list"],
+)
+def test_a_reply_whose_alignment_cannot_be_read_keeps_its_paid_audio_with_no_word_times(monkeypatch, unreadable):
+    """The audio arrived and was paid for, and the aligner times a take that came with no words."""
+    answers(monkeypatch, {"audio_base64": base64.b64encode(AUDIO).decode(), "alignment": unreadable})
+    speech = provider().speak(request())
+    assert speech.audio == AUDIO
+    assert speech.words is None
 
 
 def test_a_refusal_quotes_the_service_and_never_the_key(monkeypatch):
@@ -289,6 +317,12 @@ def test_the_key_is_revealed_in_one_place_and_survives_no_printing_of_the_provid
 def test_a_break_tag_is_skipped_and_punctuation_is_stripped_from_a_word():
     words = words_from_alignment(*_columns("a, <break/> b."))
     assert [w.word for w in words] == ["a", "b"]
+
+
+def test_a_bracket_the_script_wrote_is_a_character_and_every_word_after_it_is_kept():
+    """Only a break tag is markup, so `x < 10` loses no word after the bracket."""
+    words = words_from_alignment(*_columns('when x < 10 we <break time="1s" /> stop a > b'))
+    assert [w.word for w in words] == ["when", "x", "<", "10", "we", "stop", "a", ">", "b"]
 
 
 def _columns(text: str) -> tuple[list[str], list[float], list[float]]:

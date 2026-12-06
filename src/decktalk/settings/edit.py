@@ -240,11 +240,7 @@ def _take(document: MutableMapping[str, Any], parts: list[str]) -> None:
 
 
 def validate(text: str, path: Path, scope: Scope) -> None:
-    """The whole settings tree built on the would-be file, so a bad value never reaches the disk.
-
-    A fix may also edit the lines of the file around a key, so the text is parsed here as well as
-    loaded, and a line edit that breaks the TOML is refused as the loader would refuse it.
-    """
+    """The whole settings tree built on the would-be file, so a bad value never reaches the disk."""
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:

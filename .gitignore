@@ -20,5 +20,3 @@ coverage.xml
 .tmp/
 # The environments `pixi install` builds from pixi.lock, which every clone builds for itself.
 .pixi/
-# The conda package `pixi publish` builds for the conda row and the release.
-dist-conda/

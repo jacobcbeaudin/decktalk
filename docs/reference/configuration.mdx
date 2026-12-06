@@ -50,7 +50,7 @@ this machine may be driven. A project file that sets one is refused by name, bec
 travels and a path or a limit that is right on one machine is wrong on the next. Write one into this
 machine's file with `decktalk config set KEY VALUE --scope machine`, or set its environment variable.
 
-`narration.concurrency`, `narration.retries`, `narration.store_dir`, `record.page_policy`, `record.programs`, `record.concurrency`, `record.chunk_frames_min`, `record.chunk_startup_seconds`, `record.step_seconds`, `record.page_deadline_seconds`, `record.deadline_slowdown`, `record.renderer_retries`, `record.encode_threads`, `elevenlabs.base_url`, `dtsp.base_url`, `dtsp.handshake_seconds`, `events.max_bytes`, `tools.chromium`, `tools.ffmpeg`, `tools.ffprobe`, `tools.timeout_seconds`, `tools.fix_timeout_seconds` and `tools.cache_dir`.
+`narration.concurrency`, `narration.retries`, `narration.store_dir`, `record.page_policy`, `record.programs`, `record.concurrency`, `record.chunk_frames_min`, `record.chunk_startup_seconds`, `record.step_seconds`, `record.page_deadline_seconds`, `record.deadline_slowdown`, `record.renderer_retries`, `record.encode_threads`, `elevenlabs.base_url`, `dtsp.base_url`, `dtsp.handshake_seconds`, `events.max_bytes`, `tools.chromium`, `tools.ffmpeg`, `tools.ffprobe`, `tools.timeout_seconds` and `tools.cache_dir`.
 
 ## Which key moves which failure
 
@@ -64,7 +64,7 @@ have a code and want the candidates before you run anything.
 | `CUE_OFF` | `verify.reference_lead_extra_ms`, `verify.onset_rise_points`, `verify.onset_diff_luma`, `verify.click_search_seconds`, `verify.click_floor_dbfs`, `verify.cue_offset_max_ms`, `verify.av_offset_max_ms` |
 | `CUE_THIN_CHANGE` | `video.crf`, `verify.probe_diff_luma`, `verify.changed_share_min_percent`, `verify.margin_min_points`, `verify.thin_change_factor` |
 | `CUT_POP` | `verify.cut_change_max_percent` |
-| `CUT_SPEECH` | `narration.tail_seconds`, `narration.sound_end_noise_dbfs`, `narration.sound_end_min_run_seconds`, `verify.cut_window_seconds`, `verify.cut_max_dbfs` |
+| `CUT_SPEECH` | `narration.sound_end_noise_dbfs`, `narration.sound_end_min_run_seconds`, `verify.cut_window_seconds`, `verify.cut_max_dbfs` |
 | `MIX_LOUDNESS` | `audio.target_lufs`, `audio.true_peak_max_dbtp` |
 | `MOTION_MASK_LARGE` | `verify.motion_mask_max_percent` |
 | `MOTION_NO_EDGE` | `verify.cue_offset_max_ms`, `verify.motion_floor_percent` |
@@ -113,7 +113,7 @@ These keys govern how the script is turned into audio.
 | `lead_seconds` | number | `0.5` | must be between 0 and 5 | seconds | project |  | Silence before the first word of every spoken section, so the picture changes before the voice speaks. A section's own `lead_seconds` replaces it. |
 | `turn_gap_seconds` | number | `0.3` | must be between 0 and 5 | seconds | project |  | Silence between two turns of a section when no timed pause is written where the voice changes. A [pause N] written there replaces it, and neither is part of either turn's take. |
 | `placeholder_beat_seconds` | number | `0.7` | must be between 0 and 10 | seconds | project |  | Seconds each beat adds to the length of a placeholder take. |
-| `tail_seconds` | number | `0.7` | must be between 0 and 10 | seconds | project | `CUT_SPEECH` | Silence after the last word of every spoken section, so a cut never falls on speech. The take is placed so that exactly this much follows its last sound. A section's own `tail_seconds` replaces it. |
+| `tail_seconds` | number | `0.7` | must be between 0 and 10 | seconds | project |  | Silence after the last word of every spoken section, so a cut never falls on speech. The take is placed so that exactly this much follows its last sound. A section's own `tail_seconds` replaces it. |
 | `takes_dir` | string | `"takes"` | must match the pattern ^.+$ | path | project |  | Directory inside the project that holds every take the film plays and the words its voice sent with each, which you commit so a fresh clone builds the film with no key. The take index stays under the build, because it is a cache built again from the takes. A take is looked for here first and in the machine's take store, `store_dir`, second, and a take this project voices or finds there is written here. |
 | `store_dir` | string | `""` | takes any value of its type | path | machine |  | The take store: a folder outside every project where this machine keeps a second copy of every voiced take it makes and its provider words, each named by its digest. A take is looked for here after `takes_dir`, and one found here is checked and copied into `takes_dir`, so a deck with the same words as another plays it without buying it, and a take nobody committed yet survives a `git clean`. Each take is written here once, and a store that already holds a good copy keeps it. It is empty for the `takes` folder in the per-user data folder, such as `~/Library/Application Support/decktalk/takes` on macOS. |
 | `context_characters` | integer | `1500` | must be between 0 and 5000 | characters | project |  | Characters of the neighbouring turns sent with a request, for continuous prosody: the end of the turn before and the start of the turn after that the same voice reads among the turns the run selects. 0 sends no neighbouring text, so each turn is sent on its own. |
@@ -210,7 +210,7 @@ These keys are the limits `verify` judges the assembled mp4 against.
 | `motion_mask_max_percent` | number | `40.0` | must be between 5 and 90 | percent | project | `MOTION_MASK_LARGE` | The most of the frame verify may mask out of a cue's measurement before it says it measured less of the picture than usual. |
 | `av_offset_max_ms` | number | `120.0` | must be between 80 and 500 | milliseconds | project | `CUE_OFF` | How far the click may sit from the word it marks, early or late. It is wider than the cue limit because the click carries the encoder's own jitter as well. |
 | `black_max_luma` | number | `60.0` | must be between 1 and 200 | luma | project | `RECORD_BLACK` | A frame whose brightest luma is at most this is black, whether `record` or `verify` reads it. |
-| `cut_window_seconds` | number | `0.15` | must be between 0.01 and 2 | seconds | project | `CUT_SPEECH` | Seconds of narration before each cut that the cut check measures. |
+| `cut_window_seconds` | number | `0.15` | must be between 0.01 and 2 | seconds | project | `CUT_SPEECH` | Seconds of each take past its sound end, where the narration cuts it, that the cut check measures. |
 | `cut_max_dbfs` | number | `-40.0` | must be between -90 and -20 | dBFS | project | `CUT_SPEECH` | Loudest level the cut window may reach before the cut counts as falling on speech. |
 | `cut_change_max_percent` | number | `0.1` | must be between 0.001 and 10 | percent | project | `CUT_POP` | Largest share of the frame, in percent, that may change across a cut into a seamless section. |
 
@@ -309,8 +309,7 @@ The settings half of `[score]`: how the music, the ambience and the effects are 
 | Key | Type | Default | Safe range | Unit | Scope | Decides | Meaning |
 |---|---|---|---|---|---|---|---|
 | `dir` | string | `"score"` | must match the pattern ^.+$ | path | project |  | Directory inside the project that holds every sound the score bought and the ledger that records them, each named by its item, which you commit so a fresh clone mixes the film with no key. Music bought in parts keeps its parts here, and the piece joined from them is a cache under the build. |
-| `provider` | string | `"elevenlabs"` | takes any value of its type |  | project |  | The sound provider the music, the ambience and the effects are bought from, which is a name the machine's own sound table answers. ElevenLabs is the only sound provider DeckTalk ships, and it buys with the key and `base_url` of `[elevenlabs]`. |
-| `output_format` | string | `"mp3_44100_128"` | takes any value of its type |  | project |  | Audio format the music, the ambience and the effects are asked for in. A take's format is its provider's own, such as `[elevenlabs] output_format`. |
+| `output_format` | string | `"mp3_44100_128"` | must be one of mp3_22050_32, mp3_44100_32, mp3_44100_64, mp3_44100_96, mp3_44100_128, mp3_44100_192 |  | project |  | Audio format the music, the ambience and the effects are asked for in. A take's format is its provider's own, such as `[elevenlabs] output_format`. |
 | `timeout_seconds` | integer | `600` | must be between 10 and 3600 | seconds | project |  | Seconds before a sound or music request times out. |
 
 <Warning>
@@ -402,12 +401,9 @@ These keys name the tools DeckTalk drives, for a machine that supplies its own.
 | `ffmpeg` | string | `""` | takes any value of its type | path | machine |  | ffmpeg executable. It is empty for the build DeckTalk fetches itself. |
 | `ffprobe` | string | `""` | takes any value of its type | path | machine |  | ffprobe executable. It is empty for the build DeckTalk fetches itself. |
 | `timeout_seconds` | number | `600.0` | must be between 10 and 7200 | seconds | machine |  | Longest one ffmpeg or ffprobe call, or one wait on another fetch of ffmpeg, may run before it is stopped. |
-| `fix_timeout_seconds` | number | `1800.0` | must be between 60 and 7200 | seconds | machine |  | Longest one DeckTalk command a fix runs, such as the fetch of a browser and an encoder, may run before it is stopped. |
 | `cache_dir` | string | `""` | takes any value of its type | path | machine |  | Directory the fetched Chromium and ffmpeg builds live in, Chromium in its ms-playwright folder. It is empty for the standard per-user cache. |
 
 <Warning>
-**`tools.fix_timeout_seconds`** A fix that fetches a browser and an encoder downloads a few hundred megabytes, so under a minute a slow link stops it part way every time.
-
 **`tools.cache_dir`** A relative path is refused when the machine loads. Write an absolute path or one that starts with ~.
 
 </Warning>

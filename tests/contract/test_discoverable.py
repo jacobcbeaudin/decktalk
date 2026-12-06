@@ -78,7 +78,7 @@ def test_every_finding_code_publishes_a_sentence_a_severity_a_remedy_and_an_addr
     assert code.remedy and code.remedy.endswith(".") and code.remedy != code.sentence, code.name
     assert code.severity is not None, code.name
     assert code.raised_by in tuple(RaisedBy), code.name
-    assert code.url == f"{DOCS}/reference/findings/{code.value}", code.name
+    assert code.url == f"{DOCS}/reference/findings#{code.value}", code.name
 
 
 @pytest.mark.parametrize("code", list(ErrorCode), ids=[code.name for code in ErrorCode])
@@ -87,7 +87,7 @@ def test_every_error_code_publishes_a_sentence_an_exit_code_a_remedy_and_an_addr
     assert code.sentence and code.sentence.endswith("."), code.name
     assert code.remedy and code.remedy.endswith(".") and code.remedy != code.sentence, code.name
     assert code.exit_code > 0, code.name
-    assert code.url == f"{DOCS}/reference/errors/{code.value}", code.name
+    assert code.url == f"{DOCS}/reference/errors#{code.value}", code.name
 
 
 # ---- the page attributes, which are the values an author writes in the markup ----------------

@@ -97,7 +97,14 @@ def filled(command: Sequence[str], words: Mapping[str, Callable[[], str]]) -> li
 
 
 def run_program(
-    command: Sequence[str], *, root: Path, out: Path, words: Mapping[str, Callable[[], str]], timeout: float, what: str
+    command: Sequence[str],
+    *,
+    root: Path,
+    out: Path,
+    words: Mapping[str, Callable[[], str]],
+    timeout: float,
+    what: str,
+    check: Callable[[], None] | None = None,
 ) -> float:
     """Run one command a project names in a scratch folder, and answer how many seconds it took to write `out`.
 
@@ -107,27 +114,57 @@ def run_program(
     `program_environment` builds, never the process's own, so a credential or a proxy's password a
     host left in its environment does not reach it. Neither keeps it from reading a file by its
     absolute path: a program runs with the user's rights. A command that fails, outlives the
-    machine's tool limit or writes no video is a `ToolError` naming `what`. `out` is the draft a
-    caller moves onto the file once this has answered, so no file is there before the command runs.
+    machine's tool limit or writes no video is a `ToolError` naming `what`, and a run that is
+    cancelled while the command works stops it. `check` raises when the caller no longer wants the
+    video, such as a pool another section has halted, and stops the command the same way. `out` is
+    the draft a caller moves onto the file once this has answered, so no file is there before the
+    command runs.
     """
     files = project_files(root, command)
     argv = filled([str(files[word].absolute()) if word in files else word for word in command], words)
     began = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="decktalk-program-") as scratch:
         try:
-            done = subprocess.run(
-                argv, cwd=scratch, env=program_environment(), capture_output=True, timeout=timeout, check=False
+            # The program stays in this process's group, so a Ctrl-C in the terminal still reaches it.
+            proc = subprocess.Popen(
+                argv, cwd=scratch, env=program_environment(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
             )
-        except subprocess.TimeoutExpired:
-            raise ToolError(f"{what} ran past the {timeout:g} seconds tools.timeout_seconds allows.") from None
         except OSError as cannot:
             raise ToolError(f"{what} could not start ({cannot}).") from None
-    traced(log, what, argv, code=done.returncode, seconds=time.monotonic() - began, said=done.stderr)
-    if done.returncode != 0:
-        raise ToolError(f"{what} failed with exit {done.returncode}: {tail(done.stderr)}")
+        with proc:
+            try:
+                said = _waited(proc, timeout, what, check)
+            except BaseException:
+                proc.kill()
+                raise
+    traced(log, what, argv, code=proc.returncode, seconds=time.monotonic() - began, said=said)
+    if proc.returncode != 0:
+        raise ToolError(f"{what} failed with exit {proc.returncode}: {tail(said)}")
     if not out.is_file():
         raise ToolError(f"{what} wrote no video at {out.name}.")
     return round(time.monotonic() - began, 3)
+
+
+def _waited(proc: subprocess.Popen[bytes], timeout: float, what: str, check: Callable[[], None] | None) -> bytes:
+    """What the program wrote to stderr once it ended, refused when the run is cancelled or its time runs out.
+
+    The wait is cut into the same short polls an ffmpeg call is, so a cancelled run or a halted pool
+    is not held for as long as a slow program takes to finish.
+    """
+    cancel = ffmpeg.bound_cancel()
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return proc.communicate(timeout=ffmpeg.POLL_SECONDS)[1]
+        except subprocess.TimeoutExpired:
+            # silent: the program is still working, so the reasons to stop it are looked at below.
+            pass
+        if cancel is not None:
+            cancel.check()
+        if check is not None:
+            check()
+        if time.monotonic() > deadline:
+            raise ToolError(f"{what} ran past the {timeout:g} seconds tools.timeout_seconds allows.")
 
 
 def run_command(
@@ -139,6 +176,7 @@ def run_command(
     document: Mapping[str, object],
     timeout: float,
     label: str,
+    check: Callable[[], None] | None = None,
 ) -> Rendered:
     """Write the motion document, run a section's command, and read what it left."""
     work.mkdir(parents=True, exist_ok=True)
@@ -154,7 +192,7 @@ def run_command(
         "ffmpeg": ffmpeg.ffmpeg,
     }
     what = f"the render_command of {label}"
-    seconds = run_program(command, root=root, out=out, words=words, timeout=timeout, what=what)
+    seconds = run_program(command, root=root, out=out, words=words, timeout=timeout, what=what, check=check)
     return Rendered(seconds=seconds, motions=read_landings(landings, label))
 
 

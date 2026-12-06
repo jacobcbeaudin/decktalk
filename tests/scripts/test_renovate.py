@@ -66,26 +66,6 @@ def test_the_pixi_manager_reads_the_one_home_of_the_pixi_version() -> None:
     assert [found["currentValue"] for found in extracted("requires-pixi in pyproject.toml")] == [check.pixi_version()]
 
 
-def test_the_images_manager_finds_every_image_by_tag_and_digest() -> None:
-    images = {check.DEBIAN, check.UBUNTU, check.FEDORA, check.ALPINE, check.PIXI_IMAGE}
-    found = extracted("Image constants in scripts/check.py")
-    assert {check.Image(f["depName"], f["currentValue"], f["currentDigest"]) for f in found} == images
-
-
-def test_the_pixi_image_moves_only_with_the_generator() -> None:
-    """build_pixi_pins.py writes the Pixi image, so a digest move from Renovate alone would be undone by it."""
-    rules = rules_for(manager="custom.regex", datasource="docker", packageName=check.PIXI_IMAGE.name)
-    assert any(rule.get("enabled") is False for rule in rules)
-    distribution = rules_for(manager="custom.regex", datasource="docker", packageName=check.DEBIAN.name)
-    assert not any(rule.get("enabled") is False for rule in distribution)
-
-
-def test_a_pixi_pull_request_names_the_generator_it_needs() -> None:
-    (notes,) = [rule["prBodyNotes"] for rule in rules_for(datasource="github-releases", packageName="prefix-dev/pixi")]
-    assert "generated" in check.BY_NAME
-    assert any("pixi run check --group generated --write" in note for note in notes)
-
-
 def test_the_pixi_a_job_hands_the_setup_action_is_not_a_second_pixi_pin() -> None:
     """The github-actions manager reads `v${{ inputs.pixi-version }}` in the setup action, which no release matches."""
     action = REPO / ".github" / "actions" / "setup" / "action.yml"
@@ -97,19 +77,8 @@ def test_the_pixi_a_job_hands_the_setup_action_is_not_a_second_pixi_pin() -> Non
     assert not any(rule.get("enabled") is False for rule in pin)
 
 
-def test_renovate_moves_the_playwright_client_and_never_the_generated_driver_pin() -> None:
-    """The driver pin is written from the client range by scripts/build_driver_pin.py, so one home moves."""
+def test_renovate_moves_the_playwright_client_in_a_pull_request_of_its_own() -> None:
     assert group_of(manager="pep621", datasource="pypi", packageName="playwright") == "playwright"
-    descriptions = [m.get("description", "") for m in config()["customManagers"]]
-    assert not any("driver" in d.lower() for d in descriptions), descriptions
-    driver_line = check.manifest()["tool"]["pixi"]["package"]["run-dependencies"]["playwright"]
-    for manager in config()["customManagers"]:
-        for pattern in manager["matchStrings"]:
-            assert driver_line not in [
-                m.group("currentValue")
-                for m in python_pattern(pattern).finditer((REPO / "pyproject.toml").read_text(encoding="utf-8"))
-                if "currentValue" in m.groupdict()
-            ]
 
 
 def test_the_ffmpeg_pin_is_read_and_waits_for_a_person() -> None:

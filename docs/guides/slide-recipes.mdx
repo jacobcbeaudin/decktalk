@@ -92,7 +92,7 @@ One cue, and the container's children arrive one step apart.
 
 **What it costs to measure.** The whole spread is the step times the children after the first, plus
 the entrance, so this one is 0.04 × 3 + 0.24, which is 0.36 seconds. Anything at or above 0.5 seconds
-is [`PAGE_STAGGER_OVERRUN`](/reference/findings/PAGE_STAGGER_OVERRUN), and the arithmetic that says
+is [`PAGE_STAGGER_OVERRUN`](/reference/findings#PAGE_STAGGER_OVERRUN), and the arithmetic that says
 so is exact, so the finding is an error.
 
 ## A figure that swaps for another
@@ -134,9 +134,9 @@ place until its replacement has arrived, so the two read as one thing changing.
 ```
 
 **What it costs to measure.** A swap is between one thing and one other thing. Zero elements leaving
-on the arrival cue, or two, is [`PAGE_SWAP_AMBIGUOUS`](/reference/findings/PAGE_SWAP_AMBIGUOUS) and
+on the arrival cue, or two, is [`PAGE_SWAP_AMBIGUOUS`](/reference/findings#PAGE_SWAP_AMBIGUOUS) and
 an error, and two halves landing far enough apart to read as unrelated is
-[`PAGE_SWAP_APART`](/reference/findings/PAGE_SWAP_APART) and a warning, which is why both cards here
+[`PAGE_SWAP_APART`](/reference/findings#PAGE_SWAP_APART) and a warning, which is why both cards here
 share a box.
 
 ## An element that steps back while a second comes to the front
@@ -207,10 +207,10 @@ word at a time, each word whole by the second the voice reaches it.
 **What it costs to measure.** One word lighting up is far under the change floor, so the runtime
 reports the line through its own telemetry instead of through pixels, and the band fading in on the
 cue is what the frame comparison sees. The text has to be the words the narration really says, or the
-line earns [`PAGE_WORDS_NOT_FOUND`](/reference/findings/PAGE_WORDS_NOT_FOUND). `data-words` defaults
+line earns [`PAGE_WORDS_NOT_FOUND`](/reference/findings#PAGE_WORDS_NOT_FOUND). `data-words` defaults
 to `highlight`, which starts every word dim. `data-words="appear"` starts them absent and is limited
 to eight words, above which it earns
-[`PAGE_APPEAR_TOO_LONG`](/reference/findings/PAGE_APPEAR_TOO_LONG).
+[`PAGE_APPEAR_TOO_LONG`](/reference/findings#PAGE_APPEAR_TOO_LONG).
 
 ## A number that counts up
 
@@ -279,9 +279,9 @@ makes it a display equation on its own line.
 arrives with it and carries the change. Write the fallback text as correct, fully parenthesised
 mathematics that reads well out loud, because it is what shows if KaTeX never loads, it is what the
 transcript prints, and it is what a screen reader reads. In markup a backslash is written once. KaTeX
-refusing the TeX is [`PAGE_KATEX_ERROR`](/reference/findings/PAGE_KATEX_ERROR) and the element falls
+refusing the TeX is [`PAGE_KATEX_ERROR`](/reference/findings#PAGE_KATEX_ERROR) and the element falls
 back to that text, and a page with no KaTeX at all is
-[`PAGE_KATEX_MISSING`](/reference/findings/PAGE_KATEX_MISSING).
+[`PAGE_KATEX_MISSING`](/reference/findings#PAGE_KATEX_MISSING).
 
 ## A class change the page's own stylesheet animates
 
@@ -319,9 +319,9 @@ the contract has no word for.
 **What it costs to measure.** This is the one span the contract cannot bound in advance, so DeckTalk
 lays the slide out, adds each class and reads the longest transition the stylesheet gives it. Keep it
 under half a second. Each class needs its description in `data-describe-class` or the change earns
-[`PAGE_CLASS_UNDESCRIBED`](/reference/findings/PAGE_CLASS_UNDESCRIBED), and the stylesheet must drop
+[`PAGE_CLASS_UNDESCRIBED`](/reference/findings#PAGE_CLASS_UNDESCRIBED), and the stylesheet must drop
 the motion under `.dt-reduced` or a reduced build earns
-[`PAGE_CLASS_NOT_REDUCED`](/reference/findings/PAGE_CLASS_NOT_REDUCED).
+[`PAGE_CLASS_NOT_REDUCED`](/reference/findings#PAGE_CLASS_NOT_REDUCED).
 
 ## A cue only a handler serves
 
@@ -363,9 +363,9 @@ DeckTalk.on("4.9:long", step("1500px")).on("4.9:short", step("90px"));
 **What it costs to measure.** Nothing in the contract bounds a handler, so the length and the size of
 the change are yours to keep honest: hold the motion under half a second and move something large
 enough to clear the change floor, or the cue reads as
-[`CUE_NO_CHANGE`](/reference/findings/CUE_NO_CHANGE). A cue named in `data-owns` that the deck never
-declares is [`PAGE_CUE_UNKNOWN`](/reference/findings/PAGE_CUE_UNKNOWN), and a handler that throws is
-[`PAGE_HANDLER_THREW`](/reference/findings/PAGE_HANDLER_THREW), which leaves that moment doing
+[`CUE_NO_CHANGE`](/reference/findings#CUE_NO_CHANGE). A cue named in `data-owns` that the deck never
+declares is [`PAGE_CUE_UNKNOWN`](/reference/findings#PAGE_CUE_UNKNOWN), and a handler that throws is
+[`PAGE_HANDLER_THREW`](/reference/findings#PAGE_HANDLER_THREW), which leaves that moment doing
 nothing rather than failing the page.
 
 ## Next

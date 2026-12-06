@@ -507,29 +507,6 @@ class JsonlSink:
                 sink.write(line)
             self.written += len(line)
 
-    @staticmethod
-    def prune(directory: Path, keep: int) -> tuple[Path, ...]:
-        """Delete all but the newest `keep` event files, and say which ones went.
-
-        A directory of every run this project ever made would grow without limit, and the runs a
-        caller wants are the recent ones. Another run may prune the same directory at the same time,
-        so a file that is gone before it is looked at or removed is simply one fewer to prune.
-        """
-        if not directory.is_dir():
-            return ()
-        dated: list[tuple[float, Path]] = []
-        for path in directory.glob("*.jsonl"):
-            try:
-                dated.append((path.stat().st_mtime, path))
-            except FileNotFoundError:
-                # silent: another run pruned the same file first.
-                continue
-        files = [path for _, path in sorted(dated, key=lambda pair: pair[0], reverse=True)]
-        gone = tuple(files[keep:])
-        for path in gone:
-            path.unlink(missing_ok=True)
-        return gone
-
 
 __all__ = [
     "Event",

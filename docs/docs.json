@@ -117,6 +117,8 @@
           "reference/cues-json",
           "reference/runtime",
           "reference/cli",
+          "reference/errors",
+          "reference/findings",
           "reference/configuration",
           "reference/verify",
           "reference/artifacts",
@@ -154,8 +156,7 @@
         "group": "Help",
         "pages": [
           "help/troubleshooting",
-          "help/faq",
-          "changelog"
+          "help/faq"
         ]
       }
     ]
@@ -165,6 +166,10 @@
       {
         "label": "decktalk.ai",
         "href": "https://decktalk.ai"
+      },
+      {
+        "label": "Changelog",
+        "href": "https://github.com/jacobcbeaudin/decktalk/blob/main/CHANGELOG.md"
       },
       {
         "label": "GitHub",
@@ -197,6 +202,18 @@
     {
       "source": "/decisions/the-magenta-cover",
       "destination": "/decisions/the-recorder-steps-the-clock"
+    },
+    {
+      "source": "/reference/errors/:code",
+      "destination": "/reference/errors"
+    },
+    {
+      "source": "/reference/findings/:code",
+      "destination": "/reference/findings"
+    },
+    {
+      "source": "/changelog",
+      "destination": "https://github.com/jacobcbeaudin/decktalk/blob/main/CHANGELOG.md"
     }
   ]
 }

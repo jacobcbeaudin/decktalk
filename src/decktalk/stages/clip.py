@@ -24,6 +24,7 @@ from pathlib import Path
 from decktalk.artifacts import ClipWords, SpokenWord, words_beside
 from decktalk.errors import InputError, NotBuiltError
 from decktalk.events import Level
+from decktalk.files import drafted
 from decktalk.inputs import Inputs, RecordedSection
 from decktalk.inputs.paths import at
 from decktalk.machine.run import Run
@@ -80,9 +81,11 @@ def clip(
     film = _out_path(inputs, out, video)
     words_file = words_beside(film)
 
-    _render(inputs, video, sound, film, span=span, gain_db=gain_db, fps=fps)
     said = row_of(inputs, inputs.takes(required=True), section)
     inside, cut = _clip_words(said, span.first_seconds, span.last_seconds)
+    # The encode writes a draft, so a cut that fails or is stopped leaves the clip that was there whole.
+    with drafted(film) as draft:
+        _render(inputs, video, sound, draft, span=span, gain_db=gain_db, fps=fps)
     for word in cut:
         run.note(
             f"The span from {span.first_seconds:g}s to {span.last_seconds:g}s cuts the word {word!r} in two, "

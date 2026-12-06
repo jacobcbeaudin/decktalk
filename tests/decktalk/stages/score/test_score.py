@@ -4,8 +4,8 @@ Every request here is money, so what these tests hold is the gate and the ledger
 approved buys nothing, a request that has not moved is not sent again, every file lands under the
 workspace, and the record of what was bought is written after every paid call.
 
-The service is a fake sound provider, either handed to the stage at `client_for` or registered in
-the run's own sound table, so the requests a run would send are read here rather than sent.
+The service is a fake sound provider, handed to the stage at `client_for` or stood in where the
+adapter is built, so the requests a run would send are read here rather than sent.
 """
 
 from __future__ import annotations
@@ -19,23 +19,23 @@ from typing import Any
 
 import pytest
 
-from decktalk.errors import ApprovalRequired, Cancelled, ErrorCode, InputError, ProviderError
+from decktalk.errors import ApprovalRequired, Cancelled, ErrorCode, InputError, ProviderError, ToolError
 from decktalk.events import CostPriced, Event, SoundCharged, StageProgress, Unit
 from decktalk.findings import Code, Severity
 from decktalk.inputs import Inputs
 from decktalk.inputs.workspace import LEDGER_FILE
-from decktalk.media import audio
+from decktalk.media import audio, ffmpeg
 from decktalk.pipeline import Stage
-from decktalk.results import BillingBasis, CostState, Layer, ScoreResult, SoundKind, SoundOutcome, up_to_the_cent
+from decktalk.results import CostState, ScoreResult, SoundKind, SoundOutcome, up_to_the_cent
 from decktalk.speech.sound import SoundContext, SoundRequest
 from decktalk.stages import score as stage
 from decktalk.stages.score import ledger as ledger_module
 from decktalk.stages.score import score
 from decktalk.stages.score.ledger import Ledger
-from support.fakes import FakeVoice, stand_in_sounds
+from support.fakes import stand_in_sounds
 from support.git import committed_clone, git
 from support.projects import write_project
-from support.runs import a_run, a_sounding_run, a_voiced_run
+from support.runs import a_run
 
 TOML = """
 [project]
@@ -242,7 +242,7 @@ def test_sound_is_asked_for_in_its_own_format(tmp_path: Path, monkeypatch: pytes
     fake = Formats()
     sounds = stand_in_sounds(monkeypatch)
     sounds["elevenlabs"] = lambda _context: fake
-    score(an_inputs(tmp_path, toml), a_sounding_run(tmp_path, sounds.table, spend=True))
+    score(an_inputs(tmp_path, toml), a_run(tmp_path, spend=True))
     assert formats == ["mp3_22050_32"]
 
 
@@ -256,17 +256,12 @@ def test_a_format_written_under_narration_is_pointed_at_a_table_that_reads_it(tm
     ), inputs.notes
 
 
-def test_a_sound_provider_a_host_registered_declares_no_bill_and_a_cap_refuses_it(tmp_path: Path) -> None:
-    """DeckTalk knows no rate for a sound provider it does not ship, so a cap would guard a made-up price."""
-    toml = RATED.replace("[score.ambience]", '[score]\nprovider = "house"\n\n[score.ambience]')
-    inputs = an_inputs(tmp_path, toml)
-    priced = stage.price(inputs)
-    assert priced.billing is BillingBasis.UNDECLARED
-    assert priced.dollars == 0 and priced.price_key is None and priced.price_layer is Layer.DEFAULT
-    assert "declares no bill" in priced.sentence
-    with pytest.raises(ApprovalRequired) as refused:
-        score(inputs, a_run(tmp_path, spend=True, max_cost=5.0))
-    assert "the score's provider declares no bill" in str(refused.value)
+@pytest.mark.parametrize("token", ["pcm_44100", "ulaw_8000", "mp3_44100_128&x=y"])
+def test_a_sound_format_the_film_cannot_read_is_refused_at_load(tmp_path: Path, token: str) -> None:
+    """Every bought file is named and read as an mp3, so another format would be paid for and never played."""
+    toml = EFFECT.replace("[score.effects]\n", f'[score]\noutput_format = "{token}"\n\n[score.effects]\n')
+    with pytest.raises(InputError, match="score.output_format"):
+        an_inputs(tmp_path, toml)
 
 
 # ---- what the run buys ------------------------------------------------------------------------
@@ -492,8 +487,12 @@ def test_a_music_part_gone_after_the_run_was_priced_is_never_bought_unpriced(
     inputs = half_bought(tmp_path, monkeypatch)
     first = music_of(inputs).parts[0]
     plain = gone_once_priced(monkeypatch, first)
+    older = inputs.workspace.joined_music
+    older.parent.mkdir(parents=True)
+    older.write_bytes(b"an older join")
     lines: list[Event] = []
     result = score(inputs, a_run(tmp_path, spend=True, lines=lines))
+    assert not older.exists(), "an older piece would play a join the project no longer asks for"
     assert len(plain.music_requests) == 1
     assert [line.seconds for line in lines if isinstance(line, SoundCharged)] == [300.0]
     assert result.cost.dollars == 1.5
@@ -517,26 +516,67 @@ def test_a_music_part_gone_after_the_run_was_priced_is_never_bought_unpriced(
     assert len(joined) == 1
 
 
-@pytest.mark.usefixtures("fake_ffmpeg", "joined")
-def test_an_older_piece_is_removed_when_a_part_kept_at_pricing_is_gone(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def refusing_client(_run: object, _inputs: object) -> FakeService:
+    raise AssertionError("a run that buys nothing builds no client")
+
+
+@pytest.mark.usefixtures("fake_ffmpeg")
+@pytest.mark.parametrize("spend", [False, True])
+def test_a_crossfade_edit_joins_the_held_parts_again_and_asks_for_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, joined: list[tuple[list[Path], Path]], spend: bool
 ) -> None:
-    """A crossfade edit keeps every part and makes the joined piece stale, so the older piece never plays."""
+    """Only the join moved, so the piece is joined again with no leave to spend, no key and no older join left."""
     inputs = an_inputs(tmp_path, LONG_MUSIC)
     monkeypatch.setattr(stage, "client_for", lambda _run, _inputs: FakeService())
     score(inputs, a_run(tmp_path, spend=True))
-    assert inputs.workspace.joined_music.is_file()
-    toml = LONG_MUSIC.replace("[score.music]\n", "[score.music]\ncrossfade_seconds = 4\n")
-    edited = an_inputs(tmp_path, toml)
-    plain = gone_once_priced(monkeypatch, music_of(edited).parts[0])
-    result = score(edited, a_run(tmp_path, spend=True))
-    assert plain.music_requests == []
-    assert not edited.workspace.joined_music.exists()
+    edited = an_inputs(tmp_path, LONG_MUSIC.replace("[score.music]\n", "[score.music]\ncrossfade_seconds = 4\n"))
+    monkeypatch.setattr(stage, "client_for", refusing_client)
+    lines: list[Event] = []
+    result = score(edited, a_run(tmp_path, spend=spend, lines=lines))
+    assert not [line for line in lines if isinstance(line, CostPriced)]
+    assert [out for _parts, out in joined] == [edited.workspace.joined_music] * 2
     [music] = [item for item in result.items if item.kind is SoundKind.MUSIC]
-    assert music.outcome is SoundOutcome.PLANNED and music.file is None
-    [missing] = [found for found in result.findings if found.code is Code.SOUND_MISSING]
-    assert "music-part1.mp3 was kept when this run was priced and is gone now" in missing.message
-    assert "asks for 300 seconds of audio" in missing.message
+    assert music.outcome is SoundOutcome.KEPT
+    assert not result.findings
+    ledger = Ledger.read(edited.workspace.ledger_path)
+    assert ledger is not None
+    row = ledger.of("music")
+    assert row is not None and row.digest == music_of(edited).digest
+    score(edited, a_run(tmp_path))
+    assert len(joined) == 2
+
+
+THREE_PARTS = RATED.replace("duration_seconds = 30", "duration_seconds = 900")
+"""The rated project with fifteen minutes of music, which is bought in three parts of 300 seconds."""
+
+
+@pytest.mark.usefixtures("fake_ffmpeg", "joined")
+def test_a_part_that_fails_to_buy_never_makes_the_ledger_forget_a_later_part_it_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second part is gone and its request is refused, so the third, still on disk, is not bought again."""
+    inputs = an_inputs(tmp_path, THREE_PARTS)
+    monkeypatch.setattr(stage, "client_for", lambda _run, _inputs: FakeService())
+    score(inputs, a_run(tmp_path, spend=True))
+    music_of(inputs).parts[1].unlink()
+    refusing = RefusesTheSecondPart(music_requests=[SoundRequest(SoundKind.MUSIC, "sent before", 1.0, "m")])
+    monkeypatch.setattr(stage, "client_for", lambda _run, _inputs: refusing)
+    with pytest.raises(ProviderError):
+        score(inputs, a_run(tmp_path, spend=True))
+    assert stage.price(inputs).seconds == 300.0
+
+
+@pytest.mark.usefixtures("fake_ffmpeg", "joined")
+def test_a_music_part_still_to_buy_is_listed_as_unfinished_beside_the_ones_bought(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    inputs = half_bought(tmp_path, monkeypatch)
+    ledger = Ledger.read(inputs.workspace.ledger_path)
+    assert ledger is not None
+    row = ledger.of("music")
+    assert row is not None
+    first, second = row.parts
+    assert first and second == ledger_module.UNFINISHED_DIGEST
 
 
 # ---- where the score is kept --------------------------------------------------------------------
@@ -746,8 +786,9 @@ def test_a_ledger_that_does_not_read_is_refused_with_a_sentence_and_left_on_disk
 # ---- the service a run buys from ----------------------------------------------------------------
 
 
-def test_the_sound_provider_is_the_one_the_runs_machine_holds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The provider is looked up by name in the run's own sound table, so a host's table is the one billed."""
+def test_the_sound_service_is_built_from_the_projects_base_timeout_and_the_machines_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     made: list[tuple[FakeService, SoundContext]] = []
 
     def house(context: SoundContext) -> FakeService:
@@ -756,49 +797,25 @@ def test_the_sound_provider_is_the_one_the_runs_machine_holds(tmp_path: Path, mo
 
     sounds = stand_in_sounds(monkeypatch)
     sounds["elevenlabs"] = house
-    run = a_sounding_run(tmp_path, sounds.table, spend=True)
+    run = a_run(tmp_path, spend=True)
     client = stage.client_for(run, an_inputs(tmp_path))
     ((built, context),) = made
     assert client is built
     assert context.base_url == "https://api.elevenlabs.io/v1"
     assert context.timeout_seconds == 600
+    assert context.retries == run.machine.speech_providers.retries
 
 
 @pytest.mark.usefixtures("fake_ffmpeg", "joined")
-def test_a_paid_run_buys_through_the_sound_provider_its_machine_holds(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """No class is checked: whatever the table answers with is asked for the effects and the music."""
+def test_a_paid_run_buys_through_the_adapter_the_stage_builds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeService()
     sounds = stand_in_sounds(monkeypatch)
     sounds["elevenlabs"] = lambda _context: fake
-    run = a_sounding_run(tmp_path, sounds.table, spend=True)
+    run = a_run(tmp_path, spend=True)
     result = score(an_inputs(tmp_path), run)
     assert {item.outcome for item in result.items} == {SoundOutcome.GENERATED}
     assert [request.prompt for request in fake.sounds] == ["a quiet room", "a bright chime"]
     assert [request.prompt for request in fake.music_requests] == ["warm strings"]
-
-
-def test_the_sound_provider_is_the_one_the_score_table_names(tmp_path: Path) -> None:
-    toml = TOML.replace("[score.ambience]", '[score]\nprovider = "house"\n\n[score.ambience]')
-    fake = FakeService()
-    run = a_sounding_run(tmp_path, {"house": lambda _context: fake}, spend=True)
-    assert stage.client_for(run, an_inputs(tmp_path, toml)) is fake
-
-
-def test_a_machine_whose_host_named_its_voices_and_no_sounds_has_no_sound_provider(tmp_path: Path) -> None:
-    """A host that handed its machine a voice table reaches no shipped sound provider by a name it left out."""
-    run = a_voiced_run(tmp_path, {"house": lambda _context: FakeVoice()}, spend=True)
-    with pytest.raises(InputError, match="not a sound provider this machine answers for"):
-        stage.client_for(run, an_inputs(tmp_path))
-
-
-def test_the_stage_names_no_vendor_and_checks_no_class() -> None:
-    """Sound is its own seam, so the stage asks its table by name and never looks at what came back."""
-    for module in (stage, ledger_module):
-        source = Path(str(module.__file__)).read_text(encoding="utf-8")
-        assert "elevenlabs" not in source.lower(), module.__name__
-        assert "isinstance" not in source, module.__name__
 
 
 # ---- what a paid run charges ------------------------------------------------------------------
@@ -983,6 +1000,143 @@ def test_a_score_that_may_not_spend_interrupted_carries_no_result(
     with pytest.raises(Cancelled) as stopped:
         score(an_inputs(tmp_path, RATED), a_run(tmp_path, spend=False))
     assert stopped.value.result is None
+
+
+# ---- what a stopped run leaves in the ledger ----------------------------------------------------
+
+
+@pytest.mark.usefixtures("fake_ffmpeg", "service")
+def test_a_sound_that_cannot_be_measured_is_still_recorded_as_bought(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The sound is paid for whatever the measurement says, so the next run must not buy it again."""
+
+    def unreadable(_path: Path) -> float:
+        raise ToolError("ffprobe could not read the file.")
+
+    monkeypatch.setattr(ffmpeg, "probe_duration", unreadable)
+    inputs = an_inputs(tmp_path, EFFECT)
+    with pytest.raises(ToolError):
+        score(inputs, a_run(tmp_path, spend=True))
+    ledger = Ledger.read(inputs.workspace.ledger_path)
+    assert ledger is not None
+    row = ledger.of("whoosh")
+    assert row is not None and row.seconds is None
+    assert not stage.price(inputs).buys
+
+
+@pytest.mark.usefixtures("fake_ffmpeg", "joined")
+def test_a_sound_bought_at_a_rate_nobody_stated_is_carried_by_the_refusal_that_follows(
+    tmp_path: Path, service: FakeService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The rate is zero until somebody states it, and the requests were sent all the same."""
+
+    def refused(_request: SoundRequest, *, output_format: str) -> bytes:  # noqa: ARG001
+        raise ProviderError("the service refused the music", reached=True)
+
+    monkeypatch.setattr(service, "music", refused)
+    with pytest.raises(ProviderError) as raised:
+        score(an_inputs(tmp_path), a_run(tmp_path, spend=True))
+    result = raised.value.result
+    assert isinstance(result, ScoreResult)
+    assert result.cost.seconds == 25.5
+    assert "no rate" in result.cost.sentence
+
+
+@dataclass
+class RefusesTheChime(FakeService):
+    """A sound service that answers the ambience bed and refuses the effect after it."""
+
+    def effect(self, request: SoundRequest, *, output_format: str) -> bytes:
+        if request.kind is SoundKind.EFFECT:
+            raise ProviderError("the service refused the chime", reached=True)
+        return super().effect(request, output_format=output_format)
+
+
+@pytest.mark.usefixtures("fake_ffmpeg", "joined")
+def test_a_replace_stopped_half_way_is_finished_by_a_run_without_the_flag(
+    tmp_path: Path, service: FakeService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bed was replaced before the stop, so the next run buys the chime and the music and never the bed again."""
+    inputs = an_inputs(tmp_path, RATED)
+    score(inputs, a_run(tmp_path, spend=True))
+    monkeypatch.setattr(stage, "client_for", lambda _run, _inputs: RefusesTheChime())
+    with pytest.raises(ProviderError) as stopped:
+        score(inputs, a_run(tmp_path, spend=True), replace_score=True)
+    assert (stopped.value.hint or "").endswith(stage.RESUME_A_REPLACE)
+    rest = FakeService()
+    monkeypatch.setattr(stage, "client_for", lambda _run, _inputs: rest)
+    score(inputs, a_run(tmp_path, spend=True))
+    assert [request.prompt for request in rest.sounds] == ["a bright chime"]
+    assert [request.prompt for request in rest.music_requests] == ["warm strings"]
+    assert len(service.sounds) == 2
+
+
+@pytest.mark.usefixtures("fake_ffmpeg", "joined", "service")
+def test_a_replace_stopped_inside_the_music_keeps_the_part_it_had_just_bought(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first part was paid for by the stopped run, so the run that finishes it buys the second part alone."""
+    inputs = an_inputs(tmp_path, LONG_MUSIC)
+    score(inputs, a_run(tmp_path, spend=True))
+    monkeypatch.setattr(stage, "client_for", lambda _run, _inputs: RefusesTheSecondPart())
+    with pytest.raises(ProviderError):
+        score(inputs, a_run(tmp_path, spend=True), replace_score=True)
+    rest = FakeService()
+    monkeypatch.setattr(stage, "client_for", lambda _run, _inputs: rest)
+    score(inputs, a_run(tmp_path, spend=True))
+    assert rest.sounds == []
+    assert [request.part for request in rest.music_requests] == [2]
+
+
+@dataclass
+class Unreachable(FakeService):
+    """A sound service no request ever reaches, as when the machine is offline."""
+
+    def effect(self, request: SoundRequest, *, output_format: str) -> bytes:  # noqa: ARG002
+        raise ProviderError("the service could not be reached", reached=False)
+
+
+@pytest.mark.usefixtures("fake_ffmpeg", "joined", "service")
+def test_a_replace_that_never_reached_the_service_leaves_every_bought_sound_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing was replaced, so the next run that may spend must find nothing to buy."""
+    inputs = an_inputs(tmp_path, RATED)
+    score(inputs, a_run(tmp_path, spend=True))
+    before = Ledger.read(inputs.workspace.ledger_path)
+    monkeypatch.setattr(stage, "client_for", lambda _run, _inputs: Unreachable())
+    with pytest.raises(ProviderError) as stopped:
+        score(inputs, a_run(tmp_path, spend=True), replace_score=True)
+    assert "--replace-score" not in (stopped.value.hint or "")
+    assert Ledger.read(inputs.workspace.ledger_path) == before
+    assert not stage.price(inputs).buys
+
+
+@pytest.mark.usefixtures("fake_ffmpeg", "joined", "service")
+def test_a_run_refused_its_approval_to_replace_says_nothing_about_the_flag(tmp_path: Path) -> None:
+    inputs = an_inputs(tmp_path, RATED)
+    score(inputs, a_run(tmp_path, spend=True))
+    before = Ledger.read(inputs.workspace.ledger_path)
+    with pytest.raises(ApprovalRequired) as refused:
+        score(inputs, a_run(tmp_path, spend=True, max_cost=0.0), replace_score=True)
+    assert "--replace-score" not in (refused.value.hint or "")
+    assert Ledger.read(inputs.workspace.ledger_path) == before
+
+
+@pytest.mark.parametrize("name", ["music", "ambience"])
+def test_an_effect_named_as_the_music_or_the_bed_is_refused(tmp_path: Path, name: str) -> None:
+    """The ledger keeps one row per name, so the two would write over each other's row on every run."""
+    toml = TOML.replace("[score.effects.chime]", f"[score.effects.{name}]")
+    with pytest.raises(InputError, match=rf"\[score.effects.{name}\] has the name the ledger keeps the {name} under"):
+        stage.plan_items(an_inputs(tmp_path, toml))
+
+
+@pytest.mark.parametrize("out", ["score/ambience.mp3", "score/music-part1.mp3", "build/score/music.mp3"])
+def test_two_items_written_to_one_file_are_refused(tmp_path: Path, out: str) -> None:
+    toml = TOML.replace('prompt = "a bright chime"', f'prompt = "a bright chime"\nout = "{out}"')
+    with pytest.raises(InputError, match=f"are both written to {out}"):
+        stage.plan_items(an_inputs(tmp_path, toml))
 
 
 # ---- where each request's settings come from -------------------------------------------------

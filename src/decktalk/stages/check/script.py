@@ -13,7 +13,7 @@ is read by.
 
 Three codes cover the rest. `SCRIPT_UNFINISHED` is an error and names everything a voiced run would read out
 or silently swallow: what `narrate` refuses, headings that do not ascend among them, and unfinished text
-such as `[NUMBER]`, which `narrate` sends as it stands. `SCRIPT_SPOKEN_SYMBOL` is a
+such as `[NUMBER]`, which `narrate` refuses to buy a take for. `SCRIPT_SPOKEN_SYMBOL` is a
 warning and names a word holding a digit or a symbol, because "41" may be exactly what the author
 wants the voice to try. `SCRIPT_PAUSE_DROPPED` is an error and names a section whose timed pause the
 voice's model does not render, which `narrate` refuses to build the voice for.
@@ -31,8 +31,6 @@ from decktalk.results import counted
 from decktalk.settings import PROJECT_FILE
 from decktalk.stages.narrate.plan import DROPPED_PAUSE_HINT, Dropped
 from decktalk.stages.narrate.script_rules import (
-    BRACKET_RE,
-    PLACEHOLDER_RE,
     Misread,
     VoiceLine,
     ascending,
@@ -41,6 +39,7 @@ from decktalk.stages.narrate.script_rules import (
     shown,
     spoken_lines,
     symbol_tokens,
+    unfilled_blanks,
     voice_lines,
 )
 from decktalk.tomlmap.suggest import did_you_mean
@@ -52,22 +51,15 @@ def placeholder_rows(markdown: str) -> list[tuple[int, str]]:
     An unfilled blank becomes its own name read aloud in a take that has already been
     bought, so it is named one at a time rather than counted.
     """
-    out: list[tuple[int, str]] = []
-    for number, _section, line in spoken_lines(markdown):
-        out += [
-            (number, match.group(1).strip())
-            for match in BRACKET_RE.finditer(line)
-            if not match.group(2) and PLACEHOLDER_RE.match(match.group(1).strip())
-        ]
-    return out
+    return [(number, name) for number, _section, line in spoken_lines(markdown) for name in unfilled_blanks(line)]
 
 
 def placeholder_findings(markdown: str, *, script: Path) -> list[Finding]:
     """One error per thing in the spoken text that a voiced run must not receive.
 
     The unfinished text and what `narrate` refuses are one condition under one code, because both are
-    something the voice would read out or turn into a pause nobody asked for. `narrate` refuses only
-    the second, so the first is met here.
+    something the voice would read out or turn into a pause nobody asked for. `narrate` refuses both
+    before it buys, and this names every one of them at once.
     """
     inside = {number: section for number, section, _line in spoken_lines(markdown)}
     where = script.as_posix()

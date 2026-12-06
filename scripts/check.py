@@ -214,75 +214,6 @@ to expand it.
 SCRIPT_TESTS = "tests/scripts/*.test.mjs"
 """Every test of a Node script under `scripts/`, named the same way and run beside the runtime's."""
 
-
-SHELL = ROOT / "scripts" / "shell"
-"""The shell programs the installer row runs, kept as files so shellcheck reads them as it reads `install.sh`."""
-
-
-@dataclass(frozen=True)
-class Image:
-    """One container image, by its tag and by the digest the tag named when it was chosen.
-
-    The digest is what is pulled, so a tag that moves to other bytes is a change to this repository
-    rather than a change under it. The tag is what a person reads.
-    """
-
-    name: str
-    tag: str
-    digest: str
-
-    @property
-    def reference(self) -> str:
-        return f"{self.name}:{self.tag}@{self.digest}"
-
-    @property
-    def shown(self) -> str:
-        return f"{self.name}:{self.tag}"
-
-
-DEBIAN = Image("debian", "13-slim", "sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2")
-"""Debian stable with nothing but apt, which is the bare machine most readers of the one-liner have."""
-
-UBUNTU = Image("ubuntu", "26.04", "sha256:6a06111c3b0a8600feadb270aec771dc239bf407b25625f93f44ab00e11f4d3c")
-"""The newest Ubuntu LTS, which is what a new cloud machine or CI runner starts from."""
-
-FEDORA = Image("fedora", "45", "sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c")
-"""The newest Fedora, the one glibc distribution in the row that installs with dnf rather than apt."""
-
-ALPINE = Image("alpine", "3.24", "sha256:3f4d6b32e26703c6082839234f43769d5046b3ac7c910033911d1e71d8cd630a")
-"""The newest Alpine, a musl system, which the installer must refuse before it downloads anything."""
-
-# pixi-image:start
-PIXI_IMAGE = Image(
-    "ghcr.io/prefix-dev/pixi", "0.84.1", "sha256:2d8821a1f3ee11a7fe8055f2c72d2b116d22f00c4caa73809857b5f216fcdebc"
-)
-# pixi-image:end
-"""Pixi's own image, at the Pixi `requires-pixi` names, written by scripts/build_pixi_pins.py."""
-
-
-@dataclass(frozen=True)
-class Scenario:
-    """One shell program under `scripts/shell/`, run by POSIX sh inside `image`.
-
-    The container holds `install.sh` at `/install.sh` and the shell programs at `/shell`, both read
-    only, and nothing else of this checkout. A program that needs the conda channel sources
-    `/shell/scenario.sh` itself, which reads the channel from `/install.sh`, so the channel is written
-    once and a scenario names its own dependencies.
-    """
-
-    image: Image
-    program: str
-
-    @property
-    def argv(self) -> tuple[str, ...]:
-        mounts = ("-v", f"{ROOT / 'install.sh'}:/install.sh:ro", "-v", f"{SHELL}:/shell:ro")
-        return ("docker", "run", "--rm", *mounts, self.image.reference, "sh", "-eu", f"/shell/{self.program}.sh")
-
-    @property
-    def shown(self) -> str:
-        return f"{self.program} on {self.image.shown}"
-
-
 NPM_CI = Run(("npm", "ci"))
 """The pinned Node toolchain, which the runtime generator compiles with and the linters run from."""
 
@@ -329,10 +260,6 @@ NEEDS: dict[str, Need] = {
     "history": Need(
         why="Every commit and tag since the last release, which the workflow's checkout fetches in full.",
         workflow=True,
-    ),
-    "docker": Need(
-        why="A Docker engine, which every Linux runner has, for a row that runs its programs in a container.",
-        runner=True,
     ),
     "network": Need(
         why="The network, for a row that reads a package index or a channel each time it runs.",
@@ -436,7 +363,7 @@ class Generator:
         return shell(self.argv)
 
 
-Command = Run | Suite | Generator | Scenario
+Command = Run | Suite | Generator
 """Everything a row can run. Each renders the argv it runs and the line a person reads."""
 
 
@@ -586,31 +513,15 @@ only rows `elsewhere()` makes a second of.
 GROUPS: tuple[Group, ...] = (
     Group(
         name="lint",
-        why="Style, types and shell held to one set of rules, so no review spends a comment on them.",
+        why="Style and types held to one set of rules, so no review spends a comment on them.",
         # The hooks config is the one place a lint rule, its arguments and its pin are written, so
-        # this row runs every hook over every file and nothing else: ruff, ty, Biome, shellcheck,
-        # zizmor, the lock check and the house rules for prose. A hook that fixes a file fails here
-        # and prints what it changed.
+        # this row runs every hook over every file and nothing else: ruff, ty, Biome, zizmor, the lock check and the
+        # house rules for prose. A hook that fixes a file fails here and prints what it changed.
         commands=(Run(("prek", "run", "--all-files", "--show-diff-on-failure")),),
         runners=(LINUX,),
         tools=("npm",),
         timeout=10,
         when=("pr", "main"),
-    ),
-    Group(
-        name="playwright-pair",
-        why="conda-forge holds the Playwright client and its driver at the minor pyproject.toml names.",
-        commands=(Run((*PYTHON, "scripts/check_playwright_pair.py")),),
-        runners=(LINUX,),
-        tools=("network",),
-        # One request to anaconda.org per package, each held to 30 seconds by the script.
-        timeout=5,
-        # The row reads anaconda.org, so it gates no run of ci.yml, and an anaconda.org outage can
-        # stop a release but never turn `main` red. release.yml runs it before the conda build, so
-        # no release ships a Playwright minor conda-forge lacks on a platform a user installs on.
-        # The unit suite holds the two ranges in pyproject.toml equal on every pull request, and
-        # the conda row solves the pair on three platforms.
-        when=(),
     ),
     Group(
         name="unit",
@@ -728,23 +639,6 @@ GROUPS: tuple[Group, ...] = (
         when=("pr", "main"),
     ),
     Group(
-        name="conda",
-        why="The conda package `pixi publish` builds, installed by `pixi global install` into an empty Pixi home.",
-        # The package is what `pixi global install` serves a user, and PyPI's upload has no undo, so
-        # every pull request builds it and release.yml builds it with this row before PyPI is
-        # reached. `--force` replaces a package of the same version a run left before, which Pixi
-        # would otherwise keep. The install solves the package's dependencies from conda-forge, so
-        # the row reads the network, on every platform a user installs on.
-        commands=(
-            Run(("pixi", "publish", "--path", ".", "--target-dir", "dist-conda", "--force")),
-            Run((*PYTHON, "scripts/check_conda.py")),
-        ),
-        runners=EVERY_PLATFORM,
-        tools=("chromium", "ffmpeg", "network"),
-        timeout=20,
-        when=("pr", "main"),
-    ),
-    Group(
         name="scaffold",
         why="Every packaged project recorded again and again, held to the frames one recording of it holds.",
         # The row judges what was already released rather than gating the release: it runs weekly,
@@ -757,29 +651,6 @@ GROUPS: tuple[Group, ...] = (
         tools=("chromium", "ffmpeg"),
         timeout=30,
         when=("schedule",),
-    ),
-    Group(
-        name="installer",
-        why="The one-line installer run for real, on images that start with nothing but a package manager.",
-        # The Pixi download runs whatever the channel holds, so the pinned version and its digests
-        # are proved on a real machine from the first run. The two musl scenarios need no channel.
-        # Every other scenario installs from the conda channel, and skips with its reason while the
-        # channel holds fewer releases than it needs.
-        commands=(
-            Scenario(DEBIAN, "download-the-pinned-pixi"),
-            Scenario(DEBIAN, "install-in-a-bare-image"),
-            Scenario(UBUNTU, "install-in-a-bare-image"),
-            Scenario(FEDORA, "install-in-a-bare-image"),
-            Scenario(ALPINE, "refuse-musl"),
-            Scenario(DEBIAN, "install-beside-musl"),
-            Scenario(PIXI_IMAGE, "keep-the-pixi-already-there"),
-            Scenario(DEBIAN, "install-the-pinned-version"),
-            Scenario(DEBIAN, "rerun-upgrades"),
-        ),
-        runners=(LINUX,),
-        tools=("docker", "network"),
-        timeout=25,
-        when=("main", "schedule"),
     ),
 )
 
@@ -835,7 +706,7 @@ def pixi_version() -> str:
     required = manifest()["tool"]["pixi"]["workspace"]["requires-pixi"]
     floor = required.removeprefix(">=")
     if floor == required or not floor.replace(".", "").isdigit():
-        raise SystemExit(f"requires-pixi is {required!r}, and setup-pixi and install.sh take one floor, as >=X.Y.Z.")
+        raise SystemExit(f"requires-pixi is {required!r}, and setup-pixi takes one floor, as >=X.Y.Z.")
     return floor
 
 
@@ -915,10 +786,6 @@ PLATFORM_NAMES = {LINUX: "Linux", MACOS: "macOS", WINDOWS: "Windows"}
 """The runners as the words a contributor uses rather than the labels GitHub uses."""
 
 
-RELEASE_ONLY = "a release only"
-"""What a row that gates no run of ci.yml says for its moment, because release.yml runs it."""
-
-
 def summary(group: Group) -> tuple[str, str, str, str]:
     """A row's first check with how many follow it, what it needs, where it runs and when it gates.
 
@@ -930,7 +797,7 @@ def summary(group: Group) -> tuple[str, str, str, str]:
         f"`{group.commands[0].shown}`{more}",
         ", ".join(group.tools) or NO_TOOLS,
         ", ".join(PLATFORM_NAMES[runner] for runner in group.runners),
-        ", ".join(group.when) or RELEASE_ONLY,
+        ", ".join(group.when),
     )
 
 

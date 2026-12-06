@@ -15,7 +15,7 @@ Every call on a machine opens a run, and a run is what a stage reports through.
 
     __init__.py   the machine, its toolchain, `install`, `doctor` and `init`
     run.py        one call in progress, its spend gate and the threshold it carries
-    fixes.py      the fix applier `apply` on a machine or a project carries a fix out with
+    fixes.py      the fix applier `apply` on a project carries a fix out with
 """
 
 from __future__ import annotations
@@ -41,9 +41,7 @@ from decktalk.events import (
 )
 from decktalk.findings import (
     ERRORS_FAIL,
-    Applicability,
     Code,
-    CommandFix,
     Finding,
     Location,
     Threshold,
@@ -54,23 +52,20 @@ from decktalk.inputs.env import reading_dotenv
 from decktalk.inputs.paths import relative
 from decktalk.inputs.workspace import EVENTS_SUFFIX
 from decktalk.logs import logging_into
-from decktalk.machine.fixes import apply_fixes
 from decktalk.machine.run import Run, new_run
 from decktalk.media.environment import child_environment, children_see
 from decktalk.media.ffmpeg import installed_paths, using_tools
 from decktalk.pipeline import Outcome
 from decktalk.results import (
     ApiKeyState,
-    ApplyResult,
     DoctorResult,
     InitResult,
     InstalledTool,
     InstallResult,
     ProviderKey,
-    Scope,
 )
 from decktalk.secret import register_environment
-from decktalk.settings import BY_ID, MACHINE_FILE_VARIABLE, NarrationConfig, ToolsConfig
+from decktalk.settings import NarrationConfig, ToolsConfig
 from decktalk.settings import Scope as SettingScope
 from decktalk.settings.layers import (
     env_warnings,
@@ -91,7 +86,6 @@ from decktalk.speech import (
     SpeechFactory,
     SpeechProviders,
 )
-from decktalk.speech.sound import SOUNDS, SoundFactory, SoundProviders
 from decktalk.toolchain import assets, chromium_fetch
 from decktalk.toolchain.announce import announcing
 from decktalk.toolchain.cache import caching_in, standard_cache_dir, standard_data_dir
@@ -238,15 +232,6 @@ class Machine:
     can reach no real one by a name the host left out. A name DeckTalk ships holds only its shipped
     adapter, because a voice is billed by its name, so a host's own factory under one is refused.
     """
-    sound_providers: SoundProviders = field(
-        default_factory=lambda: _sounds(None, None, NarrationConfig().retries), repr=False, compare=False
-    )
-    """The sound providers this machine answers with by name, and how often each asks again.
-
-    A machine whose host gave neither table answers with the sound providers DeckTalk ships. A host
-    that gave a voice table and no sound table gets none, so a machine built with a fake voice can
-    reach no real sound provider either.
-    """
     aligners: Mapping[str, Callable[[AlignerContext], Aligner]] = field(
         default_factory=lambda: _aligners(None, None), repr=False, compare=False
     )
@@ -291,7 +276,6 @@ class Machine:
         cache_dir: Path,
         store_dir: Path | None = None,
         speech_providers: Mapping[str, SpeechFactory] | None = None,
-        sound_providers: Mapping[str, SoundFactory] | None = None,
         aligners: Mapping[str, Callable[[AlignerContext], Aligner]] | None = None,
         overrides: Iterable[str] = (),
         dotenv: bool = False,
@@ -300,13 +284,13 @@ class Machine:
 
         Nothing here reads the process. `environ` is every variable a run on this machine may see,
         which for a render job is none and for a voice job is the key and the voice id. The machine
-        file at `machine_file` is read when it is there and is where a machine-scope fix lands.
-        `speech_providers` replaces the shipped voices by name, and raises `ValueError` for a host's own
-        factory under a name DeckTalk ships, `sound_providers` replaces the shipped sound providers, and
-        `aligners` the shipped aligner. A project's `.env` is left unread unless `dotenv`
-        says otherwise, because it is what a tenant's upload would reach for, and every base URL a
-        request goes to is a machine-scoped key, so no project can send the key or the script anywhere
-        this machine did not name.
+        file at `machine_file` is read when it is there. `speech_providers` replaces the shipped
+        voices by name, and raises `ValueError` for a host's own factory under a name DeckTalk
+        ships, and `aligners` replaces the shipped aligner. The score is always bought from the
+        shipped sound adapter, which refuses without its key in `environ`. A project's `.env` is
+        left unread unless `dotenv` says otherwise, because it is what a tenant's upload would reach
+        for, and every base URL a request goes to is a machine-scoped key, so no project can send
+        the key or the script anywhere this machine did not name.
         """
         register_environment(environ)
         tables = read_machine_toml(machine_file)
@@ -336,7 +320,6 @@ class Machine:
             toolchain=toolchain,
             overrides=pairs,
             speech_providers=_speech(speech_providers, retries),
-            sound_providers=_sounds(sound_providers, speech_providers, retries),
             aligners=_aligners(aligners, speech_providers),
             dotenv=dotenv,
             notes=(*env_warnings(environ), *key_warnings(tables, machine_file.name), *refused),
@@ -347,18 +330,6 @@ class Machine:
     def cache_dir(self) -> Path:
         """Where this machine keeps the browser and the encoder it fetches."""
         return self.toolchain.cache_dir
-
-    def child_environ(self) -> dict[str, str]:
-        """The environment a DeckTalk command this machine starts runs with, so the command acts on this machine.
-
-        A host's machine names its own file and cache rather than the ones its variables would, so the
-        two are spelled into the child's environment, and a child `decktalk install` fetches into the
-        cache this machine reads and writes to the file this machine holds.
-        """
-        child = {**self.environ, MACHINE_FILE_VARIABLE: str(self.machine_file)}
-        if self.toolchain.tools.cache_dir or self.toolchain.cache is not None:
-            child[BY_ID["tools.cache_dir"].environment] = str(self.cache_dir)
-        return child
 
     @property
     def api_keys(self) -> tuple[ProviderKey, ...]:
@@ -414,7 +385,7 @@ class Machine:
         sink, written, pruned = None, None, ()
         if events_path is not None:
             if keep_runs is not None:
-                pruned = JsonlSink.prune(events_path.parent, keep_runs)
+                pruned = _prune(events_path.parent, keep_runs)
             written = JsonlSink(events_path, max_bytes=max_bytes)
             sink = self.events.subscribe(written, runs=[run.id])
         self.events.emit(run.id, RunStart, events_file=relative(events_path, root) if events_path and root else None)
@@ -506,11 +477,6 @@ class Machine:
                 api_keys=self.api_keys,
             )
 
-    def apply(self, findings: Finding | Iterable[Finding], *, unsafe: bool = False) -> ApplyResult:
-        """Carry out the fixes a machine can make, which is changing a machine setting and running a command."""
-        with self._run(root=self.cwd) as run:
-            return apply_fixes(run, findings, root=self.cwd, scope=Scope.MACHINE, unsafe=unsafe)
-
     # ---- the rows `doctor` reports ---------------------------------------------------------
 
     def _browser_row(self, *, installing: bool = False) -> InstalledTool:
@@ -550,6 +516,46 @@ class Machine:
         if missing:
             return InstalledTool(tool=KATEX)
         return InstalledTool(tool=KATEX, version=assets.KATEX_VERSION, path=assets.katex_dir())
+
+
+ABANDONED_SECONDS = 24 * 60 * 60
+"""Calibration: a day, far longer than any run goes without a line, so an unfinished file this old is a dead run's."""
+
+
+def _prune(directory: Path, keep: int) -> tuple[Path, ...]:
+    """Delete the finished event files past the newest `keep`, and say which ones went.
+
+    A directory of every run this project ever made would grow without limit, and the runs a caller
+    wants are the recent ones. A run that reads the project opens beside a build that is still
+    running, and twenty polls of `status` make the build's file the oldest, so a file whose run has
+    not closed is kept. A run that was killed never closes its file, so one nothing has written to
+    for `ABANDONED_SECONDS` goes like a finished one. Another run may prune the same directory at
+    the same time, so a file that is gone before it is looked at is one fewer to prune.
+    """
+    dated: list[tuple[float, Path]] = []
+    for path in directory.glob(f"*{EVENTS_SUFFIX}"):
+        try:
+            dated.append((path.stat().st_mtime, path))
+        except FileNotFoundError:
+            # silent: another run pruned the same file first.
+            continue
+    dated.sort(key=lambda pair: pair[0], reverse=True)
+    gone: list[Path] = []
+    for written, path in dated[keep:]:
+        try:
+            if time.time() - written > ABANDONED_SECONDS or _closed(path):
+                path.unlink()
+                gone.append(path)
+        except FileNotFoundError:
+            # silent: another run pruned the same file first.
+            continue
+    return tuple(gone)
+
+
+def _closed(path: Path) -> bool:
+    """True when the last line of an events file is its run closing, which is the line every run ends on."""
+    lines = path.read_bytes().splitlines()
+    return bool(lines) and b'"event":"run.done"' in lines[-1]
 
 
 def _encoder_rows(toolchain: Toolchain, *, fetched: bool = False) -> tuple[InstalledTool, ...]:
@@ -602,11 +608,6 @@ def _missing_findings(tools: tuple[InstalledTool, ...]) -> tuple[Finding, ...]:
             Code.FILE_MISSING,
             f"{tool.tool} is not on this machine, so a build that needs it cannot run.",
             Location(where=tool.tool),
-            fix=CommandFix(
-                title=f"Fetch {tool.tool} into the cache.",
-                applicability=Applicability.SAFE,
-                command=("decktalk", "install"),
-            ),
         )
         for tool in tools
         if tool.version is None and tool.path is None
@@ -616,15 +617,6 @@ def _missing_findings(tools: tuple[InstalledTool, ...]) -> tuple[Finding, ...]:
 def _speech(given: Mapping[str, SpeechFactory] | None, retries: int) -> SpeechProviders:
     """The voices a machine answers with: its host's table when it gave one, else the closed set DeckTalk ships."""
     return SpeechProviders(factories=PROVIDERS if given is None else given, retries=retries)
-
-
-def _sounds(
-    given: Mapping[str, SoundFactory] | None, voices: Mapping[str, SpeechFactory] | None, retries: int
-) -> SoundProviders:
-    """The sound providers a machine answers with, which are none when its host gave voices and no sounds."""
-    if given is not None:
-        return SoundProviders(factories=given, retries=retries)
-    return SoundProviders(factories=SOUNDS if voices is None else {}, retries=retries)
 
 
 def _aligners(

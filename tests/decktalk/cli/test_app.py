@@ -8,11 +8,13 @@ reporting judgements gains `--fail-on` by saying so on its result model and in n
 
 from __future__ import annotations
 
+import signal
+
 import pytest
 import typer
 
 from decktalk.cli import catalog
-from decktalk.cli.app import PROMPT_FLAGS, command
+from decktalk.cli.app import PROMPT_FLAGS, command, stops_as_an_interrupt
 from decktalk.cli.options import Group
 from decktalk.results import RESULTS, Result, WordsResult
 
@@ -199,3 +201,17 @@ def test_the_root_shows_the_globals_every_command_hides() -> None:
     shown = {opt for param in catalog.globals_() if not param["hidden"] for opt in param["opts"]}
     assert {"--project", "--json", "--events", "--color", "--no-input", "--verbose", "--quiet", "--version"} <= shown
     assert "--yes" not in shown
+
+
+def test_a_stop_from_a_host_or_a_closed_terminal_is_raised_as_an_interrupt(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Python ends on a stop signal with no `finally` run, which leaves a build's ffmpeg encoding for nobody."""
+    set_to: dict[int, object] = {}
+    monkeypatch.setattr(signal, "signal", lambda number, handler: set_to.update({number: handler}) or "before")
+    with stops_as_an_interrupt():
+        during = dict(set_to)
+    assert signal.SIGTERM in during
+    for handler in during.values():
+        assert callable(handler)
+        with pytest.raises(KeyboardInterrupt):
+            handler(signal.SIGTERM, None)
+    assert set(set_to.values()) == {"before"}

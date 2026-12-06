@@ -3,21 +3,25 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from fractions import Fraction
 
 import pytest
 
 from decktalk.events import Event, Level, RunLog
 from decktalk.findings import Code
 from decktalk.inputs import Inputs
+from decktalk.inputs.document import frame_dip
 from decktalk.machine.run import Run
-from decktalk.media import frames
+from decktalk.media import audio, frames
 from decktalk.media.frames import Decoded
 from decktalk.media.pagereport import PageReport
 from decktalk.page import ENTRANCES
-from decktalk.results import SkipReason
+from decktalk.results import SkipReason, Word
 from decktalk.settings import CLICK_LEVEL_DBFS
 from decktalk.stages.verify.measure import (
+    Probed,
     best_probe,
+    click_offsets,
     click_seconds,
     cue_checks,
     declared_spans,
@@ -27,6 +31,7 @@ from decktalk.stages.verify.measure import (
     planned_cues,
 )
 from support.pages import elements, write_log
+from support.takes import a_take, narrated
 
 from .conftest import SECTION_SECONDS, Measurements, opened
 
@@ -57,6 +62,24 @@ def test_a_film_with_no_placements_falls_back_to_the_section_files(
     starts, total = film_starts(inputs, inputs.workspace.film)
     assert starts == {1: 0.0, 2: 4.0}
     assert total == pytest.approx(8.0)
+
+
+def test_a_start_a_millisecond_past_its_frame_is_moved_onto_that_frame(assembled: Callable[..., Inputs]) -> None:
+    """At 30 frames a second a 200 frame section ends at 6.667 s once rounded, which is past frame 200."""
+    inputs = assembled(CUES)
+    placed = inputs.placements()
+    assert placed is not None
+    first, second = placed.sections
+    cut = round(200 / 30, 3)
+    placed.model_copy(
+        update={
+            "fps": 30,
+            "sections": (first.model_copy(update={"end": cut}), second.model_copy(update={"start": cut, "end": 12.0})),
+        }
+    ).write(inputs.workspace.placements_path)
+    starts, _total = film_starts(inputs, inputs.workspace.film)
+    assert frames.frame_index(cut, Fraction(30), 400) == 201, "the rounded start names the section's second frame"
+    assert frames.frame_index(starts[2], Fraction(30), 400) == 200
 
 
 # ---- the spans the page declares ------------------------------------------------------------------
@@ -119,6 +142,54 @@ def test_a_window_with_nothing_loud_enough_in_it_finds_no_click(
     assert inputs.settings.verify.click_floor_dbfs < CLICK_LEVEL_DBFS
     measured.samples = [1] * 100
     assert click_seconds(inputs.workspace.film, 2.0, inputs) is None
+
+
+def test_the_click_search_reads_the_narration_on_the_narrations_own_clock(
+    assembled: Callable[..., Inputs], measured: Measurements, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The film mixes music and effects over the clicks, so the loudest sample of the mix need not be one."""
+    inputs = assembled(CUES)
+    rate = inputs.settings.audio.sample_rate
+    search = inputs.settings.verify.click_search_seconds
+    read: list[tuple[object, float]] = []
+
+    def span(path: object, start: float, seconds: float, **_kw: object) -> list[int]:
+        read.append((path, start))
+        samples = [0] * round(seconds * rate)
+        samples[round((search + 0.05) * rate)] = 20000
+        return samples
+
+    monkeypatch.setattr(audio, "pcm_span", span)
+    measured.changed = 9.0
+    measured.series = [(1.9, 0.0), (2.06, 9.0)]
+    rows, found = judged(inputs)
+    assert read == [(inputs.workspace.narration_path, pytest.approx(2.0 - search))]
+    assert found == []
+    assert rows[0].spoken == pytest.approx(2.05)
+    assert rows[0].offset_seconds == pytest.approx(0.01)
+
+
+def test_a_voiced_section_is_never_searched_for_a_click_while_another_section_plays_a_placeholder(
+    assembled: Callable[..., Inputs], measured: Measurements
+) -> None:
+    """The loudest sample near a cue of a voiced section is speech, which says nothing about where its word starts."""
+    inputs = assembled(CUES)
+    narrated(
+        inputs,
+        a_take(1, seconds=SECTION_SECONDS),
+        a_take(2, seconds=SECTION_SECONDS, voiced=False),
+        words={1: [Word(word="hello", start=2.0, end=2.2)]},
+    )
+    takes = inputs.takes()
+    assert takes is not None and takes.estimated, "one placeholder is enough to call the whole index estimated"
+    rate = inputs.settings.audio.sample_rate
+    measured.samples = [20000] + [0] * rate
+    measured.changed = 9.0
+    measured.series = [(1.9, 0.0), (2.02, 9.0)]
+    rows, found = judged(inputs)
+    assert found == []
+    assert rows[0].spoken == pytest.approx(2.0)
+    assert click_offsets(inputs, STARTS) == {2: 0.0}
 
 
 # ---- the row each cue comes out with -------------------------------------------------------------------
@@ -253,6 +324,57 @@ def test_a_cue_the_author_opted_out_of_is_skipped_and_never_measured(assembled: 
         rows = checked(inputs, run, {(1, "1.1:a")})
         assert run.findings == []
     assert rows[0].skipped is SkipReason.OPTED_OUT
+
+
+def test_a_cue_near_the_end_of_its_section_is_measured_rather_than_skipped(
+    assembled: Callable[..., Inputs], measured: Measurements
+) -> None:
+    """A cue on a section's last word sits closer to the cut than any configured delay, and still has a reveal."""
+    at = SECTION_SECONDS - 0.5
+    inputs = assembled({1: {"1.1:a": at}})
+    measured.shares = iter([9.0, 0.0, 0.0])
+    measured.series = [(at - 0.1, 0.0), (at + 0.02, 9.0)]
+    rows, found = judged(inputs)
+    assert found == []
+    assert rows[0].skipped is None
+    assert rows[0].shown == pytest.approx(at + 0.02)
+
+
+def test_a_cue_near_the_end_of_a_section_that_fades_out_is_probed_before_the_fade(
+    assembled: Callable[..., Inputs],
+) -> None:
+    """A frame in the fade to black differs from the frame before the cue whether or not the cue fired."""
+    at = SECTION_SECONDS - 0.5
+    faded = assembled({1: {"1.1:a": at}})
+    dip = frame_dip(faded.document.transition.dip_seconds, faded.settings.video.fps)
+    assert faded.document.fade_flags["01"] == (False, True) and dip > 0
+    with opened(faded.root) as run:
+        (probed,) = planned_cues(faded, run, STARTS, 2 * SECTION_SECONDS, [(1, "1.1:a")], set(), {})
+    assert isinstance(probed, Probed)
+    assert probed.delays and at + max(probed.delays) < SECTION_SECONDS - dip
+
+
+def test_a_cue_with_no_frame_left_after_it_is_said_to_be_unmeasured(assembled: Callable[..., Inputs]) -> None:
+    """A skipped row with no finding beside it reads as a pass to anyone who counts findings."""
+    inputs = assembled({1: {"1.1:a": SECTION_SECONDS - 0.06}})
+    rows, found = judged(inputs)
+    assert rows[0].skipped is SkipReason.TOO_CLOSE_TO_END
+    assert [row.code for row in found] == [Code.CUE_NO_ONSET]
+    assert "60 ms before section 1 ends" in found[0].message
+    assert found[0].location.cue == "1.1:a"
+
+
+@pytest.mark.parametrize("past", [0.0, 0.3], ids=["on the cut", "past it"])
+def test_a_cue_at_or_past_the_end_of_its_section_never_shows_and_is_an_error(
+    assembled: Callable[..., Inputs], past: float
+) -> None:
+    """The film cuts the section away before the cue fires, so the reveal it promised is not in the film."""
+    inputs = assembled({1: {"1.1:a": SECTION_SECONDS + past}})
+    rows, found = judged(inputs)
+    assert rows[0].skipped is SkipReason.TOO_CLOSE_TO_END
+    assert [row.code for row in found] == [Code.CUE_PAST_END]
+    assert f"{SECTION_SECONDS + past:.2f}s into section 1" in found[0].message
+    assert f"plays for {SECTION_SECONDS:.2f}s" in found[0].message
 
 
 def test_a_cue_fitted_between_its_neighbours_is_a_detail_that_says_nothing_is_wrong(

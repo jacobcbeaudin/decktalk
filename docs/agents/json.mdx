@@ -77,7 +77,7 @@ decktalk schema cues        # the shape of cues.json
   "ok": true,
   "findings": [],
   "error": null,
-  "run": "21fcc8aec005",
+  "run": "1262dedfe5b1",
   "name": "my-lesson",
   "script": "script.md",
   "cues_file": "cues.json",
@@ -164,8 +164,8 @@ decktalk schema cues        # the shape of cues.json
 what to run. It is null once the film on disk is the one the last build measured. It is also null
 when the takes directory holds none of the takes the project played, because a build would buy them
 again. Status then prints a warning line that says to point `[narration] takes_dir` at the folder
-that holds them. `runs` lists every
-run of this project whose events file is still open. `unplayed` lists the takes on disk that no
+that holds them. `runs` lists the other
+run of this project that holds the build directory and has not finished, when there is one. `unplayed` lists the takes on disk that no
 section plays, and is null when no voice is named, because then no take can be matched to a section.
 `take_state` is what the disk holds for each spoken section: `voiced`, `unchecked`, `stale`,
 `placeholder` or `missing`, with `take_reason` saying why in words. narrate, check and watch read the
@@ -184,7 +184,7 @@ cost, so it is the one call an agent makes to learn the price of a run.
   "ok": true,
   "findings": [],
   "error": null,
-  "run": "2e0185dd0c0e",
+  "run": "d1ef6ec22c34",
   "written": [],
   "judged": ["script.md", "cues.json"],
   "pages_opened": false,
@@ -255,7 +255,7 @@ judgements about the project rather than a reason the command could not run.
       "location": { "where": "script.md", "file": "script.md", "line": 17, "section": 1, "cue": null },
       "stage": null,
       "fix": null,
-      "docs": "https://docs.decktalk.ai/reference/findings/SCRIPT_UNFINISHED"
+      "docs": "https://docs.decktalk.ai/reference/findings#SCRIPT_UNFINISHED"
     },
     {
       "code": "CUE_UNRESOLVED",
@@ -270,11 +270,11 @@ judgements about the project rather than a reason the command could not run.
       },
       "stage": null,
       "fix": null,
-      "docs": "https://docs.decktalk.ai/reference/findings/CUE_UNRESOLVED"
+      "docs": "https://docs.decktalk.ai/reference/findings#CUE_UNRESOLVED"
     }
   ],
   "error": null,
-  "run": "b95709a46799",
+  "run": "b5a537fc6552",
   "written": [],
   "judged": ["script.md", "cues.json"],
   "pages_opened": false,
@@ -329,8 +329,8 @@ the script does not speak, cut to the keys a build adds.
   "ok": false,
   "error": null,
   "stages": [
-    { "stage": "narrate", "outcome": "ran", "elapsed_seconds": 0.324 },
-    { "stage": "cue", "outcome": "ran", "elapsed_seconds": 0.005 },
+    { "stage": "narrate", "outcome": "ran", "elapsed_seconds": 0.326 },
+    { "stage": "cue", "outcome": "ran", "elapsed_seconds": 0.006 },
     { "stage": "record", "outcome": "skipped", "elapsed_seconds": 0.0 },
     { "stage": "score", "outcome": "skipped", "elapsed_seconds": 0.0 },
     { "stage": "assemble", "outcome": "skipped", "elapsed_seconds": 0.0 },
@@ -344,7 +344,7 @@ the script does not speak, cut to the keys a build adds.
 
 `spend` is true when the caller let the run buy what is missing, which `--spend` does. A run that
 may not plays every take on disk and reports each section whose take is missing as
-[`TAKE_MISSING`](/reference/findings/TAKE_MISSING), a warning, so a draft build still
+[`TAKE_MISSING`](/reference/findings#TAKE_MISSING), a warning, so a draft build still
 runs through under the default threshold.
 
 `stopped_at` is null on a build that ran through, whatever it found. `--allow CODE` carries a build
@@ -369,7 +369,7 @@ that file's `run.done` carries the same error.
     "message": "takes.json has not been built.",
     "hint": "Run `decktalk narrate` first, or `decktalk narrate --no-spend` to spend nothing.",
     "location": null,
-    "docs": "https://docs.decktalk.ai/reference/errors/NOT_BUILT"
+    "docs": "https://docs.decktalk.ai/reference/errors#NOT_BUILT"
   }
 }
 ```
@@ -389,7 +389,7 @@ never parsed.
     "message": "decktalk check: --nope is not a flag of this command. Did you mean --no-pages?",
     "hint": "Run decktalk check --help for this command's flags, or decktalk schema for the whole contract.",
     "location": null,
-    "docs": "https://docs.decktalk.ai/reference/errors/USAGE"
+    "docs": "https://docs.decktalk.ai/reference/errors#USAGE"
   }
 }
 ```
@@ -424,9 +424,9 @@ judges is what tells a reader which side of the spend it came from.
 | `section` | integer or null | The section number this is about. |
 | `cue` | string or null | The cue id of the cue this is about. |
 
-## The two fixes
+## The fix
 
-A `fix` is one of two kinds, and `kind` is the discriminator. Every fix carries a `title`, which
+A `fix` is a change to files, and its `kind` is `edit`. Every fix carries a `title`, which
 is one sentence saying what applying it does, and an `applicability`, which decides whether it may
 be applied without asking.
 
@@ -436,11 +436,9 @@ be applied without asking.
 | `unsafe` | Applying it can lose the author's work, so it is printed and never applied by a flag. |
 | `display` | A change only a person can make, so it is printed and never applied. |
 
-**`kind: "edit"`** changes files. Its `edits` array is applied together or not at all. Each edit
-names one file and exactly one locator, so nothing has to be guessed: `pointer` is a JSON pointer
-for a JSON file, `key` is a dotted TOML key for a TOML file, such as a settings key in `decktalk.toml`, and `line` is a line number for any
-other text file. `old` is what is there now, or null when the edit only adds, and `new` is what goes
-there instead, which is the empty string when the edit removes.
+Its `edits` array is applied together or not at all. Each edit names one file and the `line` it is
+made at, so nothing has to be guessed. `old` is what is there now, or null when the edit only adds,
+and `new` is what goes there instead, which is the empty string when the edit removes.
 
 This one comes from a `CUE_UNLISTED` finding that `decktalk check --json` raised on a project whose
 deck declares two moments `cues.json` does not list.
@@ -454,8 +452,6 @@ deck declares two moments `cues.json` does not list.
   "edits": [
     {
       "file": "cues.json",
-      "pointer": null,
-      "key": null,
       "line": 30,
       "old": null,
       "new": "        {\"id\": \"3.1:again\", \"phrase\": \"\"},\n        {\"id\": \"3.1:make\", \"phrase\": \"\"},"
@@ -471,12 +467,7 @@ fix for each of Chromium, ffmpeg and ffprobe.
 
 {/* sample: doctor-empty-cache-fix, DECKTALK_TOOLS_CACHE_DIR=<an empty folder> decktalk doctor --json, the ffmpeg finding's fix */}
 ```json
-{
-  "kind": "command",
-  "title": "Fetch ffmpeg into the cache.",
-  "applicability": "safe",
-  "command": ["decktalk", "install"]
-}
+null
 ```
 
 `--fix` applies every safe fix a command found, `--no-fix` applies none, and an unsafe or display
@@ -506,7 +497,7 @@ made. The error object carries `code`,
 `message`, `hint`, `location` and `docs`. `hint` is the smallest next action, or null: the whole command that clears a refusal, or how to report a bug.
 `location` is the same five-key object a finding carries, or null. `message` never carries the value
 of a secret. [Error codes](/reference/cli#error-codes) lists every code with its exit, and each code
-has a page of its own, such as [`NOT_BUILT`](/reference/errors/NOT_BUILT).
+has a page of its own, such as [`NOT_BUILT`](/reference/errors#NOT_BUILT).
 [Exit codes](/reference/cli#exit-codes) is the one table of what each exit means.
 
 The rule an agent follows is one line. A non-zero exit with `error` null is a finding, so read
@@ -524,11 +515,11 @@ appends nothing.
 
 {/* sample: build-events, decktalk build --no-spend --events --json, the first five lines of stderr, on a fresh decktalk init my-lesson */}
 ```jsonl
-{"event":"run.start","time":"2026-10-07T17:54:44.592871Z","seq":0,"run":"95e2d89e6edb","events_file":"build/events/95e2d89e6edb.jsonl"}
-{"event":"run.log","time":"2026-10-07T17:54:44.593855Z","seq":1,"run":"95e2d89e6edb","level":"debug","message":"This run holds the build directory.","source":"project","stage":null,"section":null,"data":{"pid":80006,"lock":".lock"}}
-{"event":"stage.start","time":"2026-10-07T17:54:44.594020Z","seq":2,"run":"95e2d89e6edb","stage":"narrate","index":1,"count":6}
-{"event":"run.log","time":"2026-10-07T17:54:44.595263Z","seq":3,"run":"95e2d89e6edb","level":"debug","message":"3 takes are made on 2 workers.","source":"stages.narrate","stage":"narrate","section":null,"data":{"workers":2,"jobs":3,"requested":2}}
-{"event":"section.start","time":"2026-10-07T17:54:44.595492Z","seq":4,"run":"95e2d89e6edb","stage":"narrate","section":1,"turn":1}
+{"event":"run.start","time":"2026-12-06T19:32:22.619933Z","seq":0,"run":"0bff53265b1c","events_file":"build/events/0bff53265b1c.jsonl"}
+{"event":"run.log","time":"2026-12-06T19:32:22.620882Z","seq":1,"run":"0bff53265b1c","level":"debug","message":"This run holds the build directory.","source":"project","stage":null,"section":null,"data":{"pid":24148,"lock":".lock"}}
+{"event":"stage.start","time":"2026-12-06T19:32:22.621016Z","seq":2,"run":"0bff53265b1c","stage":"narrate","index":1,"count":6}
+{"event":"run.log","time":"2026-12-06T19:32:22.622380Z","seq":3,"run":"0bff53265b1c","level":"debug","message":"3 takes are made on 2 workers.","source":"stages.narrate","stage":"narrate","section":null,"data":{"workers":2,"jobs":3,"requested":2}}
+{"event":"section.start","time":"2026-12-06T19:32:22.622587Z","seq":4,"run":"0bff53265b1c","stage":"narrate","section":1,"turn":1}
 ```
 
 Under `--events` every line of stderr is one JSON object. The sentences DeckTalk would otherwise

@@ -70,7 +70,6 @@ group's log opens with its name and the one local command that reproduces it.
 | Group | What it runs | Needs | Where | Gates on |
 |---|---|---|---|---|
 | `lint` | `prek run --all-files --show-diff-on-failure` | npm | Linux | pr, main |
-| `playwright-pair` | `python scripts/check_playwright_pair.py` | network | Linux | a release only |
 | `unit` | `python -m pytest -q -rs -n auto --cov --cov-report= --junitxml=tests/out/junit/unit.xml` | nothing beyond Pixi | Linux | pr, main |
 | `floors` | `python -m pytest -q -rs -n auto` | nothing beyond Pixi | Linux | pr, main |
 | `node` | `node --test tests/decktalk/runtime/src/*.test.ts tests/scripts/*.test.mjs` | npm | Linux | pr, main |
@@ -81,13 +80,11 @@ group's log opens with its name and the one local command that reproduces it.
 | `media-platforms` | `python -m pytest -q -rs -m media --cov --cov-report= --junitxml=tests/out/junit/media.xml` | ffmpeg | macOS, Windows | pr, main |
 | `e2e-platforms` | `python -m pytest -q -rs -m e2e --cov --cov-report= --junitxml=tests/out/junit/e2e.xml`, and 1 more | chromium, ffmpeg | macOS, Windows | pr, main |
 | `platform` | `python -m pytest -q -rs -m platform`, and 1 more | chromium, ffmpeg | Linux, macOS, Windows | pr, main |
-| `generated` | `python scripts/build_runtime.py --check`, and 17 more | npm | Linux | pr, main |
+| `generated` | `python scripts/build_runtime.py --check`, and 11 more | npm | Linux | pr, main |
 | `rehearsal` | `python scripts/rehearse_release.py` | npm, history, network | Linux | pr, main |
 | `coverage` | `python -m coverage combine --keep`, and 2 more | nothing beyond Pixi | Linux | pr, main |
 | `wheel` | `python -m build --no-isolation`, and 2 more | network | Linux, macOS, Windows | pr, main |
-| `conda` | `pixi publish --path . --target-dir dist-conda --force`, and 1 more | chromium, ffmpeg, network | Linux, macOS, Windows | pr, main |
 | `scaffold` | `python -m pytest -q -rs -n auto -m scaffold` | chromium, ffmpeg | Linux | schedule |
-| `installer` | `download-the-pinned-pixi on debian:13-slim`, and 8 more | docker, network | Linux | main, schedule |
 <!-- checks:end -->
 
 A bare `pixi run pytest -q` runs every test that needs no tool. A marker reaches the rest:
@@ -104,25 +101,6 @@ pixi run pytest -q -m e2e
 A generated file is never edited by hand. Change its source and run its `scripts/build_*.py` with
 `--write`, or run the `generated` group with `--write` to update them all. Each generator's
 docstring names what it reads, and `--check` fails with the command that fixes it.
-
-## When Renovate bumps Pixi
-
-Renovate moves `requires-pixi` in `pyproject.toml`, which is the one home of the Pixi version. Two
-copies follow it, and a person writes them, because their digests are read from the new release
-over the network: the version and the four archive digests in `install.sh`, and Pixi's own image in
-`scripts/check.py`. A Pixi below the new floor refuses every `pixi run` in the bumped tree, every
-hook included. On the Renovate branch:
-
-1. Move your Pixi to the new version: `pixi self-update --version <version>` for a Pixi from
-   pixi.sh, or the package manager that installed it.
-2. Run `pixi run check --group generated --write` with the network. A release that is not
-   published yet fails with the address it could not read, so wait for it and run the step again.
-3. Commit `install.sh` and `scripts/check.py`, and push to the Renovate branch.
-
-A Renovate pull request that moves the Playwright client in `[project.dependencies]` alone fails
-the `generated` row, because `scripts/build_driver_pin.py` writes the driver's range from it. Run
-`pixi run check --group generated --write`, and `pixi lock` when the pull request does not carry
-pixi.lock, then commit `pyproject.toml` and `pixi.lock` to the branch.
 
 ## Layout
 

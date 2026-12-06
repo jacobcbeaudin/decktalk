@@ -59,12 +59,12 @@ Load them with the absolute paths above, which resolve the same from any directo
 
 KaTeX goes before the runtime, so the first slide is already typeset when the recorder starts the
 clock. The runtime waits for a typesetter a page asks for, and a page with `data-tex` on it and no
-KaTeX at all earns [`PAGE_KATEX_MISSING`](/reference/findings/PAGE_KATEX_MISSING). A page with no
+KaTeX at all earns [`PAGE_KATEX_MISSING`](/reference/findings#PAGE_KATEX_MISSING). A page with no
 equations needs neither line.
 
 <Warning>Load nothing from a network address. A recording that fetched a font, a stylesheet or a
 highlighter from somebody else's server is a film that depends on a host it does not own, which is
-[`PAGE_CDN_ASSET`](/reference/findings/PAGE_CDN_ASSET). Copy the asset into `deck/` instead, which is
+[`PAGE_CDN_ASSET`](/reference/findings#PAGE_CDN_ASSET). Copy the asset into `deck/` instead, which is
 what the lesson example does with its bundled OFL fonts.</Warning>
 
 ### The canvas
@@ -86,9 +86,9 @@ not size it.
 scene's name in the index page and in the catalog, and a scene with no name is called "Scene" and its
 id.
 
-A wrapper holding no `<template data-slide>` is [`PAGE_SCENE_EMPTY`](/reference/findings/PAGE_SCENE_EMPTY).
+A wrapper holding no `<template data-slide>` is [`PAGE_SCENE_EMPTY`](/reference/findings#PAGE_SCENE_EMPTY).
 A moment attribute written on the wrapper itself, outside every template, has no slide to qualify it,
-so it is [`PAGE_MOMENT_UNKNOWN`](/reference/findings/PAGE_MOMENT_UNKNOWN).
+so it is [`PAGE_MOMENT_UNKNOWN`](/reference/findings#PAGE_MOMENT_UNKNOWN).
 
 ## The slide templates
 
@@ -114,12 +114,12 @@ dissolve rather than as a new idea. `data-describe` on the template is the slide
 
 Four rules the reader checks before a pixel is drawn.
 
-- A template inside a scene with no `data-slide` is [`PAGE_SLIDE_NO_ID`](/reference/findings/PAGE_SLIDE_NO_ID).
+- A template inside a scene with no `data-slide` is [`PAGE_SLIDE_NO_ID`](/reference/findings#PAGE_SLIDE_NO_ID).
 - Two templates claiming one id give every moment inside either of them two owners, which is
-  [`PAGE_SLIDE_DOUBLED`](/reference/findings/PAGE_SLIDE_DOUBLED).
+  [`PAGE_SLIDE_DOUBLED`](/reference/findings#PAGE_SLIDE_DOUBLED).
 - A template nested inside a slide with no `data-slide` of its own is never mounted, which is
-  [`PAGE_TEMPLATE_IGNORED`](/reference/findings/PAGE_TEMPLATE_IGNORED).
-- A slide no recorded section ever mounts is [`PAGE_SLIDE_UNUSED`](/reference/findings/PAGE_SLIDE_UNUSED).
+  [`PAGE_TEMPLATE_IGNORED`](/reference/findings#PAGE_TEMPLATE_IGNORED).
+- A slide no recorded section ever mounts is [`PAGE_SLIDE_UNUSED`](/reference/findings#PAGE_SLIDE_UNUSED).
 
 [Design a slide](/guides/design-a-slide) covers the element attributes, and
 [Slide recipes](/guides/slide-recipes) has a pattern for each thing they do.
@@ -167,14 +167,14 @@ names, because the slide they belong to already says which slide that is.</Note>
 A handler receives the mounted slide element, or null when no slide is mounted, and a context of
 `id`, the cue id of the cue, `at`, the second on the page clock, `frozen`, whether the page is a
 still, and `slideId`. A handler that throws earns
-[`PAGE_HANDLER_THREW`](/reference/findings/PAGE_HANDLER_THREW), and the moment does nothing rather
+[`PAGE_HANDLER_THREW`](/reference/findings#PAGE_HANDLER_THREW), and the moment does nothing rather
 than the page failing.
 
 List in `data-owns` every cue a handler serves that no moment attribute names. That is what makes
 the slide the owner of the cue, and ownership is what decides when the slide is mounted. A cue in
-`cues.json` that no slide owns is [`PAGE_NO_OWNER`](/reference/findings/PAGE_NO_OWNER), and a cue that
+`cues.json` that no slide owns is [`PAGE_NO_OWNER`](/reference/findings#PAGE_NO_OWNER), and a cue that
 fires and finds neither a moment nor a handler is
-[`PAGE_CUE_UNKNOWN`](/reference/findings/PAGE_CUE_UNKNOWN).
+[`PAGE_CUE_UNKNOWN`](/reference/findings#PAGE_CUE_UNKNOWN).
 
 ### A slide built in code
 
@@ -200,9 +200,9 @@ DeckTalk.scene("2", {
 ```
 
 A `render` returns the slide's inner HTML and is given the scene, the slide and whether the page is
-frozen. It throws into [`PAGE_RENDER_THREW`](/reference/findings/PAGE_RENDER_THREW), `entered` throws
-into [`PAGE_ENTER_THREW`](/reference/findings/PAGE_ENTER_THREW) and a handler in `on` throws into
-[`PAGE_SLIDE_HANDLER_THREW`](/reference/findings/PAGE_SLIDE_HANDLER_THREW), and in every case the
+frozen. It throws into [`PAGE_RENDER_THREW`](/reference/findings#PAGE_RENDER_THREW), `entered` throws
+into [`PAGE_ENTER_THREW`](/reference/findings#PAGE_ENTER_THREW) and a handler in `on` throws into
+[`PAGE_SLIDE_HANDLER_THREW`](/reference/findings#PAGE_SLIDE_HANDLER_THREW), and in every case the
 slide is drawn as its markup stands rather than the page failing.
 
 <Warning>Inside the backticks of a `render`, every backslash has to be written twice, because the
@@ -219,8 +219,8 @@ DeckTalk.waitFor(image.decode());
 
 `DeckTalk.waitFor` holds the page's readiness until the promise settles, so the recorder does not
 start the clock on a page that is still loading. The budget is five seconds. A promise that rejects
-is [`PAGE_WAIT_REJECTED`](/reference/findings/PAGE_WAIT_REJECTED), one that never settles is
-[`PAGE_WAIT_UNSETTLED`](/reference/findings/PAGE_WAIT_UNSETTLED), and the page is drawn either way, so
+is [`PAGE_WAIT_REJECTED`](/reference/findings#PAGE_WAIT_REJECTED), one that never settles is
+[`PAGE_WAIT_UNSETTLED`](/reference/findings#PAGE_WAIT_UNSETTLED), and the page is drawn either way, so
 a missing file never hangs a build.
 
 ## The query keys the runtime reads
@@ -233,7 +233,7 @@ plays one against the section clock, or it freezes one slide.
 `after` and `before` are answered by the probe that `decktalk check` and `decktalk storyboard` inject
 into the page. A page you open yourself with `?freeze=1.1` freezes that slide with every one of its
 cues fired, and a cue those two keys name that the slide does not declare is
-[`PAGE_FREEZE_CUE_UNKNOWN`](/reference/findings/PAGE_FREEZE_CUE_UNKNOWN) on the page's own console.
+[`PAGE_FREEZE_CUE_UNKNOWN`](/reference/findings#PAGE_FREEZE_CUE_UNKNOWN) on the page's own console.
 No command reports it, because `storyboard` draws a panel only for a cue the slide declares.
 
 ## Open the page yourself

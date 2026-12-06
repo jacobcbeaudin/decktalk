@@ -354,7 +354,7 @@ class Takes(Stored):
 
     @property
     def estimated(self) -> bool:
-        """True when any row is a placeholder, whose click audio the loudness pass and the cue check treat apart."""
+        """True when any row is a placeholder, whose click audio the loudness pass and the mix treat apart."""
         return any(not take.voiced for take in self.sections)
 
     @property

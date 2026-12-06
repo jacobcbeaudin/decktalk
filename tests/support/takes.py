@@ -82,9 +82,16 @@ def a_take(section: int, *, seconds: float = 1.0, spoken: str = "x", **fields: o
 
 
 def write_takes(inputs: Inputs, *takes: Take) -> Takes:
-    """The take index of a project, written where the stages read it, with no stage reading its model."""
+    """The take index of a project and its joined track, written where the stages read them.
+
+    No stage reads the index's model here. The track is written beside it because a narrate that
+    finished leaves both, and a stage that reads the takes refuses an index with no track. A track a
+    test already wrote is kept, because a test that mixes with the real ffmpeg writes real audio.
+    """
     index = Takes(script="script.md", model="m", output_format="mp3_44100_128", sections=takes)
     index.write(inputs.workspace.takes_path)
+    if not inputs.workspace.narration_path.exists():
+        inputs.workspace.narration_path.write_bytes(b"the joined narration")
     return index
 
 

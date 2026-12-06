@@ -23,7 +23,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, model_validator
 
 from decktalk.pipeline import Stage
 
@@ -45,7 +45,7 @@ ProjectPath = Annotated[Path, PlainSerializer(Path.as_posix, return_type=str)]
 """A path as JSON receives it, which is project-relative with forward slashes on every platform."""
 
 DOCS = "https://docs.decktalk.ai/reference"
-"""Where every code's page lives, which is the one prefix a printed line and a schema both carry."""
+"""Where the pages of codes live, which is the one prefix a printed line and a schema both carry."""
 
 
 class Severity(Enum):
@@ -110,20 +110,6 @@ these happens on the index page `check` reads. A frame hook is the exception, be
 clock it draws once as it is handed over, so `check` reports one that throws.
 """
 
-REPORTED_WHEN: dict[str, str] = {
-    CHECK: "when it judges the project's files before a build",
-    STATUS: "when it compares the files the project lists with the disk",
-    DOCTOR: "when it looks over the tools this machine has",
-    Stage.NARRATE.value: "when it makes or keeps the narration takes",
-    Stage.CUE.value: "when it resolves each cue phrase against the takes",
-    Stage.RECORD.value: "when it records the pages",
-    Stage.SCORE.value: "when it buys or keeps the score's sounds",
-    Stage.ASSEMBLE.value: "when it cuts and mixes the film",
-    Stage.VERIFY.value: "when it measures the finished film and reads back each recording log",
-    SERVE: "when a scene's preview plays in your browser, which says it in the page's console",
-}
-"""Each command that reports a finding, with when in its run it does, which a code's page says beside its name."""
-
 
 class Code(Enum):
     """Every judgement DeckTalk can make, with its sentence, its severity, who raises it and where.
@@ -139,11 +125,11 @@ class Code(Enum):
 
     sentence: str
     remedy: str
-    """What to change so the code clears, which its docs page says under What to do."""
+    """What to change so the code clears, which its row on the docs page says."""
     severity: Severity
     raised_by: RaisedBy
     raised_in: tuple[str, ...]
-    """The commands whose run can report this code, which a code's page names."""
+    """The commands whose run can report this code, which its row on the docs page names."""
 
     def __new__(
         cls,
@@ -177,8 +163,8 @@ class Code(Enum):
 
     @property
     def url(self) -> str:
-        """The docs page for this code, which every printed finding and every schema row carries."""
-        return f"{DOCS}/findings/{self.name}"
+        """This code's row on the docs page of finding codes, which every printed finding and schema row carries."""
+        return f"{DOCS}/findings#{self.name}"
 
     # Reported by the page in the browser.
     PAGE_ATTR_UNKNOWN = (
@@ -520,8 +506,8 @@ class Code(Enum):
     )
     CUE_STALE = (
         "CUE_STALE",
-        "The cue times on disk were placed from a different cues.json than the project's, so the film "
-        "is judged against moments nobody asked for until the project is built again.",
+        "The cue times on disk were placed from a different cues.json or from other words than the project's, so "
+        "the film is judged against moments nobody asked for until the project is built again.",
         "Run `decktalk build`, which places every cue again and records only the sections whose cue times moved.",
         RaisedBy.PYTHON,
         (Stage.VERIFY.value,),
@@ -538,13 +524,24 @@ class Code(Enum):
     CUE_NO_ONSET = (
         "CUE_NO_ONSET",
         "A cue has no onset DeckTalk can measure: its phrase resolved to its section's start rather than to a "
-        "word, or the picture changed at it and no frame rose as far as an onset must.",
+        "word, or the picture changed at it and no frame rose as far as an onset must, or it lands so close to its "
+        "section's end that no steady frame follows it.",
         "Anchor the cue on a word the section speaks, rather than on its start or an `offset_seconds` that pulls it "
         'there, or mark the row `"verify": false`. When the picture changed and no frame rose, make the change arrive '
-        "faster, so one frame carries most of it.",
+        "faster, so one frame carries most of it. When the cue lands at its section's end, raise the section's "
+        "`tail_seconds`, so the picture is still on screen after the cue.",
         RaisedBy.PYTHON,
         (CHECK, Stage.CUE.value, Stage.VERIFY.value),
         Severity.WARNING,
+    )
+    CUE_PAST_END = (
+        "CUE_PAST_END",
+        "The cue resolves at or past the end of its section, so the film cuts away before the cue fires and its "
+        "reveal is never seen.",
+        "Lower the row's `offset_seconds` or anchor it on an earlier phrase, or lengthen the section with its "
+        "`tail_seconds` or its `hold_seconds`.",
+        RaisedBy.PYTHON,
+        (Stage.CUE.value, Stage.VERIFY.value),
     )
     CUE_NO_CHANGE = (
         "CUE_NO_CHANGE",
@@ -648,13 +645,12 @@ class Code(Enum):
     )
     TAKE_WORD_CUT = (
         "TAKE_WORD_CUT",
-        "A take's words place a word after the take's sound ends, where the narration cuts the take, so the word is "
-        "never heard. Only narrate raises it.",
+        "A take's words place a word after the take's sound ends, or run one well past it, where the narration cuts "
+        "the take, so the word or its end is never heard. Only narrate raises it.",
         "Lower `narration.sound_end_noise_dbfs` so the take's sound end is measured after its last word, then run "
         "`decktalk narrate` again.",
         RaisedBy.PYTHON,
         (Stage.NARRATE.value,),
-        Severity.WARNING,
     )
     TAKE_SILENT = (
         "TAKE_SILENT",
@@ -664,13 +660,12 @@ class Code(Enum):
         "when the take holds quiet speech.",
         RaisedBy.PYTHON,
         (Stage.NARRATE.value,),
-        Severity.WARNING,
     )
     CUT_SPEECH = (
         "CUT_SPEECH",
-        "Speech is still sounding at a section cut, so the film slices a word in two.",
-        "Raise `narration.tail_seconds`, the silence kept after a section's last word, so the cut falls after the "
-        "speech has ended.",
+        "A take is still sounding past its sound end, where the narration cuts it, so the film slices a word in two.",
+        "Lower `narration.sound_end_noise_dbfs` so the take's sound end is measured after its last sound, then run "
+        "`decktalk narrate` again.",
         RaisedBy.PYTHON,
         (Stage.VERIFY.value,),
     )
@@ -748,31 +743,16 @@ class Location(Model):
 
 
 class Edit(Model):
-    """One change to one file, named by exactly one locator so an agent can apply it without guessing.
-
-    A pointer addresses a place in a JSON file, a key addresses a place in a TOML file, and a line
-    addresses a place in any other text file.
-    """
+    """One change to one line of one file, so an agent can apply it without guessing."""
 
     file: ProjectPath = Field(description="The file this edit changes, project-relative.")
-    pointer: str | None = Field(None, description="A JSON pointer into that file, or null.")
-    key: str | None = Field(None, description="A dotted TOML key in that file, or null.")
-    line: int | None = Field(None, ge=1, description="A line number in that file, or null.")
+    line: int = Field(ge=1, description="The line number in that file this edit is made at.")
     old: str | None = Field(None, description="What is there now, or null when the edit only adds.")
     new: str = Field(description="What goes there instead, which is the empty string when the edit removes.")
 
-    @model_validator(mode="after")
-    def _one_locator(self) -> Self:
-        """An edit that named two places would leave the applier to choose between them."""
-        named = [name for name, value in (("pointer", self.pointer), ("key", self.key), ("line", self.line)) if value]
-        if len(named) != 1:
-            found = ", ".join(named) or "nothing"
-            raise ValueError(f"an edit names exactly one of pointer, key or line, and this one names {found}")
-        return self
-
     def applied(self, lines: list[str]) -> list[str]:
         """The lines of a file once this line edit is made, which a fix plans its next edit against too."""
-        index = (self.line or 1) - 1
+        index = self.line - 1
         edited = list(lines)
         edited[index : index + (1 if self.old is not None else 0)] = [self.new + "\n"] if self.new else []
         return edited
@@ -785,42 +765,6 @@ class EditFix(Model):
     title: str = Field(description="One sentence saying what applying this fix does.")
     applicability: Applicability = Field(description="Whether this fix may be applied without asking.")
     edits: tuple[Edit, ...] = Field(description="Every change this fix makes, applied together or not at all.")
-
-
-FIX_COMMANDS: frozenset[tuple[str, ...]] = frozenset({("decktalk", "install")})
-"""Every command a fix may run, which is a closed set of DeckTalk's own calls.
-
-A fix travels as JSON, and `apply` runs what it names. An open argv would let a fix built from JSON
-run any program on the machine that applies it, so the set is closed and a new command fix is added
-here by name.
-"""
-
-
-class CommandFix(Model):
-    """A fix that runs one of DeckTalk's own commands, spelled as the argv a person would type."""
-
-    kind: Literal["command"] = Field("command", description="The kind of fix, which is how a reader dispatches on it.")
-    title: str = Field(description="One sentence saying what applying this fix does.")
-    applicability: Applicability = Field(description="Whether this fix may be applied without asking.")
-    command: tuple[str, ...] = Field(
-        description="The command to run, one argument per element, and always one of DeckTalk's own calls."
-    )
-
-    @field_validator("command")
-    @classmethod
-    def _one_of_ours(cls, command: tuple[str, ...]) -> tuple[str, ...]:
-        """Refuse any command outside the closed set, so a fix read from JSON cannot name a program."""
-        if command not in FIX_COMMANDS:
-            allowed = ", ".join(" ".join(argv) for argv in sorted(FIX_COMMANDS))
-            raise ValueError(
-                f"a command fix runs only DeckTalk's own calls, which are {allowed}, "
-                f"and {' '.join(command)!r} is not one of them"
-            )
-        return command
-
-
-Fix = Annotated[EditFix | CommandFix, Field(discriminator="kind")]
-"""The two moves an agent can make: editing files, a settings key among them, and running a command."""
 
 
 class Finding(Model):
@@ -841,7 +785,7 @@ class Finding(Model):
     )
     location: Location = Field(description="The object this judges, with its file, line, section and cue.")
     stage: Stage | None = Field(None, description="The stage that raised it, or null when no stage did.")
-    fix: Fix | None = Field(None, description="A change that resolves it, or null when none is known.")
+    fix: EditFix | None = Field(None, description="A change that resolves it, or null when none is known.")
     docs: str = Field("", description="The docs page for this code.")
 
     @model_validator(mode="before")
@@ -867,7 +811,7 @@ class Finding(Model):
 
 
 def judge(
-    code: Code, message: str, location: Location, *, stage: Stage | None = None, fix: Fix | None = None
+    code: Code, message: str, location: Location, *, stage: Stage | None = None, fix: EditFix | None = None
 ) -> Finding:
     """One judgement, built through validation so the code fills its own severity and its own page.
 
@@ -911,13 +855,10 @@ ERRORS_FAIL = Threshold()
 __all__ = [
     "Applicability",
     "Code",
-    "CommandFix",
     "Edit",
     "EditFix",
     "Finding",
-    "Fix",
     "Location",
-    "REPORTED_WHEN",
     "RaisedBy",
     "Severity",
     "Threshold",

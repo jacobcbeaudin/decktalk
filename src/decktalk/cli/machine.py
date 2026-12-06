@@ -147,8 +147,10 @@ def doctor(
     with session.watching(session.machine.events):
         reported = session.machine.doctor(threshold=session.threshold, cancel=session.cancel)
     if reported.findings and session.approve(fix, "Fetch what is missing now?", default=True):
+        # The fetch runs in this process, because a `python -m decktalk` child started where the
+        # caller stands would import whatever the project it stands in calls decktalk.
         with session.watching(session.machine.events):
-            session.machine.apply(reported.findings)
+            session.machine.install(cancel=session.cancel)
             return session.machine.doctor(threshold=session.threshold, cancel=session.cancel)
     return reported
 

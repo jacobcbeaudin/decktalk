@@ -8,9 +8,10 @@ from typing import Any
 import pytest
 
 from decktalk.artifacts import ClipWords, Placement, Placements
-from decktalk.errors import InputError, NotBuiltError
+from decktalk.errors import InputError, NotBuiltError, ToolError
 from decktalk.inputs import Inputs
 from decktalk.machine.run import Run
+from decktalk.media import ffmpeg
 from decktalk.results import ClipResult, SectionKind, Word
 from decktalk.stages.clip import clip
 from support.fakes import FakeFfmpeg
@@ -231,6 +232,28 @@ def test_the_sound_is_cut_from_the_finished_film(tmp_path: Path, fake_ffmpeg: Fa
     cut_a_clip(inputs, a_run(tmp_path))
     (call,) = [call for call in fake_ffmpeg.calls if "-filter_complex" in call]
     assert str(inputs.workspace.film) in call
+
+
+def test_a_cut_that_fails_leaves_the_clip_and_the_words_that_were_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A clip a section already plays must survive a second cut whose encode stops half way."""
+    inputs = a_project(tmp_path)
+    cut_a_clip(inputs, a_run(tmp_path))
+    out = inputs.root / "media/answer.mp4"
+    out.write_bytes(b"the first cut")
+    words = out.with_name("answer.words.json").read_bytes()
+
+    def stopped(*args: str) -> None:
+        Path(args[-1]).write_bytes(b"half a file")
+        raise ToolError("ffmpeg failed: the encoder stopped.")
+
+    monkeypatch.setattr(ffmpeg, "run", stopped)
+    with pytest.raises(ToolError):
+        cut_a_clip(inputs, a_run(tmp_path), start=0.4, end=0.8)
+    assert out.read_bytes() == b"the first cut"
+    assert out.with_name("answer.words.json").read_bytes() == words
+    assert sorted(path.name for path in out.parent.iterdir()) == ["answer.mp4", "answer.words.json", "b-roll.mp4"]
 
 
 # ---- a dialogue ----------------------------------------------------------------------------------

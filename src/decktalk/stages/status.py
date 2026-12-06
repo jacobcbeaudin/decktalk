@@ -43,6 +43,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
+from filelock import FileLock, Timeout
 from pydantic import TypeAdapter, ValidationError
 
 from decktalk.artifacts import (
@@ -279,11 +280,12 @@ def _judge_input(inputs: Inputs, run: Run, path: Path, load: Callable[[], object
 
 
 def live_runs(inputs: Inputs, run: Run) -> tuple[LiveRun, ...]:
-    """Every other run of this project whose events file has not closed, oldest first.
+    """The other run of this project that is writing into the build directory now, when there is one.
 
-    A run is over when it has written its `run.done` line, so a build somebody left going is found
-    by reading what it has written rather than by asking the machine about a process id. This run's
-    own file is left out, because a caller asking what is running wants the runs it is not making.
+    A run is over when it has written its `run.done` line, and a run that was killed never writes
+    one, so an open events file alone would report a dead build as live until its file is pruned.
+    The run that holds the build directory is therefore the only one called live. This run's own
+    file is left out, because a caller asking what is running wants the runs it is not making.
     """
     directory = inputs.workspace.events_dir
     if not directory.is_dir():
@@ -296,7 +298,34 @@ def live_runs(inputs: Inputs, run: Run) -> tuple[LiveRun, ...]:
         found = _live_run(inputs, run, path)
         if found is not None:
             rows.append(found)
-    return tuple(sorted(rows, key=lambda row: row.started))
+    holder = _holder(inputs) if rows else None
+    return tuple(row for row in rows if row.run == holder)
+
+
+def _holder(inputs: Inputs) -> str | None:
+    """The run that holds the build directory now, or None when no run does.
+
+    The owner note names the run that last took the lock, and a run that was killed leaves its note
+    behind. The lock is the operating system's own and is let go the moment its holder dies, so the
+    note is believed only while the lock cannot be taken.
+    """
+    workspace = inputs.workspace
+    try:
+        _, _, named = workspace.owner_path.read_text(encoding="utf-8").strip().partition(" ")
+    except OSError:
+        # silent: no note means no run holds the build directory.
+        return None
+    probe = FileLock(workspace.lock_path, blocking=False)
+    try:
+        probe.acquire()
+    except Timeout:
+        # silent: the lock is held, which is the answer this asks for.
+        return named
+    except OSError:
+        # silent: a lock that cannot be opened is held by no run.
+        return None
+    probe.release()
+    return None
 
 
 def _live_run(inputs: Inputs, run: Run, path: Path) -> LiveRun | None:

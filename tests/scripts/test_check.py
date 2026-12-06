@@ -443,7 +443,7 @@ def test_every_job_hands_setup_pixi_inputs_it_accepts(job: str) -> None:
 def test_the_pixi_version_is_the_floor_requires_pixi_names_and_nothing_else(
     monkeypatch: pytest.MonkeyPatch, required: str, read: str | None
 ) -> None:
-    """setup-pixi and install.sh take one version, so a range in `requires-pixi` is refused rather than cut."""
+    """setup-pixi takes one version, so a range in `requires-pixi` is refused rather than cut."""
     monkeypatch.setattr(check, "manifest", lambda: {"tool": {"pixi": {"workspace": {"requires-pixi": required}}}})
     if read is None:
         with pytest.raises(SystemExit, match="one floor"):
@@ -458,7 +458,6 @@ def test_every_pixi_a_job_installs_is_read_from_requires_pixi() -> None:
     assert named == {
         "${{ needs.plan.outputs.pixi }}",
         "${{ steps.pixi.outputs.version }}",
-        "${{ needs.build.outputs.pixi }}",
     }
     readers = [
         step["run"]
@@ -485,13 +484,16 @@ def release_jobs() -> dict[str, Any]:
     return yaml.safe_load(RELEASE.read_text(encoding="utf-8"))["jobs"]
 
 
-def test_the_release_builds_the_conda_package_with_the_conda_row_before_pypi() -> None:
-    """PyPI has no undo, so both artifacts are built and judged before the upload that cannot be taken back."""
-    jobs = release_jobs()
-    runs = [step["run"] for step in jobs["conda"]["steps"] if "run" in step]
-    assert runs == ["python scripts/check.py --group playwright-pair,conda"]
-    assert "if" not in jobs["conda"], "a candidate's release would reach PyPI with no conda build behind it"
-    assert {"build", "conda"} <= set(jobs["publish"]["needs"])
+def test_a_merged_release_is_tagged_only_by_the_ci_run_of_its_own_commit() -> None:
+    """PyPI cannot take a version back, so a run ci made for another commit never tags the merged release."""
+    steps = release_jobs()["release-please"]["steps"]
+    [pending] = [at for at, step in enumerate(steps) if step.get("id") == "pending"]
+    [action] = [at for at, step in enumerate(steps) if "googleapis/release-please-action" in step.get("uses", "")]
+    assert pending < action
+    assert "${{ github.event.workflow_run.head_sha }}" in steps[pending]["env"].values()
+    listed = steps[pending]["run"]
+    assert "gh pr list --state merged" in listed and "--label 'autorelease: pending'" in listed
+    assert steps[action]["with"]["skip-github-release"] == "${{ steps.pending.outputs.skip }}"
 
 
 def ancestors(jobs: dict[str, Any], name: str) -> set[str]:
@@ -499,17 +501,6 @@ def ancestors(jobs: dict[str, Any], name: str) -> set[str]:
     needs = jobs[name].get("needs", [])
     direct = {needs} if isinstance(needs, str) else set(needs)
     return direct.union(*(ancestors(jobs, job) for job in direct))
-
-
-def test_a_final_release_reaches_the_channel_before_pypi_and_attaches_after_both() -> None:
-    """A prefix.dev package can be deleted and a PyPI version cannot, so the upload with no undo is the last."""
-    jobs = release_jobs()
-    assert jobs["publish-conda"]["if"] == "needs.build.outputs.prerelease == 'false'"
-    assert {"build", "conda"} <= ancestors(jobs, "publish-conda")
-    assert "publish" not in ancestors(jobs, "publish-conda")
-    assert "publish-conda" in ancestors(jobs, "publish")
-    for attach in ("attach", "attach-conda"):
-        assert {"publish", "conda"} <= ancestors(jobs, attach), attach
 
 
 STATUS = re.compile(r"\b(success|failure|always|cancelled)\(\)")
@@ -578,35 +569,24 @@ def ran(tag: str, failing: frozenset[str] = frozenset()) -> set[str]:
     return {name for name, result in results.items() if result is not None}
 
 
-EVERY_JOB = {"release-please", "build", "conda", "publish-conda", "publish", "attach", "attach-conda"}
+EVERY_JOB = {"release-please", "build", "publish", "attach"}
 
 
 @pytest.mark.parametrize(
     ("tag", "failing", "expected"),
     [
-        pytest.param(
-            "v0.7.0-rc1",
-            frozenset(),
-            {"release-please", "build", "conda", "publish", "attach"},
-            id="a candidate goes to PyPI and is attached, and never reaches the channel",
-        ),
-        pytest.param("v0.7.0", frozenset(), EVERY_JOB, id="a final goes to the channel, then PyPI, and attaches both"),
+        pytest.param("v0.7.0-rc1", frozenset(), EVERY_JOB, id="a candidate goes to PyPI and is attached"),
+        pytest.param("v0.7.0", frozenset(), EVERY_JOB, id="a final goes to PyPI and is attached"),
         pytest.param(
             "v0.7.0",
-            frozenset({"publish-conda"}),
-            {"release-please", "build", "conda", "publish-conda"},
-            id="a final the channel refused stops before PyPI",
-        ),
-        pytest.param(
-            "v0.7.0-rc1",
-            frozenset({"conda"}),
-            {"release-please", "build", "conda"},
-            id="a package that failed its row stops a candidate before PyPI",
+            frozenset({"build"}),
+            {"release-please", "build"},
+            id="a wheel that failed its row stops before PyPI",
         ),
         pytest.param(
             "v0.7.0",
             frozenset({"publish"}),
-            {"release-please", "build", "conda", "publish-conda", "publish"},
+            {"release-please", "build", "publish"},
             id="a final PyPI refused is not attached",
         ),
     ],
@@ -617,48 +597,13 @@ def test_each_release_runs_exactly_the_jobs_it_needs(tag: str, failing: frozense
     assert ran(tag, failing) == expected
 
 
-def test_the_conda_upload_is_reviewed_and_uses_trusted_publishing_with_an_attestation() -> None:
-    """A stored prefix.dev key would outlive the release, and an attestation needs the OIDC identity."""
-    job = release_jobs()["publish-conda"]
-    assert job["environment"] == "conda"
-    assert job["permissions"] == {"id-token": "write"}
-    text = yaml.safe_dump(job)
-    assert "secrets." not in text and "PREFIX_API_KEY" not in text, text
-    [upload] = [step["run"] for step in job["steps"] if "pixi upload prefix" in step.get("run", "")]
-    assert "--generate-attestation" in upload and "--skip-existing" in upload, upload
-
-
-def test_the_playwright_pair_row_runs_in_the_release_alone() -> None:
-    """It reads anaconda.org, so an outage may stop a release and never turns `main` or a pull request red."""
-    assert check.BY_NAME["playwright-pair"].when == ()
-    assert all(check.BY_NAME["playwright-pair"] not in check.selected([], moment) for moment in check.MOMENTS)
-
-
-def test_the_conda_row_gates_every_pull_request_on_every_platform() -> None:
-    conda = check.BY_NAME["conda"]
-    assert "pr" in conda.when
-    assert conda.runners == check.EVERY_PLATFORM
-    assert "network" in conda.tools
-
-
 FLOOR = check.python_of(check.DEFAULT_ENVIRONMENT)
 """The lowest Python DeckTalk supports, which the default environment pins."""
-
-
-def test_the_conda_package_is_built_on_the_floor_python() -> None:
-    """The Python that builds the package is one CI tests, rather than the newest conda-forge holds."""
-    assert pixi()["package"]["host-dependencies"]["python"] == f"{FLOOR}.*"
 
 
 def test_pypi_offers_the_package_to_the_pythons_ci_tests_from_the_floor() -> None:
     """A floor Python dropped from the environments and left here would still be offered the package on PyPI."""
     assert SpecifierSet(manifest()["project"]["requires-python"]) == SpecifierSet(f">={FLOOR}")
-
-
-def test_a_row_that_gates_no_run_says_a_release_runs_it() -> None:
-    assert check.summary(check.BY_NAME["playwright-pair"])[3] == check.RELEASE_ONLY
-    listed = check.epilog()
-    assert "gates on ," not in listed and "run in ci as playwright-pair" not in listed
 
 
 def test_the_matrix_is_every_group_on_each_of_its_runners_in_each_of_its_environments() -> None:
@@ -686,14 +631,6 @@ def test_the_classifiers_name_the_pythons_the_supported_environments_pin() -> No
     classifiers = manifest()["project"]["classifiers"]
     declared = tuple(c.rsplit(" :: ", 1)[1] for c in classifiers if re.fullmatch(r".* :: Python :: 3\.\d+", c))
     assert declared == tuple(check.python_of(name) for name in check.supported())
-
-
-def test_the_conda_package_admits_the_pythons_ci_tests_and_no_newer() -> None:
-    """`pixi global install` takes the newest Python the channels hold, so the bound stops at the newest CI tests."""
-    pythons = [Version(check.python_of(name)) for name in check.supported()]
-    newest = max(pythons)
-    bound = SpecifierSet(pixi()["package"]["run-dependencies"]["python"])
-    assert bound == SpecifierSet(f">={min(pythons)},<{newest.major}.{newest.minor + 1}")
 
 
 def test_check_imports_only_the_standard_library_so_the_plan_job_needs_no_pixi() -> None:
@@ -898,38 +835,6 @@ def test_the_floors_environment_holds_every_direct_dependency_at_its_floor(platf
         if Version(locked[name]) != floor
     ]
     assert moved == []
-
-
-# ---- the installer row ---------------------------------------------------------------------------
-
-
-def scenarios() -> list[check.Scenario]:
-    return [command for command in check.BY_NAME["installer"].commands if isinstance(command, check.Scenario)]
-
-
-def test_a_row_needs_docker_exactly_when_it_runs_a_scenario() -> None:
-    for group in check.GROUPS:
-        runs = any(isinstance(command, check.Scenario) for command in group.commands)
-        assert ("docker" in group.tools) == runs, group.name
-
-
-def test_every_scenario_pulls_its_image_by_digest_and_shows_its_tag() -> None:
-    for scenario in scenarios():
-        assert re.fullmatch(r"[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}", scenario.image.reference), scenario
-        assert scenario.image.reference in scenario.argv
-        assert scenario.shown == f"{scenario.program} on {scenario.image.name}:{scenario.image.tag}"
-
-
-def test_every_scenario_names_a_program_that_exists_and_mounts_install_sh_and_the_programs() -> None:
-    for scenario in scenarios():
-        assert (check.SHELL / f"{scenario.program}.sh").is_file(), scenario.program
-        assert f"{check.ROOT / 'install.sh'}:/install.sh:ro" in scenario.argv
-        assert f"{check.SHELL}:/shell:ro" in scenario.argv
-
-
-def test_the_scenario_that_finds_pixi_already_there_runs_pixis_own_image() -> None:
-    """scripts/build_pixi_pins.py writes the image at the Pixi `requires-pixi` names, and this row runs it."""
-    assert check.PIXI_IMAGE in {scenario.image for scenario in scenarios()}
 
 
 # ---- a suite the run named fails when its tool is missing -----------------------------------------

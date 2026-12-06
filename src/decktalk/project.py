@@ -161,6 +161,18 @@ def turn_numbers(selection: str) -> tuple[tuple[int, int], ...]:
     return tuple(dict.fromkeys(found))
 
 
+LOCK_WAIT_SECONDS = 0.1
+"""Calibration: how long a writing run asks for the build lock before it is refused.
+
+`status` holds the lock for an instant to tell a live run from a killed one, and a build that
+started at that instant would otherwise be refused in the name of a run that is gone. A real
+writer holds it for its whole run, so the wait only delays that refusal.
+"""
+
+LOCK_POLL_SECONDS = 0.01
+"""Calibration: how often the lock is asked for again within that wait, often enough to catch an instant."""
+
+
 class ProjectEvents(Events):
     """This project's view of the machine's stream, which follows the runs the project opens.
 
@@ -594,7 +606,7 @@ class Project:
         applied.
         """
         with self._open(writes=True) as run:
-            return apply_fixes(run, findings, root=self.root, scope=Scope.PROJECT, unsafe=unsafe)
+            return apply_fixes(run, findings, root=self.root, unsafe=unsafe)
 
     # ---- the local origin ---------------------------------------------------------------------
 
@@ -701,12 +713,13 @@ class Project:
         win. Who holds it is written to a note beside it, because Windows refuses a read of a locked
         file. A refusal reports that note, a crashed holder leaves it behind, and a run that finds it
         under a lock nobody holds says so rather than refusing, because a caller cannot clear a file
-        it was never told about.
+        it was never told about. The lock is asked for over `LOCK_WAIT_SECONDS` rather than once,
+        because `status` takes it for an instant to learn whether a run still holds it.
         """
         path = self._inputs.workspace.lock_path
         note = self._inputs.workspace.owner_path
         try:
-            held = FileLock(path, blocking=False).acquire()
+            held = FileLock(path).acquire(timeout=LOCK_WAIT_SECONDS, poll_interval=LOCK_POLL_SECONDS)
         except Timeout:
             owner = _read_owner(note)
             whose = f" (process {owner[0]}, run {owner[1]})" if owner else ""

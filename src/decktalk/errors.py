@@ -92,8 +92,8 @@ class ErrorCode(Enum):
 
     @property
     def url(self) -> str:
-        """The docs page for this code, which every printed error block carries."""
-        return f"{DOCS}/errors/{self.name}"
+        """This code's row on the docs page of error codes, which every printed error block carries."""
+        return f"{DOCS}/errors#{self.name}"
 
     INPUT = (
         "INPUT",

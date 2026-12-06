@@ -1,5 +1,5 @@
 // Renovate keeps every pinned version in DeckTalk current: the locked Python, conda and Node packages,
-// the SHA-pinned actions and hook repositories, the container images, and the Pixi version.
+// the SHA-pinned actions and hook repositories, and the Pixi version.
 // Updates arrive once a week as one pull request per ecosystem. Nothing merges on its own: a person
 // reads each pull request and its CI run before it merges.
 {
@@ -75,10 +75,6 @@
       matchManagers: ['pre-commit'],
       groupName: 'pre-commit hooks',
     },
-    {
-      matchDatasources: ['docker'],
-      groupName: 'images',
-    },
     // The weekly lock refresh is one pull request for both lock files. The pep621 and pixi managers
     // both read pyproject.toml and would each solve pixi.lock again, so only the pixi manager does it.
     {
@@ -91,10 +87,7 @@
       enabled: false,
     },
 
-    // Playwright is pinned to one minor in two places that must stay equal: the client in [project]
-    // (pep621). The driver pin in the conda package's run-dependencies is written from that range by
-    // scripts/build_driver_pin.py, so no manager reads it: the `generated` row names the write a person
-    // runs on the pull request, and that person confirms the conda-forge build of the minor first.
+    // Playwright is pinned to one minor in [project], and its own pull request shows what the minor moved.
     {
       matchDatasources: ['pypi'],
       matchPackageNames: ['playwright'],
@@ -102,16 +95,10 @@
     },
 
     // The Pixi version has one home, `requires-pixi` in pyproject.toml, moved by the custom manager
-    // below. install.sh's version and archive digests and the check table's Pixi image are written from
-    // it by scripts/build_pixi_pins.py, which reads the new release from GitHub and the registry.
-    // Renovate cannot run that generator (the hosted app runs only its own approved commands), so the
-    // pull request says what a maintainer runs before it can pass.
+    // below.
     {
       matchPackageNames: ['prefix-dev/pixi'],
       groupName: 'pixi',
-      prBodyNotes: [
-        '**Before this can pass:** `install.sh` and the Pixi image in `scripts/check.py` still name the old Pixi, so the `generated` row and `test_a_version_that_has_not_moved_is_checked_offline_and_already_holds` in `tests/scripts/test_build_pixi_pins.py` fail. Check out this branch, run `pixi run check --group generated --write`, and push the result to this branch.',
-      ],
     },
     // The github-actions manager reads the `pixi-version` that the setup action hands to setup-pixi,
     // `v${{ inputs.pixi-version }}`, as a dependency. That is an input and not a pin, because every job
@@ -120,13 +107,6 @@
     {
       matchManagers: ['github-actions'],
       matchPackageNames: ['prefix-dev/pixi'],
-      enabled: false,
-    },
-    // The Pixi image is written by scripts/build_pixi_pins.py at the version `requires-pixi` names, so
-    // the images manager never moves it alone.
-    {
-      matchDatasources: ['docker'],
-      matchPackageNames: ['ghcr.io/prefix-dev/pixi'],
       enabled: false,
     },
 
@@ -161,19 +141,6 @@
       enabled: false,
     },
 
-    // Each installer image carries a digest beside its tag, so a scenario judges install.sh and not the
-    // image that was current on the day it ran. The digest moves weekly in the images pull request.
-    {
-      matchDatasources: ['docker'],
-      pinDigests: true,
-    },
-    // An image's tag names a distribution release the installer promises to support. A new release is a
-    // line on the Dependency Dashboard, and a person decides when the installer supports it.
-    {
-      matchDatasources: ['docker'],
-      matchUpdateTypes: ['major', 'minor', 'patch'],
-      dependencyDashboardApproval: true,
-    },
     // A new FFmpeg release is a line on the Dependency Dashboard, never a pull request on its own. The
     // build URLs and SHA-256 digests beside FFMPEG_VERSION change with it, and Renovate cannot compute
     // them: a person runs the fetch, reads the builds' notices, and writes the digests. An approval
@@ -186,8 +153,8 @@
   ],
   customManagers: [
     {
-      // `requires-pixi`, the one home of the Pixi version CI runs and install.sh downloads. The pixi
-      // manager reads it as a constraint only and never moves it.
+      // `requires-pixi`, the one home of the Pixi version CI runs. The pixi manager reads it as a
+      // constraint only and never moves it.
       customType: 'regex',
       description: 'requires-pixi in pyproject.toml',
       managerFilePatterns: ['/^pyproject\\.toml$/'],
@@ -197,19 +164,6 @@
       datasourceTemplate: 'github-releases',
       extractVersionTemplate: '^v(?<version>.+)$',
       versioningTemplate: 'semver',
-    },
-    {
-      // The images the installer scenarios run in, each an `Image(name, tag, digest)` constant. Docker
-      // pulls the digest, and the tag tells a reader which release the digest is.
-      customType: 'regex',
-      description: 'Image constants in scripts/check.py',
-      managerFilePatterns: ['/^scripts/check\\.py$/'],
-      matchStrings: [
-        'Image\\(\\s*"(?<depName>[a-z0-9./-]+)",\\s*"(?<currentValue>[A-Za-z0-9._-]+)",\\s*"(?<currentDigest>sha256:[a-f0-9]{64})"\\s*\\)',
-      ],
-      datasourceTemplate: 'docker',
-      versioningTemplate: 'docker',
-      autoReplaceStringTemplate: 'Image("{{{depName}}}", "{{{newValue}}}", "{{{newDigest}}}")',
     },
     {
       // The ffmpeg build `decktalk install` fetches. FFmpeg tags its releases n8.1.2, so the version is

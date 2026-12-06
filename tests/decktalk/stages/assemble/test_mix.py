@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from decktalk.errors import NotBuiltError
 from decktalk.events import FindingRaised
 from decktalk.findings import Code
 from decktalk.inputs.markers import Marker
@@ -216,6 +217,17 @@ def test_one_unbroken_run_of_pages_plays_the_whole_track_once(tmp_path):  # fmt:
     assert "atrim=start=" not in plan.filter
 
 
+def test_a_take_index_with_no_joined_track_names_the_stage_that_joins_one(tmp_path):
+    """A narrate that stopped part-way leaves its index and no track, which ffmpeg would only call a missing file."""
+    inputs = write_project(tmp_path)
+    opened = open_run(tmp_path)
+    takes = take_index(inputs, {1: ("A", 2.0, 1.6, spoken("alpha beta"))})
+    inputs.workspace.narration_path.unlink()
+    with pytest.raises(NotBuiltError) as refused:
+        plan_mix(inputs, opened.run, rendered(inputs, THREE_PAGES), takes, score=True)
+    assert "narration.mp3" in str(refused.value) and "decktalk narrate" in (refused.value.hint or "")
+
+
 def loudnorm_says(integrated: float) -> str:
     """What loudnorm prints for a file it measured at `integrated` LUFS, which is all a loudness match reads."""
     return (
@@ -244,6 +256,47 @@ def test_a_clip_between_two_pages_splits_the_narration_into_its_own_runs(tmp_pat
     assert "atrim=start=0.000:end=2.000" in plan.filter
     # The second run opens where its own first section opens in the film, which is after the clip.
     assert "adelay=5000:all=1" in plan.filter
+
+
+OPENING_CLIP_TOML = """
+[project]
+name = "t"
+
+[narration]
+lead_seconds = 0
+
+[[section]]
+number = 1
+clip = "media/open.mp4"
+
+[[section]]
+number = 2
+page = "deck/index.html"
+scene = "2"
+
+[[section]]
+number = 3
+page = "deck/index.html"
+scene = "3"
+"""
+"""A clip and then pages alone, which is one narration run that does not start where the film does."""
+
+
+def test_a_film_that_opens_with_a_clip_starts_its_narration_after_the_clip(tmp_path):
+    """One run plays the track whole, so the clip's length is the only thing that keeps the voice off the clip."""
+    inputs = write_project(tmp_path, OPENING_CLIP_TOML)
+    takes = take_index(
+        inputs,
+        {
+            2: ("B", 2.0, 1.6, spoken("alpha beta")),
+            3: ("C", 1.5, 1.3, spoken("gamma")),
+        },
+    )
+    rows = rendered(inputs, {1: 3.0, 2: 2.0, 3: 1.5})
+    plan = plan_mix(inputs, open_run(tmp_path).run, rows, takes, score=True)
+    assert "atrim=start=" not in plan.filter
+    (narration,) = [chain for chain in plan.filter.split(";") if chain.endswith("[narr]")]
+    assert "adelay=3000:all=1" in narration
 
 
 def test_a_clips_own_audio_lands_at_its_section_start_and_fades_at_both_ends(tmp_path, fake_ffmpeg):
@@ -284,7 +337,7 @@ def test_a_clip_s_sound_is_matched_to_the_narration_s_loudness(tmp_path, monkeyp
 def test_a_clip_beside_a_placeholder_narration_is_matched_to_the_master_s_target(tmp_path, monkeypatch):
     """A placeholder is clicks and silence with no level of its own, so the target stands in for it."""
     inputs = write_project(tmp_path, MID_CLIP_TOML)
-    takes = take_index(inputs, {1: ("A", 2.0, 1.6, spoken("alpha beta"))})
+    takes = take_index(inputs, {1: ("A", 2.0, 1.6, spoken("alpha beta"))}, voiced=False)
     clip = tmp_path / "media" / "broll.mp4"
     measured_as(monkeypatch, {clip.name: -31.0})
     gains = matched_gains(inputs, takes, [Embedded(clip, 2.0, 3.0, "clip02")])

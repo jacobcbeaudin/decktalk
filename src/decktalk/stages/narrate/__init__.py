@@ -19,7 +19,9 @@ deleting `build/` costs nothing. A take is looked for there first and then in th
 `[narration] store_dir`, and one found in the second place is copied into the first, for every turn
 the narration plays whether or not the run selected it, so the narration is joined from the takes
 directory alone. A placeholder, the take index and the joined track stay under `build/narrate/`,
-because a build makes them again for nothing.
+because a build makes them again for nothing. The joined track is removed whenever the take index is
+written and joined again from that index last, so a run that stops on the way leaves no track rather
+than one joined from an index the build no longer holds.
 
 Every take on disk is played, voiced or placeholder, and the voice is built only when a take must be
 made, so a run that makes nothing reads no key. Spend gates money and nothing else. A voice that
@@ -49,14 +51,18 @@ plays them without asking the server, and `--force` asks again. A take with none
 answering plays estimated words with a `TAKE_UNALIGNED` finding.
 
 A take whose voice or aligner placed a word after the take's sound ends, where the join cuts it,
-plays that word with no length, with a `TAKE_WORD_CUT` finding. A voiced take with no sound at all,
-whose sound ends where it starts, plays silence of its placed length, with a `TAKE_SILENT` finding
-that names the turn to buy again.
+plays that word with no length, and one that runs a word well past it loses the end of that word.
+Either is a `TAKE_WORD_CUT` finding on every run that joins the take. A voiced take with no sound at
+all, whose sound ends where it starts, plays silence of its placed length, with a `TAKE_SILENT`
+finding that names the turn to buy again. Both are errors, so a run that raises one writes its
+narration and does not pass.
 
 `TAKE_MISSING`, `TAKE_UNALIGNED`, `TAKE_WORD_CUT` and `TAKE_SILENT` are the four judgements this stage
 makes. What a script says badly is `check`'s to report, because a judgement belongs where an author can
 act on it before anything is bought, and what the voice must not receive at all is refused here before
-a single request is sent.
+a single request is sent. A turn that still holds an unfilled blank such as `[NUMBER]` is refused the
+same way once a voice that bills would read it, and plays a placeholder or a free voice's take as it
+stands.
 """
 
 from __future__ import annotations
@@ -67,9 +73,10 @@ from collections import defaultdict
 from collections.abc import Collection, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 
 from decktalk.artifacts import Take, Takes, TurnKey, is_placeholder
-from decktalk.errors import HALTS, ErrorInfo, InputError, ProviderError, as_refusal
+from decktalk.errors import HALTS, DeckTalkError, ErrorInfo, InputError, ProviderError, as_refusal
 from decktalk.events import Level, Unit
 from decktalk.findings import Code, Finding, Location, judge
 from decktalk.inputs import Inputs
@@ -78,8 +85,8 @@ from decktalk.inputs.script import ScriptSection
 from decktalk.logs import cache_decision
 from decktalk.machine.run import Run
 from decktalk.pipeline import Outcome, Stage
-from decktalk.results import Cost, NarrateResult, SectionTake, TakeOutcome
-from decktalk.speech import Speech, SpeechProvider
+from decktalk.results import Cost, NarrateResult, SectionTake, TakeOutcome, counted
+from decktalk.speech import Speech, SpeechProvider, canonical_text
 from decktalk.stages import selects
 from decktalk.stages.narrate.align import Unaligned, before_narrate, time_takes
 from decktalk.stages.narrate.plan import (
@@ -96,6 +103,7 @@ from decktalk.stages.narrate.script_rules import (
     script_refusals,
     shown,
     symbol_tokens,
+    unfilled_blanks,
 )
 from decktalk.stages.narrate.state import (
     REPLACED,
@@ -181,11 +189,12 @@ def narrate(
         rows, made, unreached = _write_takes(inputs, run, plan.takes, providers, progress)
         rows, unaligned = time_takes(inputs, run, rows, previous, made=set(progress.made), force=force)
         index = _index(inputs, rows)
-        cut = silent_takes(inputs, index, set(progress.made)) + cut_words(inputs, index, set(progress.made))
-        run.wrote(index.write(inputs.workspace.takes_path))
+        cut = silent_takes(inputs, index, set(progress.made)) + cut_words(inputs, index)
+        run.wrote(_checkpoint(inputs, index))
         run.wrote(join_takes(inputs, index))
     except HALTS as failure:
         refusal = as_refusal(failure)
+        _name_what_is_left(run, plan, progress, refusal)
         so_far = [progress.made[take.key] for take in plan.takes if take.key in progress.made]
         with progress.lock:
             charged, sent = set(progress.charged), progress.sent - progress.charged
@@ -252,11 +261,71 @@ def _providers(inputs: Inputs, run: Run, plan: NarratePlan) -> dict[str, SpeechP
     if not sending:
         return providers
     refuse_dropped_pauses(inputs, [(take.section, take.turn) for take in sending])
+    _refuse_unfilled_blanks(inputs, sending)
     run.approve(plan.cost)
     for take in sending:
         if take.voice.provider not in providers:
             providers[take.voice.provider] = speech_provider(run, inputs, take.voice)
     return providers
+
+
+def _refuse_unfilled_blanks(inputs: Inputs, sending: Sequence[TakePlan]) -> None:
+    """Refuse a run that would buy a take of a turn that still holds an unfilled blank, before the price is asked for.
+
+    The voice reads a blank's name out, and filling the blank changes the turn's text, so a take bought
+    with one in it is paid for twice. A voice that bills nothing costs nothing to ask again, so its turn
+    is sent as it stands.
+    """
+    open_in = {
+        take.key: blanks
+        for take in sending
+        if not take.voice.free and (blanks := unfilled_blanks(canonical_text(take.turn.pieces)))
+    }
+    if not open_in:
+        return
+    rows = "\n  ".join(
+        f"section {key.section} turn {key.turn}: {', '.join(f'[{name}]' for name in blanks)}"
+        for key, blanks in open_in.items()
+    )
+    where = inputs.relative(inputs.script_path).as_posix()
+    raise InputError(
+        f"{where} holds {counted(len(open_in), 'turn')} with an unfilled blank, which the voice would read out in a "
+        f"take that is paid for, so nothing was bought:\n  {rows}",
+        hint="Fill each blank in, then run the command again. decktalk check lists every one with its line.",
+        location=at(inputs.script_path, inputs.root),
+    )
+
+
+def _name_what_is_left(run: Run, plan: NarratePlan, progress: _Progress, refusal: DeckTalkError) -> None:
+    """Point a stopped run that had replaced voiced takes at the command that finishes it and buys nothing twice.
+
+    The same command again would replace every turn it names, and so buy again the takes this run
+    already replaced and set them aside as rejected. The hint therefore names the turns this run did
+    not reach, whether they had a take to replace or none yet, because `--turn` voices nothing else.
+    A run that stopped after its last take has nothing left to buy, so its hint is the plain command,
+    which keeps every new take and only times and joins them. A run that replaced nothing keeps its
+    own hint, and a reply that broke after its request was sent keeps the advice to check the account
+    first.
+    """
+    sending = [take for take in plan.takes if take.outcome is TakeOutcome.VOICED]
+    with progress.lock:
+        made = set(progress.made)
+    if not any(take.reason == REPLACED and take.key in made for take in sending):
+        return
+    left = [take for take in sending if take.key not in made]
+    if left:
+        turns = " ".join(f"--turn {take.key.section}.{take.key.turn}" for take in left)
+        hint = (
+            f"Run decktalk narrate {turns}{' --spend' if run.spend else ''} to voice the turns this run did not "
+            "reach. The same command again would also buy again every take this run already replaced."
+        )
+    else:
+        hint = (
+            "Run decktalk narrate with no flag that replaces a take, which keeps every take this run bought and "
+            "finishes the narration for nothing. The same command again would buy every one of them again."
+        )
+    charged = isinstance(refusal, ProviderError) and refusal.possibly_charged and refusal.hint
+    refusal.hint = f"{refusal.hint} {hint}" if charged else hint
 
 
 def _note_unreached(inputs: Inputs, run: Run, unreached: Sequence[TakePlan]) -> None:
@@ -437,9 +506,7 @@ def _write_takes(
             with progress.lock:
                 progress.rows[plan.key] = row
                 progress.made[plan.key] = made
-                _index(inputs, _placed(inputs, progress.rows, set(progress.made), planned)).write(
-                    inputs.workspace.takes_path
-                )
+                _checkpoint(inputs, _index(inputs, _placed(inputs, progress.rows, set(progress.made), planned)))
                 progress.done += 1
                 run.progress(
                     Stage.NARRATE,
@@ -695,6 +762,17 @@ def _placed(
             last = place_at == len(held) - 1
             out[row.turn_key] = place(inputs, row, gap=None if last else row.tail_seconds)
     return out
+
+
+def _checkpoint(inputs: Inputs, index: Takes) -> Path:
+    """Write the take index, removing first the joined track, which was joined from the index before this one.
+
+    A later stage lays the track at the seconds the index gives, so a track beside an index it was not
+    joined from plays old words on a new clock with nothing to say so. A run that stops before its join
+    therefore leaves no track, and the stage that needs one fails on the missing file.
+    """
+    inputs.workspace.narration_path.unlink(missing_ok=True)
+    return index.write(inputs.workspace.takes_path)
 
 
 def _index(inputs: Inputs, rows: Mapping[TurnKey, Take]) -> Takes:

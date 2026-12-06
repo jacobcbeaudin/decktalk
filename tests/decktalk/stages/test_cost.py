@@ -105,9 +105,6 @@ duration_seconds = 10
 HOUSE_VOICE = '\n[voices.narrator]\nprovider = "house"\n'
 """What names a voice DeckTalk does not ship, which a host registers itself."""
 
-HOUSE_SOUND = '\n[score]\nprovider = "house"\n'
-"""What names a sound provider DeckTalk does not ship, which a host registers itself."""
-
 THE_RATED_SCORE = (
     Buy(seconds=25.0, sections=(1, 2), kind=SoundKind.AMBIENCE),
     Buy(seconds=0.5, sections=(1, 2), kind=SoundKind.EFFECT),
@@ -163,20 +160,12 @@ def test_takes_and_sounds_are_priced_apart(tmp_path: Path) -> None:
         cost_of(inputs, [take(inputs, characters=10), an_effect(1.0)])
 
 
-@pytest.mark.parametrize(
-    ("toml", "take_bill", "sound_bill"),
-    [
-        (SOUND + HOUSE_VOICE, BillingBasis.UNDECLARED, BillingBasis.PER_SECOND),
-        (SOUND + HOUSE_SOUND, BillingBasis.PER_CHARACTER, BillingBasis.UNDECLARED),
-    ],
-    ids=["a-host-voice", "a-host-sound-provider"],
-)
-def test_a_take_is_paid_to_the_voice_and_a_sound_to_the_scores_provider(
-    tmp_path: Path, toml: str, take_bill: BillingBasis, sound_bill: BillingBasis
-) -> None:
-    inputs = project(tmp_path, toml)
-    assert cost_of(inputs, [take(inputs, characters=10)]).billing is take_bill
-    assert cost_of(inputs, [an_effect(10.0)]).billing is sound_bill
+def test_a_take_is_priced_at_its_voices_bill_and_a_sound_at_its_kinds_rate(tmp_path: Path) -> None:
+    inputs = project(tmp_path, SOUND + HOUSE_VOICE)
+    assert cost_of(inputs, [take(inputs, characters=10)]).billing is BillingBasis.UNDECLARED
+    priced = cost_of(inputs, [an_effect(10.0)])
+    assert priced.billing is BillingBasis.PER_SECOND
+    assert [row.provider for row in priced.stages] == ["elevenlabs"]
 
 
 VOICE_BILLS = (BillingBasis.PER_CHARACTER, BillingBasis.PER_SECOND, BillingBasis.FREE, BillingBasis.UNDECLARED)
@@ -320,16 +309,6 @@ def test_a_price_no_layer_records_is_the_default_price_and_not_a_crash(
     monkeypatch.setattr(type(inputs.layers), "winner", unstated)
     assert cost_of(inputs, takes(inputs)).price_layer is Layer.DEFAULT
     assert cost_of(inputs, [an_effect(10.0)]).price_layer is Layer.DEFAULT
-
-
-def test_a_sound_from_a_provider_a_host_registered_is_undeclared(tmp_path: Path) -> None:
-    """DeckTalk knows no rate for a sound provider it does not ship, so it prices nothing and states no key."""
-    inputs = project(tmp_path, SOUND + HOUSE_SOUND)
-    priced = cost_of(inputs, [an_effect(10.0)])
-    assert priced.billing is BillingBasis.UNDECLARED
-    assert (priced.dollars, priced.dollars_per_minute, priced.price_key) == (0.0, 0.0, None)
-    assert (priced.price_layer, priced.averaged, priced.seconds) == (Layer.DEFAULT, False, 10.0)
-    assert charge_of(inputs, an_effect(10.0)) == 0.0
 
 
 # ---- the shape of a price -----------------------------------------------------------------------

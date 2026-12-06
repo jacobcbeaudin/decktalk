@@ -19,7 +19,7 @@ run's cancel token while the tool works and stops a call that outlives `[tools] 
 one stuck encode can hold a worker for no longer than the machine allows.
 
 `audio.py` and `frames.py` build on the calls here: `run`, `stderr`, `raw`, `stream`,
-`probe_duration`, `probe_rate`, `probe_size` and `has_audio`.
+`probe_duration`, `probe_rate` and `has_audio`.
 
 A file a project supplies is untrusted input. A clip or a sound the score bought is a container that can name
 other files and other hosts, as an HLS playlist or a concat list does, and ffmpeg follows those names
@@ -88,6 +88,12 @@ def bound_tools() -> ToolsConfig:
     """The tools in force, which is what a run was bound to or a machine that named none of its own."""
     bound = TOOLS.get()
     return bound.tools if bound is not None else ToolsConfig()
+
+
+def bound_cancel() -> Cancel | None:
+    """The cancel token of the run in force, or None outside a run or in a run nobody can stop."""
+    bound = TOOLS.get()
+    return bound.cancel if bound is not None else None
 
 
 @contextmanager
@@ -185,39 +191,46 @@ def _watch(
     limit: float,
     location: Location | None,
 ) -> None:
-    """Wait for a call to end, and stop it when the run is cancelled, the clock runs out or a reader fails."""
+    """Wait for a call to end, and stop it when the run is cancelled, the clock runs out or a reader fails.
+
+    Whatever else ends the wait stops the call too. An interrupt that reaches Python alone, as one a
+    host sends to the process and not to its group does, would otherwise leave the tool encoding a
+    file nothing will ever read.
+    """
     started = time.monotonic()
     deadline = started + limit
-    while True:
-        try:
-            proc.wait(timeout=POLL_SECONDS)
-            return
-        except subprocess.TimeoutExpired:
+    try:
+        while True:
+            try:
+                proc.wait(timeout=POLL_SECONDS)
+                return
+            except subprocess.TimeoutExpired:
+                # silent: the call is still working, so the reasons to stop it are looked at below.
+                pass
             if cancel is not None and cancel.is_set():
-                _stop(proc, readers)
                 _killed(cmd, what, "cancel", started, limit)
                 cancel.check()
             if failed := next((reader.failed for reader in readers if reader.failed), None):
-                _stop(proc, readers)
                 _killed(cmd, what, "reader", started, limit)
-                raise failed from None
+                raise failed
             if time.monotonic() > deadline:
-                _stop(proc, readers)
                 _killed(cmd, what, "timeout", started, limit)
                 raise ToolError(
                     f"{what} ran for longer than the {limit:g} seconds that tools.timeout_seconds allows, "
                     "so it was stopped.",
                     hint="Raise tools.timeout_seconds for a film this long, or look for what held the tool up.",
                     location=location,
-                ) from None
+                )
+    except BaseException:
+        _stop(proc, readers)
+        raise
 
 
 def _checked(
     cmd: list[str], what: str, *, location: Location | None = None, into: Sink | None = None
 ) -> subprocess.CompletedProcess[bytes]:
     """Run one tool call and hand back what it wrote, or raise `ToolError` carrying the tail of its complaint."""
-    bound = TOOLS.get()
-    cancel = bound.cancel if bound is not None else None
+    cancel = bound_cancel()
     limit = bound_tools().timeout_seconds
     out: list[bytes] = []
     err: list[bytes] = []
@@ -432,8 +445,7 @@ def fed(*args: str, what: str) -> Generator[Sink]:
                 # silent: the tool was killed, so what its input still held has nowhere to go.
                 pass
             raise
-        bound = TOOLS.get()
-        _watch(proc, readers, cmd, what, bound.cancel if bound else None, bound_tools().timeout_seconds, None)
+        _watch(proc, readers, cmd, what, bound_cancel(), bound_tools().timeout_seconds, None)
         for reader in readers:
             reader.join()
     stderr = b"".join(err)
@@ -517,20 +529,6 @@ def probe_rate(path: Path | str) -> Fraction:
     if rate <= 0:
         raise ToolError(f"ffprobe could not read the frame rate of {Path(path).name}.", location=_at(path))
     return rate
-
-
-def probe_size(path: Path | str) -> tuple[int, int]:
-    """The width and height of the file's first video stream, in its own pixels."""
-    proc = _probe(path, "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0")
-    text = proc.stdout.decode(errors="replace").strip()
-    try:
-        width, height = (int(part) for part in text.split(",")[:2])
-    except ValueError:
-        # silent: a size that does not read is refused just below.
-        width = height = 0
-    if width <= 0 or height <= 0:
-        raise ToolError(f"ffprobe could not read the frame size of {Path(path).name}.", location=_at(path))
-    return width, height
 
 
 def has_audio(path: Path | str) -> bool:

@@ -63,8 +63,8 @@ spends money and writes an artifact has to be reachable by `--from`, `--to`, `--
 and the event stream rather than hidden inside another stage.
 
 Six more calls report on a project, cut a piece out of it or serve it: `status`, `check`, `words`,
-`storyboard`, `serve` and `clip`. `check` judges without writing anything a stage reads and prices what a build
-would cost, so an author sees the findings and the money before a single second is bought.
+`storyboard`, `serve` and `clip`. `check` judges without writing anything a stage reads and prices the narration a
+build would buy, so an author sees the findings and that money before a single second is bought.
 `storyboard` freezes every slide at every cue onto one page, which is the checkpoint a person looks
 at before anything is bought.
 

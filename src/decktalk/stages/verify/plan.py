@@ -124,6 +124,10 @@ def probe_plan(
     spoils is kept exactly, so a cue with room around it is measured at the delay the settings name.
     A spoiled probe becomes the longest shorter delay that nothing spoils, down to one frame past the
     offset limit, so a reveal at the late edge of that limit still shows.
+
+    A cue too near the end of its section for any configured delay is probed at the last moment the
+    section leaves it, down to that same shortest delay, so a cue on the section's last word is
+    measured rather than passed over. A cue with less room than that has no delays at all.
     """
     others = apart(neighbours, cue_at, lead)
 
@@ -135,10 +139,13 @@ def probe_plan(
         spans = control_spans(before, after - before, floor)
         return holds(before, after) or (bool(spans) and all(holds(a, b) for a, b in spans))
 
+    shortest = settings.cue_offset_max_ms / 1000 + 1.0 / fps
+    room = sec_end - PROBE_TAIL_SECONDS - cue_at
     configured = [d for d in settings.probe_delays_seconds if cue_at + d <= sec_end - PROBE_TAIL_SECONDS]
+    if not configured and room >= shortest - EPSILON:
+        configured = [round(room, 4)]
     if not any(spoiled(d) for d in configured):
         return configured, False
-    shortest = settings.cue_offset_max_ms / 1000 + 1.0 / fps
     fits = (
         d if not spoiled(d) else _fitted(d, cue_at, before, others, lead, fps, shortest, spoiled) for d in configured
     )

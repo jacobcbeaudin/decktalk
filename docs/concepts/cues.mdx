@@ -144,15 +144,15 @@ one carries the sentence below, its severity, the object it judged and the fix w
 
 | Code | Severity | What it names | Raised by |
 |---|---|---|---|
-| [`CUE_UNLISTED`](/reference/findings/CUE_UNLISTED) | error | The page declares a moment that cues.json does not list, so nothing gives it a second. | `cue`, `check` |
-| [`CUE_UNKNOWN`](/reference/findings/CUE_UNKNOWN) | error | cues.json lists a cue no page declares, so nothing plays it. | `cue`, `check` |
-| [`CUE_UNRESOLVED`](/reference/findings/CUE_UNRESOLVED) | error | The cue's phrase is not spoken in its section, so there is no second to place it at. | `cue`, `check`, `verify` |
-| [`CUE_STALE`](/reference/findings/CUE_STALE) | error | The cue times on disk were placed from a different cues.json than the project's. | `verify` |
-| [`CUE_NO_ONSET`](/reference/findings/CUE_NO_ONSET) | warning | The cue resolved with no measured onset, so its second is the section's start and not its word's. | `cue`, `check`, `verify` |
-| [`CUE_OVERLAP`](/reference/findings/CUE_OVERLAP) | warning | Two cues resolve close enough together that a viewer cannot tell them apart. | `cue`, `check` |
-| [`CUE_NO_CHANGE`](/reference/findings/CUE_NO_CHANGE) | error | Nothing in the picture changed at the cue's second, so the reveal never happened. | `check`, `verify` |
-| [`CUE_THIN_CHANGE`](/reference/findings/CUE_THIN_CHANGE) | warning | Less of the picture changed at the cue than a visible reveal must cross. | `check`, `verify` |
-| [`CUE_OFF`](/reference/findings/CUE_OFF) | error | The change lands further from its word than the offset limit allows. | `verify` |
+| [`CUE_UNLISTED`](/reference/findings#CUE_UNLISTED) | error | The page declares a moment that cues.json does not list, so nothing gives it a second. | `cue`, `check` |
+| [`CUE_UNKNOWN`](/reference/findings#CUE_UNKNOWN) | error | cues.json lists a cue no page declares, so nothing plays it. | `cue`, `check` |
+| [`CUE_UNRESOLVED`](/reference/findings#CUE_UNRESOLVED) | error | The cue's phrase is not spoken in its section, so there is no second to place it at. | `cue`, `check`, `verify` |
+| [`CUE_STALE`](/reference/findings#CUE_STALE) | error | The cue times on disk were placed from a different cues.json than the project's. | `verify` |
+| [`CUE_NO_ONSET`](/reference/findings#CUE_NO_ONSET) | warning | The cue resolved with no measured onset, so its second is the section's start and not its word's. | `cue`, `check`, `verify` |
+| [`CUE_OVERLAP`](/reference/findings#CUE_OVERLAP) | warning | Two cues resolve close enough together that a viewer cannot tell them apart. | `cue`, `check` |
+| [`CUE_NO_CHANGE`](/reference/findings#CUE_NO_CHANGE) | error | Nothing in the picture changed at the cue's second, so the reveal never happened. | `check`, `verify` |
+| [`CUE_THIN_CHANGE`](/reference/findings#CUE_THIN_CHANGE) | warning | Less of the picture changed at the cue than a visible reveal must cross. | `check`, `verify` |
+| [`CUE_OFF`](/reference/findings#CUE_OFF) | error | The change lands further from its word than the offset limit allows. | `verify` |
 
 What each one means for the film, and what clears it:
 

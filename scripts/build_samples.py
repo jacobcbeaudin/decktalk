@@ -57,10 +57,10 @@ from pathlib import Path
 from typing import IO, Any
 
 import generated
-from decktalk.machine import MACHINE_FILE_VARIABLE, Machine, Toolchain
+from decktalk.machine import Machine, Toolchain
 from decktalk.media import ffmpeg
 from decktalk.pipeline import Stage
-from decktalk.settings import BY_ID
+from decktalk.settings import BY_ID, MACHINE_FILE_VARIABLE
 from decktalk.speech import DECLARED
 from decktalk.speech.dtsp import SPEECH_PATH
 from decktalk.stages.record.pool import MOST_AT_ONCE

@@ -12,18 +12,55 @@ page contract publishes, so a cue with no second behind it is left out of that v
 passed as a null the page would have to reason about. A previewed page has no recorder to write that
 query, so it reads the same seconds from the alias the contract names as `PREVIEW_CUE_TIMES`, which
 the origin answers from this file and which is never itself a project file.
+
+The seconds are only as new as the words and the rows of `cues.json` they were resolved from, and a
+stage that runs without `cue` before it would otherwise play them as they are. So the file keeps one
+digest a section of what its seconds were resolved from, and `stands` answers whether a section's
+words and rows are still the ones behind it.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any, ClassVar
+import json
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any, ClassVar, Protocol
 
 from pydantic import Field
 
-from decktalk.artifacts.stored import Stored
+from decktalk.artifacts.stored import Stored, content_digest
 from decktalk.page import LIST_SEPARATOR, TIME_MARK
-from decktalk.results import CueTime, SectionCues
+from decktalk.results import CueTime, SectionCues, Word
+
+
+class Asked(Protocol):
+    """What `cues.json` asks of one cue, which is every field of a row its second is resolved from."""
+
+    @property
+    def id(self) -> str: ...
+
+    @property
+    def phrase(self) -> str: ...
+
+    @property
+    def occurrence(self) -> int: ...
+
+    @property
+    def case_sensitive(self) -> bool: ...
+
+    @property
+    def offset_seconds(self) -> float: ...
+
+
+def resolved_from(words: Sequence[Word], cues: Iterable[Asked]) -> str:
+    """The digest of everything one section's seconds are resolved from: its words and what its rows ask.
+
+    `words` is the section's words on its section clock, as `Inputs.words` answers them, and `cues`
+    is the section's rows of `cues.json`. A word that moved, a phrase that changed and an occurrence
+    that was picked all move the digest, because each of them can move a second.
+    """
+    said = [[word.word, word.start, word.end] for word in words]
+    asked = [[cue.id, cue.phrase, cue.occurrence, cue.case_sensitive, cue.offset_seconds] for cue in cues]
+    return content_digest(json.dumps([said, asked], ensure_ascii=False).encode())
 
 
 class CueTimes(Stored):
@@ -32,6 +69,19 @@ class CueTimes(Stored):
     label: ClassVar[str] = "the second each cue lands on"
 
     sections: tuple[SectionCues, ...] = Field((), description="Every section that declares a cue, in section order.")
+    resolved_from: dict[int, str] = Field(
+        default_factory=dict,
+        description="For each section by its number, the digest of the words and the cue rows its seconds were "
+        "resolved from.",
+    )
+
+    def stands(self, section: int, words: Sequence[Word], cues: Iterable[Asked]) -> bool:
+        """Whether one section's seconds were resolved from these words and these rows of `cues.json`.
+
+        A stage that plays the seconds asks this first, because a take voiced again or a row edited
+        since `cue` last ran leaves seconds that belong to a narration the film no longer plays.
+        """
+        return self.resolved_from.get(section) == resolved_from(words, cues)
 
     def rows(self, section: int) -> tuple[CueTime, ...]:
         """One section's cues, in the order they play."""
@@ -69,4 +119,4 @@ class CueTimes(Stored):
         }
 
 
-__all__ = ["CueTimes"]
+__all__ = ["Asked", "CueTimes", "resolved_from"]

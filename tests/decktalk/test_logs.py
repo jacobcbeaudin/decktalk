@@ -23,15 +23,12 @@ import decktalk
 from decktalk import logs
 from decktalk.errors import Cancel, ErrorCode, NotBuiltError, ProjectLocked, ProviderError
 from decktalk.events import AnyEvent, Event, Level, RunDone, RunLog
-from decktalk.findings import Applicability, Code, CommandFix
 from decktalk.logs import HANDLER, LOGGER, RunHandler, install, level_of, logging_into, within
 from decktalk.machine import Machine, Toolchain
-from decktalk.machine.fixes import apply_fix
 from decktalk.machine.run import Run
 from decktalk.media import browser, ffmpeg, origin
 from decktalk.media.environment import children_see
 from decktalk.pipeline import Outcome, Stage
-from decktalk.results import Scope
 from decktalk.secret import Secret, redact
 from decktalk.settings import ToolsConfig
 from decktalk.speech import http as _http
@@ -424,13 +421,6 @@ def installer_hangs(_run: Run, monkeypatch: pytest.MonkeyPatch, _tmp: Path) -> N
     chromium_fetch.fetch_chromium(env={})
 
 
-def fix_command_fails(run: Run, monkeypatch: pytest.MonkeyPatch, tmp: Path) -> None:
-    failed = subprocess.CompletedProcess([], 2, b"", b"OSError: the cache is read-only\n")
-    monkeypatch.setattr("decktalk.machine.fixes.subprocess.run", lambda argv, **_kwargs: failed)
-    fix = CommandFix(title="t", applicability=Applicability.SAFE, command=("decktalk", "install"))
-    apply_fix(run, Code.FILE_MISSING, fix, root=tmp, scope=Scope.MACHINE, unsafe=False)
-
-
 def router_breaks(_run: Run, monkeypatch: pytest.MonkeyPatch, tmp: Path) -> None:
     target = FakeRouter()
     origin.route_pages(target.page(), origin.Allowed.of(tmp, ()), trusted=True)
@@ -525,7 +515,6 @@ FAILURES: dict[str, tuple[Callable[..., object], Record | None, Ended | None, fl
         Ended(Outcome.FAILED, ErrorCode.TOOL),
         600.0,
     ),
-    "a fix command fails": (fix_command_fails, Record(Level.WARNING, "machine.fixes", CALL), None, 600.0),
     "the origin cannot answer": (
         router_breaks,
         Record(Level.WARNING, "media.origin", frozenset({"url", "error"})),
