@@ -55,8 +55,8 @@ reviews:
       more configuration, more generality, or defensive code for cases that cannot happen.
     - Breaking changes are fine. Do not ask for backwards compatibility, migrations or deprecation
       steps.
-    - CI already runs ruff, ty, Biome, zizmor, shellcheck, the import-layer test, the generated-file
-      checks and the house rules for prose. Do not report formatting, imports, naming conventions,
+    - CI already runs ruff, ty, Biome, zizmor, the import-layer test, the generated-file checks and
+      the house rules for prose. Do not report formatting, imports, naming conventions,
       types, layering or a generated file that is out of date.
     - In tests, comment only on an assertion removed while the behaviour it checked is still in the
       code, a new skip the description does not explain, a test that could not fail if the behaviour
@@ -71,10 +71,9 @@ reviews:
       - package-lock.json
       - .release-please-manifest.json
       - CHANGELOG.md
-      - docs/changelog.mdx
       - docs/reference/cli.mdx
-      - docs/reference/findings/**
-      - docs/reference/errors/**
+      - docs/reference/findings.mdx
+      - docs/reference/errors.mdx
       - docs/reference/configuration.mdx
       - docs/reference/measured.mdx
       - docs/reference/what-leaves-your-machine.mdx
