@@ -459,7 +459,7 @@ the span is more than one stage.
 the words of both, and `record` with no selector records exactly the sections whose words or cue
 times moved.
 
-`cue` cannot be left out after a `narrate` that moved a word or an edit to a row's `phrase`,
+`cue` cannot be left out after a `narrate` that moved a word or an edit to a row's `id`, `phrase`,
 `occurrence`, `case_sensitive` or `offset_seconds` in `cues.json`. `record` and `assemble` refuse
 cue times that were resolved from other words or other rows, naming `decktalk cue`, and `verify`
 reports them as [`CUE_STALE`](/reference/findings#CUE_STALE).
