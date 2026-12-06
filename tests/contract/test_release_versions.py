@@ -9,8 +9,8 @@ are read from the config, so a new extra file is held here by being added there.
 A marked line is read the way release-please's generic updater reads it, with an unanchored semver
 pattern, so a PyPI spelling such as `0.5.0rc1` on a marked line reads as `0.5.0` and fails the one
 version rule. The spelling of a whole field, in `pyproject.toml`, is free, because release-please
-replaces the field entire. pixi.lock holds no version of the package itself, so it is not a file
-the release writes.
+replaces the field entire. uv.lock records the version of the package itself, so it is an extra file
+the `toml` updater writes, and uv reads either spelling of a candidate there.
 
 The config is held to the candidate cycle RELEASING.md describes under "Candidates and finals": the
 package stays in the series, and a final release is named by a footer rather than by editing the config.
@@ -38,6 +38,13 @@ PYPROJECT = REPO / "pyproject.toml"
 
 SEMVER = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?")
 """A version as release-please writes one, which is the only spelling it reads back whole."""
+
+LOCKED_PACKAGE = re.compile(r"\$\.package\[\?\(@\.name\.value == '(?P<name>[^']+)'\)\]\.version")
+"""The one path the `toml` updater is given here: the version of the package of one name in uv.lock.
+
+The filter reads `.name.value` because release-please's TOML parser wraps every scalar in an object
+that carries its position, so a filter on `.name` alone selects nothing and the bump leaves the file
+as it was. `tests/scripts/next_version.test.mjs` runs the updater over the real file."""
 
 LINE_MARKER = "x-release-please-version"
 # A block rewrites every version between its start and its end, which the README uses for its pins.
@@ -88,6 +95,14 @@ def generic_files() -> list[str]:
     ]
 
 
+def toml_versions(text: str, jsonpath: str) -> list[str]:
+    """Every version the `toml` updater rewrites: the `version` of each package the path selects by name."""
+    selected = LOCKED_PACKAGE.fullmatch(jsonpath)
+    if selected is None:
+        pytest.fail(f"the toml updater is given {jsonpath!r}, which this test cannot read")
+    return [package["version"] for package in tomllib.loads(text)["package"] if package["name"] == selected["name"]]
+
+
 def written_versions() -> dict[str, str]:
     """Every version the release writes, keyed by the file and the place in it that carries it."""
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
@@ -99,6 +114,8 @@ def written_versions() -> dict[str, str]:
             text = (REPO / extra["path"]).read_text(encoding="utf-8")
             if extra["type"] == "generic":
                 found = generic_versions(text)
+            elif extra["type"] == "toml":
+                found = toml_versions(text, extra["jsonpath"])
             else:
                 pytest.fail(f"{extra['path']} is bumped by the {extra['type']!r} updater, which this test cannot read")
             if not found:
@@ -116,6 +133,13 @@ def test_every_version_the_release_writes_is_one_version():
     except InvalidVersion as error:
         pytest.fail(f"a version the release writes is not a PEP 440 version: {error}")
     assert len(set(parsed.values())) == 1, f"the release writes more than one version: {versions}"
+
+
+def test_the_lock_is_bumped_by_the_name_the_project_has():
+    """A bump that left uv.lock behind would fail every `uv run --locked` on the release pull request."""
+    name = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]["name"]
+    locks = [extra for package in packages().values() for extra in package["extra-files"] if extra["path"] == "uv.lock"]
+    assert [extra["jsonpath"] for extra in locks] == [f"$.package[?(@.name.value == '{name}')].version"]
 
 
 @pytest.mark.parametrize("path", generic_files())

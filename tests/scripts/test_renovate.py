@@ -62,19 +62,56 @@ def group_of(**dependency: str) -> str:
     return [rule["groupName"] for rule in rules_for(**dependency) if "groupName" in rule][-1]
 
 
-def test_the_pixi_manager_reads_the_one_home_of_the_pixi_version() -> None:
-    assert [found["currentValue"] for found in extracted("requires-pixi in pyproject.toml")] == [check.pixi_version()]
+def test_the_custom_manager_reads_the_one_home_of_the_uv_version() -> None:
+    assert [found["currentValue"] for found in extracted("required-version in pyproject.toml")] == [check.uv_version()]
 
 
-def test_the_pixi_a_job_hands_the_setup_action_is_not_a_second_pixi_pin() -> None:
-    """The github-actions manager reads `v${{ inputs.pixi-version }}` in the setup action, which no release matches."""
+def test_the_uv_a_job_hands_the_setup_action_is_not_a_second_uv_pin() -> None:
+    """The github-actions manager reads `${{ inputs.uv-version }}` in the setup action, which no release matches."""
     action = REPO / ".github" / "actions" / "setup" / "action.yml"
-    [step] = yaml.safe_load(action.read_text(encoding="utf-8"))["runs"]["steps"]
-    assert step["with"]["pixi-version"] == "v${{ inputs.pixi-version }}"
-    read = rules_for(manager="github-actions", datasource="github-releases", packageName="prefix-dev/pixi")
+    steps = yaml.safe_load(action.read_text(encoding="utf-8"))["runs"]["steps"]
+    [step] = [step for step in steps if step["uses"].startswith("astral-sh/setup-uv@")]
+    assert step["with"]["version"] == "${{ inputs.uv-version }}"
+    read = rules_for(manager="github-actions", datasource="github-releases", packageName="astral-sh/uv")
     assert any(rule.get("enabled") is False for rule in read)
-    pin = rules_for(manager="custom.regex", datasource="github-releases", packageName="prefix-dev/pixi")
+    pin = rules_for(manager="custom.regex", datasource="github-releases", packageName="astral-sh/uv")
     assert not any(rule.get("enabled") is False for rule in pin)
+
+
+def test_the_weekly_refresh_solves_both_lock_files_in_one_pull_request() -> None:
+    """The pep621 manager solves uv.lock and the npm manager refreshes package-lock.json, and no rule turns one off."""
+    assert ":maintainLockFilesWeekly" in config()["extends"]
+    refresh = [rule for rule in config()["packageRules"] if rule.get("matchUpdateTypes") == ["lockFileMaintenance"]]
+    assert [rule.get("groupName") for rule in refresh] == ["lock files"]
+    assert not any(rule.get("enabled") is False for rule in refresh)
+
+
+def test_a_python_bump_keeps_its_floor_and_moves_the_lock() -> None:
+    assert [rule["rangeStrategy"] for rule in rules_for(manager="pep621") if "rangeStrategy" in rule] == [
+        "update-lockfile"
+    ]
+
+
+def test_the_node_release_moves_inside_its_line_with_the_node_packages() -> None:
+    """`.node-version` is the one home of the Node CI installs, and a new line moves by hand with `engines`."""
+    assert group_of(manager="nodenv", datasource="node-version", packageName="node") == "node"
+    held = [
+        rule
+        for rule in config()["packageRules"]
+        if rule.get("matchManagers") == ["nodenv"] and rule.get("matchUpdateTypes") == ["major"]
+    ]
+    assert [rule.get("enabled") for rule in held] == [False]
+
+
+def test_the_floor_python_never_moves_without_a_person() -> None:
+    """Renovate's pyenv manager reads `.python-version`, and the newest Python is not the floor."""
+    assert (REPO / ".python-version").read_text(encoding="utf-8").strip() == check.FLOOR
+    assert any(rule.get("enabled") is False for rule in rules_for(manager="pyenv"))
+
+
+def test_every_dependency_bump_is_a_build_commit_that_cuts_no_release() -> None:
+    assert (config()["semanticCommitType"], config()["semanticCommitScope"]) == ("build", "deps")
+    assert ":semanticPrefixFixDepsChoreOthers" in config()["ignorePresets"]
 
 
 def test_renovate_moves_the_playwright_client_in_a_pull_request_of_its_own() -> None:

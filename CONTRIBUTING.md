@@ -10,34 +10,37 @@ privately, as [SECURITY.md](SECURITY.md) says, and never in a public issue.
 
 ## Setup
 
-You need [Pixi](https://pixi.sh) and nothing else. Pixi installs Python, Node.js, the git hook
-runner and every dependency from pixi.lock, and installs DeckTalk itself from this checkout. Run
-every command in this file from the repository root.
+You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org) 24. uv installs Python,
+the git hook runner and every Python dependency from uv.lock, and installs DeckTalk itself from this
+checkout. uv installs no Node, so install the line `.node-version` names yourself. Run every command
+in this file from the repository root.
 
 ```console
 git clone https://github.com/jacobcbeaudin/decktalk.git
 cd decktalk
-pixi install                  # Python 3.12, Node.js and every dependency, pinned by pixi.lock
-pixi run setup                # the Node packages, Chromium, ffmpeg and the git hooks
+uv run python scripts/check.py --setup   # the Node packages, Chromium, ffmpeg and the git hooks
 ```
 
-`pixi run setup` runs `pixi run check --setup`, which installs esbuild and Biome from
-package-lock.json and fetches headless Chromium and ffmpeg once per machine. Then it runs
+`uv run` builds the environment in `.venv` before it runs anything: Python 3.12 and every
+dependency, pinned by uv.lock. `--setup` first holds the Node on PATH to the line `.node-version`
+names. Then it installs esbuild and Biome from package-lock.json, fetches headless Chromium and
+ffmpeg once per machine and builds the environment the `floors` group runs in. Last it runs
 `prek install --prepare-hooks`, which writes the lint hooks and the commit message hook and fetches
-the two hook repositories. Each hook enters the Pixi environment itself, so a commit needs only Pixi
-on PATH. On Linux, `decktalk install` asks for a password to install Chromium's system libraries,
-so run `pixi run setup` where a person can answer it.
+the hook repository. Each hook enters the environment itself, so a commit needs only uv and Node on
+PATH. On Linux, `decktalk install` asks for a password to install Chromium's system libraries, so
+run `--setup` where a person can answer it.
 
-`pixi run decktalk` runs the working tree's CLI, and every command below uses it. The packaged
-skills and the docs call a bare `decktalk`, so run `pixi shell` before you try a skill by hand,
-which puts the working tree's `decktalk` on PATH. The default environment is Python 3.12, the
-lowest DeckTalk supports, and `pixi run -e py313` or `-e py314` runs a command on a later one.
+`uv run decktalk` runs the working tree's CLI, and every command below uses it. The packaged
+skills and the docs call a bare `decktalk`, so run `source .venv/bin/activate` before you try a
+skill by hand, which puts the working tree's `decktalk` on PATH. The environment is Python 3.12,
+the lowest DeckTalk supports, which `.python-version` names. `UV_PYTHON=3.13` or `UV_PYTHON=3.14`
+before a `uv run` runs it on a later one: uv builds `.venv` again on that Python, and the next plain
+`uv run` builds it again on 3.12.
 
 [Requirements](https://docs.decktalk.ai/requirements#what-decktalk-downloads) says what
-`decktalk install` fetches, and `pixi run decktalk doctor` prints what it found. `pixi run setup`
-also installs every Pixi environment a group runs in beyond the default one, such as `floors`. After
-it, a group needs the network only when its row names the `network` need, which the table below
-prints in its Needs column.
+`decktalk install` fetches, and `uv run decktalk doctor` prints what it found. After `--setup`, a
+group needs the network only when its row names the `network` need, which the table below prints in
+its Needs column.
 
 You need no ElevenLabs key. No check calls a paid API, and no key is a CI secret.
 
@@ -47,19 +50,20 @@ Every check is one row of the `GROUPS` table in `scripts/check.py`, and CI runs 
 nothing else.
 
 ```console
-pixi run check          # every group a pull request gates on, in order
-pixi run check --fast   # lint and unit, the two a change most often fails
-pixi run check --list   # the table, with what each group needs and what calls it
-pixi run check --group browser,media
-pixi run check --group generated --write   # bring every generated file up to date
-pixi run -e py314 check --group unit       # one group on another Python
+uv run python scripts/check.py          # every group a pull request gates on, in order
+uv run python scripts/check.py --fast   # lint and unit, the two a change most often fails
+uv run python scripts/check.py --list   # the table, with what each group needs and what calls it
+uv run python scripts/check.py --group browser,media
+uv run python scripts/check.py --group generated --write   # bring every generated file up to date
+UV_PYTHON=3.14 uv run python scripts/check.py --group unit   # one group on another Python
 ```
 
 The `lint` group runs every hook in `.pre-commit-config.yaml` over every file and nothing else, so it
 judges a change by the rules a commit does. A hook that fixes a file still fails the group, and
-prints the change. A plain `pixi run` solves a stale pixi.lock again before it starts, and
-`pixi run --locked check` refuses one instead. The `pixi-lock` hook refuses a commit whose
-pyproject.toml and pixi.lock disagree either way.
+prints the change. A plain `uv run` solves a stale uv.lock again before it starts, and
+`uv run --locked` refuses one instead, which is how every hook and every CI step enters the
+environment. The `uv-lock` hook refuses a commit whose pyproject.toml and uv.lock disagree either
+way.
 
 A run that selects fewer groups than the full set prints the rows it did not run and why. Each
 group's log opens with its name and the one local command that reproduces it.
@@ -70,8 +74,8 @@ group's log opens with its name and the one local command that reproduces it.
 | Group | What it runs | Needs | Where | Gates on |
 |---|---|---|---|---|
 | `lint` | `prek run --all-files --show-diff-on-failure` | npm | Linux | pr, main |
-| `unit` | `python -m pytest -q -rs -n auto --cov --cov-report= --junitxml=tests/out/junit/unit.xml` | nothing beyond Pixi | Linux | pr, main |
-| `floors` | `python -m pytest -q -rs -n auto` | nothing beyond Pixi | Linux | pr, main |
+| `unit` | `python -m pytest -q -rs -n auto --cov --cov-report= --junitxml=tests/out/junit/unit.xml` | nothing beyond uv | Linux | pr, main |
+| `floors` | `python -m pytest -q -rs -n auto` | floors, network | Linux | pr, main |
 | `node` | `node --test tests/decktalk/runtime/src/*.test.ts tests/scripts/*.test.mjs` | npm | Linux | pr, main |
 | `browser` | `python -m pytest -q -rs -m browser --cov --cov-report= --junitxml=tests/out/junit/browser.xml` | chromium | Linux | pr, main |
 | `media` | `python -m pytest -q -rs -m media --cov --cov-report= --junitxml=tests/out/junit/media.xml` | ffmpeg | Linux | pr, main |
@@ -82,20 +86,20 @@ group's log opens with its name and the one local command that reproduces it.
 | `platform` | `python -m pytest -q -rs -m platform`, and 1 more | chromium, ffmpeg | Linux, macOS, Windows | pr, main |
 | `generated` | `python scripts/build_runtime.py --check`, and 11 more | npm | Linux | pr, main |
 | `rehearsal` | `python scripts/rehearse_release.py` | npm, history, network | Linux | pr, main |
-| `coverage` | `python -m coverage combine --keep`, and 2 more | nothing beyond Pixi | Linux | pr, main |
+| `coverage` | `python -m coverage combine --keep`, and 2 more | nothing beyond uv | Linux | pr, main |
 | `wheel` | `python -m build --no-isolation`, and 2 more | network | Linux, macOS, Windows | pr, main |
 | `scaffold` | `python -m pytest -q -rs -n auto -m scaffold` | chromium, ffmpeg | Linux | schedule |
 <!-- checks:end -->
 
-A bare `pixi run pytest -q` runs every test that needs no tool. A marker reaches the rest:
+A bare `uv run pytest -q` runs every test that needs no tool. A marker reaches the rest:
 `browser`, `media`, `e2e` and `scaffold` each name a tool, `platform` names the machine and its
-fetched toolchain, and `wheel` names the wheel `python -m build` writes. `pixi run pytest --markers`
+fetched toolchain, and `wheel` names the wheel `python -m build` writes. `uv run pytest --markers`
 says what each one needs, and an empty selection is an error rather than a pass.
 
 ```console
-pixi run pytest -q
-pixi run pytest -q -m "browser or media"
-pixi run pytest -q -m e2e
+uv run pytest -q
+uv run pytest -q -m "browser or media"
+uv run pytest -q -m e2e
 ```
 
 A generated file is never edited by hand. Change its source and run its `scripts/build_*.py` with
@@ -304,5 +308,5 @@ Docs are written for people and agents alike.
 - Use active voice, present tense and American spelling, with no idioms and no version-specific
   wording.
 
-`pixi run python scripts/check_docs_links.py` checks every page's front matter, every internal link, the
+`uv run python scripts/check_docs_links.py` checks every page's front matter, every internal link, the
 navigation and the redirects, and fetches nothing.

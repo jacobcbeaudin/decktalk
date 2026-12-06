@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tomllib
 from dataclasses import replace
+from importlib import metadata
 from pathlib import Path
 from typing import Any
 
@@ -121,67 +122,106 @@ def imports_playwright(script: Path) -> bool:
 @pytest.mark.parametrize("group", check.GROUPS, ids=lambda group: group.name)
 def test_every_tool_a_row_declares_is_prepared_before_its_checks(group) -> None:
     """A declared tool with no command behind it would leave a row's suite to skip every test it holds."""
+    prepared = group.steps[: len(group.preparations)]
     for tool in group.tools:
-        prepare = check.NEEDS[tool].prepare
-        if prepare is not None:
-            prepared = group.steps[: len(group.preparations)]
-            assert prepare in prepared, f"{group.name} declares {tool} and never fetches it"
+        missing = [command for command in check.NEEDS[tool].prepare if command not in prepared]
+        assert not missing, f"{group.name} declares {tool} and never fetches it"
 
 
-def test_setup_runs_every_preparation_of_every_row_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`pixi run setup` readies a new clone for every row, through the `--setup` the command line takes.
-
-    A row that runs outside the default environment enters its own, so setup installs that one too,
-    and the row then needs the network only when it says so.
-    """
+def test_setup_runs_every_preparation_of_every_row_once_and_then_installs_the_hooks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`check.py --setup` readies a new clone for every row, and the hooks come last, after the Node packages."""
     ran: list[check.Command] = []
     monkeypatch.setattr(check, "run", lambda command, _env=(): ran.append(command) or True)
+    monkeypatch.setattr(check, "node_problem", lambda: None)
     monkeypatch.setattr("sys.argv", ["check.py", check.SETUP])
     assert check.main() == 0
     every = {command for group in check.GROUPS for command in group.preparations}
-    monkeypatch.setenv("PIXI_ENVIRONMENT_NAME", check.DEFAULT_ENVIRONMENT)
-    entered = {check.entered(group)[-1] for group in check.GROUPS if check.entered(group)}
-    every |= {check.Run(("pixi", "install", "--locked", "-e", name)) for name in entered}
-    assert "floors" in entered
-    assert set(ran) == every and len(ran) == len(every)
+    assert {check.NPM_CI, check.INSTALL, *check.NEEDS["floors"].prepare} <= every
+    assert set(ran[:-1]) == every and len(ran) == len(every) + 1
+    assert ran[-1] == check.Run(("prek", "install", "--prepare-hooks"))
+    assert ran.index(check.NPM_CI) < ran.index(check.INSTALL_HOOKS)
 
 
-def test_no_task_spells_a_command_the_table_owns() -> None:
-    """A task that ran `npm ci` or `decktalk install` itself would be a second home of a row's preparation."""
-    tasks = pixi()["tasks"]
-    spelled = [str(task.get("cmd", "")) if isinstance(task, dict) else str(task) for task in tasks.values()]
-    owned = [" ".join(command.argv) for command in check.setup_commands()]
-    assert not [(task, command) for task in spelled for command in owned if command in task]
+def node_answers(monkeypatch: pytest.MonkeyPatch, version: str | None) -> None:
+    """Make this machine's `node --version` print `version`, or take Node off PATH when it is None."""
+    monkeypatch.setattr(check.shutil, "which", lambda _tool, path=None: None if version is None else "/bin/node")
 
+    def answer(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args=(), returncode=0, stdout=f"{version}\n", stderr="")
 
-def test_a_group_opens_with_the_command_that_runs_it_again_in_its_environment(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    group = check.BY_NAME["unit"]
-    monkeypatch.delenv("PIXI_ENVIRONMENT_NAME", raising=False)
-    assert check.reproduce(group) == "pixi run check --group unit"
-    monkeypatch.setenv("PIXI_ENVIRONMENT_NAME", "py313")
-    assert check.reproduce(group, " --write") == "pixi run -e py313 check --group unit --write"
+    monkeypatch.setattr(check.subprocess, "run", answer)
 
 
 @pytest.mark.parametrize(
-    ("current", "inside"),
+    ("version", "said"),
     [
-        pytest.param("floors", (), id="a leg already in the row's environment"),
-        pytest.param(check.DEFAULT_ENVIRONMENT, ("pixi", "run", "--locked", "-e", "floors"), id="a local run"),
+        pytest.param(None, "not on this machine's PATH", id="no Node"),
+        pytest.param("v26.13.1", "is Node 26.13.1", id="another line"),
+        pytest.param(f"v{check.node_line()}.0.0", None, id="another release of the line"),
     ],
 )
-def test_a_row_runs_in_its_own_environment_wherever_it_is_started(
-    monkeypatch: pytest.MonkeyPatch, current: str, inside: tuple[str, ...]
+def test_setup_refuses_a_machine_whose_node_is_missing_or_on_another_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], version: str | None, said: str | None
 ) -> None:
-    """The floors row run from the default environment would otherwise judge the newest versions as the floors."""
+    """uv installs no Node, so setup says which line to install before a row fails on the wrong one."""
+    node_answers(monkeypatch, version)
+    problem = check.node_problem()
+    if said is None:
+        assert problem is None
+        return
+    assert problem is not None and said in problem and f"Install Node {check.node_line()}" in problem
+    ran: list[check.Command] = []
+    monkeypatch.setattr(check, "run", lambda command, _env=(): ran.append(command) or True)
+    assert check.run_setup() == 1
+    assert ran == [] and problem in capsys.readouterr().out
+
+
+def test_the_node_ci_installs_is_one_release_at_or_above_the_floor_package_json_sets() -> None:
+    """setup-node reads `.node-version` whole, so it names one release, and npm refuses one below `engines`."""
+    named = check.NODE_VERSION.read_text(encoding="utf-8").strip()
+    assert re.fullmatch(r"\d+\.\d+\.\d+", named), named
+    floor = json.loads((REPO / "package.json").read_text(encoding="utf-8"))["engines"]["node"]
+    assert Version(named) in SpecifierSet(floor)
+    assert Version(named).major == Version(floor.removeprefix(">=")).major == int(check.node_line())
+
+
+def test_a_group_opens_with_the_command_that_runs_it_again_on_its_python(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    group = check.BY_NAME["unit"]
+    later = check.supported()[-1]
+    monkeypatch.setattr(check, "running", lambda: check.FLOOR)
+    assert check.reproduce(group) == "uv run python scripts/check.py --group unit"
+    monkeypatch.setattr(check, "running", lambda: later)
+    assert (
+        check.reproduce(group, " --write") == f"UV_PYTHON={later} uv run python scripts/check.py --group unit --write"
+    )
+
+
+def test_the_floors_row_builds_its_environment_from_this_one_and_runs_its_suite_in_its_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The floors row run in the project environment would otherwise judge the newest versions as the floors."""
     started: list[tuple[str, ...]] = []
-    monkeypatch.setenv("PIXI_ENVIRONMENT_NAME", current)
     monkeypatch.setattr(check.shutil, "which", lambda tool, path=None: tool)
     monkeypatch.setattr(check.subprocess, "call", lambda argv, **_kwargs: started.append(tuple(argv)) or 0)
     floors = check.BY_NAME["floors"]
     assert check.run_group(floors)
-    assert started == [(*inside, *command.argv) for command in floors.steps]
+    assert started == [*check.BUILD_FLOORS, *((*check.IN_FLOORS, *command.argv) for command in floors.commands)]
+    assert all(command[0] == "uv" and "--locked" not in command for command in started)
+
+
+def test_no_command_that_builds_or_enters_the_floors_environment_can_write_the_lock() -> None:
+    """`uv sync`, `uv lock` and a `uv run` in the project would each solve uv.lock again at the lowest versions."""
+    venv, install = check.BUILD_FLOORS
+    assert venv[:2] == ("uv", "venv") and check.FLOOR in venv and venv[-1] == check.FLOORS_ENVIRONMENT
+    assert install[:3] == ("uv", "pip", "install")
+    assert install[install.index("--resolution") + 1] == "lowest-direct"
+    assert install[install.index("--python") + 1] == check.FLOORS_ENVIRONMENT
+    assert check.IN_FLOORS[:3] == ("uv", "run", "--no-project")
+    assert [group.name for group in check.GROUPS if group.inside] == ["floors"]
 
 
 def test_a_preparation_fetches_only_what_the_tools_cache_keeps(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -242,9 +282,9 @@ def test_a_row_that_names_what_nothing_answers_is_refused(
         check.Group(name="x", why="x.", commands=(), runners=(), tools=tools, timeout=1, when=when)
 
 
-def test_a_row_that_runs_in_an_environment_pyproject_lacks_is_refused() -> None:
-    with pytest.raises(ValueError, match="does not declare"):
-        check.Group(name="x", why="x.", commands=(), runners=(), tools=(), timeout=1, when=(), environments=("py399",))
+def test_a_row_that_runs_on_a_python_pyproject_does_not_list_is_refused() -> None:
+    with pytest.raises(ValueError, match="does not list"):
+        check.Group(name="x", why="x.", commands=(), runners=(), tools=(), timeout=1, when=(), pythons=("3.99",))
 
 
 # ---- the tools cache belongs to one leg -----------------------------------------------------------
@@ -310,33 +350,27 @@ def test_the_workflow_acts_on_exactly_the_needs_the_table_says_it_provides() -> 
     assert read == {name for name, need in check.NEEDS.items() if need.workflow}
 
 
-# ---- every leg runs in a Pixi environment pyproject.toml declares -------------------------------
+# ---- every leg runs on a Python pyproject.toml lists, in the environment uv.lock pins ------------
 
 RELEASE = REPO / ".github" / "workflows" / "release.yml"
 MANIFEST = REPO / "pyproject.toml"
-LOCK = REPO / "pixi.lock"
+LOCK = REPO / "uv.lock"
 
 
 def manifest() -> dict[str, Any]:
     return tomllib.loads(MANIFEST.read_text(encoding="utf-8"))
 
 
-def pixi() -> dict[str, Any]:
-    """The `[tool.pixi]` tables of pyproject.toml, which are the one home of every environment."""
-    return manifest()["tool"]["pixi"]
-
-
 SETUP_ACTION = "$/.github/actions/setup"
 ACTION = REPO / ".github" / "actions" / "setup" / "action.yml"
 
 
-def setups() -> list[tuple[str, dict[str, Any]]]:
-    """Every step of ci.yml and release.yml that installs Pixi, with the job it belongs to."""
-    return [(name, step) for name, step, _ in setups_in_jobs()]
+def action() -> dict[str, Any]:
+    return yaml.safe_load(ACTION.read_text(encoding="utf-8"))
 
 
-def setups_in_jobs() -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
-    """Every step that installs Pixi, with the name of its job and the job itself."""
+def setups() -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
+    """Every step of ci.yml and release.yml that installs uv, with the name of its job and the job itself."""
     found = []
     for path in (WORKFLOW, RELEASE):
         for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
@@ -346,126 +380,135 @@ def setups_in_jobs() -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
     return found
 
 
-def test_no_workflow_installs_a_python_or_node_of_its_own() -> None:
-    for path in (WORKFLOW, RELEASE):
-        uses = [
-            step.get("uses", "")
-            for job in yaml.safe_load(path.read_text())["jobs"].values()
-            for step in job.get("steps", [])
-        ]
-        assert not [
-            use
-            for use in uses
-            if use.split("@")[0] in ("astral-sh/setup-uv", "actions/setup-node", "actions/setup-python")
-        ]
+INSTALLERS = ("astral-sh/setup-uv", "actions/setup-node", "actions/setup-python")
+"""Every action that installs a Python, a Node or the tool that builds the environment."""
 
 
-def test_the_setup_action_is_the_one_place_setup_pixi_is_named() -> None:
-    """Six jobs install Pixi, and one action holds the pin and the rules they share."""
-    workflows = [
-        path for path in (REPO / ".github").rglob("*.yml") if "setup-pixi@" in path.read_text(encoding="utf-8")
-    ]
-    assert workflows == [ACTION]
-    [step] = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
-    assert step["with"]["pixi-version"] == "v${{ inputs.pixi-version }}"
+def installers(path: Path) -> list[str]:
+    """Every installer one workflow or action file names, by the action's name."""
+    return [name for name in re.findall(r"uses: ([\w./-]+)@", path.read_text(encoding="utf-8")) if name in INSTALLERS]
 
 
-EXPRESSION = re.compile(r"^\$\{\{ (.+) \}\}$")
-COMPARED = re.compile(r"^inputs\.([\w-]+) != ''$")
-READ = re.compile(r"^inputs\.([\w-]+)$")
+def test_the_setup_action_is_the_one_place_node_and_uv_are_installed() -> None:
+    """Four jobs install them, and one action holds the two pins and the rules the jobs share.
 
-
-def resolved(value: object, given: dict[str, str]) -> object:
-    """One `with:` value of the action as GitHub resolves it for a caller that passed `given`.
-
-    It reads the two forms the action writes, `inputs.<name> != ''` and `inputs.<name>`, joined by
-    `&&`, which is enough to say what setup-pixi receives. Any other expression fails the test, so
-    the action cannot grow a form this test does not read.
+    No file installs a Python of its own, because uv provides the Python each leg names.
     """
-    if not isinstance(value, str) or not (found := EXPRESSION.match(value)):
-        return value
-    result: object = True
-    for term in found[1].split(" && "):
-        if compared := COMPARED.match(term):
-            result = given[compared[1]] != ""
-        elif read := READ.match(term):
-            result = {"true": True, "false": False}.get(given[read[1]], given[read[1]])
-        else:
-            raise AssertionError(f"the setup action writes {term!r}, which this test cannot resolve")
-        if result is False or result == "":
-            return False
-    return result
+    found = {path.name: installers(path) for path in sorted((REPO / ".github").rglob("*.yml")) if installers(path)}
+    assert found == {ACTION.name: ["actions/setup-node", "astral-sh/setup-uv"]}
+    assert len(setups()) == 4
 
 
-def setup_pixi_inputs(caller: dict[str, Any]) -> dict[str, object]:
-    """What setup-pixi receives when `caller` uses the action, with the action's own defaults filled in."""
-    action = yaml.safe_load(ACTION.read_text(encoding="utf-8"))
-    given = {name: str(spec.get("default", "")) for name, spec in action["inputs"].items()}
-    given |= {name: str(value) for name, value in caller.get("with", {}).items()}
-    [step] = action["runs"]["steps"]
-    return {name: resolved(value, given) for name, value in step["with"].items()}
+def test_every_action_the_setup_action_names_is_pinned_by_commit_with_its_tag_beside_it() -> None:
+    """A tag can move to other code after review, and the comment is what Renovate reads to move the pin."""
+    lines = [line.strip() for line in ACTION.read_text(encoding="utf-8").splitlines() if "uses:" in line]
+    assert len(lines) == len(action()["runs"]["steps"])
+    assert all(re.fullmatch(r"- uses: [\w./-]+@[a-f0-9]{40} # v\d+\.\d+\.\d+", line) for line in lines), lines
 
 
-INSTALL_ONLY = ("locked", "frozen", "cache", "environments")
-"""The setup-pixi inputs it refuses without an install (`validateInputs` in its src/options.ts)."""
-LOCK_ONLY = ("cache-write",)
-"""The setup-pixi inputs it refuses without a pixi.lock in the job (`getOptions` in its src/options.ts)."""
-FREE = ("pixi-version", "run-install", "activate-environment")
-"""The setup-pixi inputs the action passes that setup-pixi takes in any job."""
+def steps_by_action() -> dict[str, dict[str, Any]]:
+    """What the setup action hands each action it uses, by the action's name."""
+    return {step["uses"].split("@")[0]: step["with"] for step in action()["runs"]["steps"]}
 
 
-@pytest.mark.parametrize("job", sorted({job for job, _ in setups()}))
-def test_every_job_hands_setup_pixi_inputs_it_accepts(job: str) -> None:
-    """setup-pixi 0.11.3 refuses an input that needs an install in a job with none, or a lock file in a job with none.
+def test_the_setup_action_installs_the_node_the_one_file_names_and_keeps_no_cache_of_its_own() -> None:
+    """ci.yml keeps npm's downloads under a key the table writes, so a second cache would be a second key."""
+    node = steps_by_action()["actions/setup-node"]
+    assert node == {"node-version-file": check.NODE_VERSION.name, "package-manager-cache": False}
 
-    The job has a pixi.lock only when it checks the repository out. A value the test cannot resolve,
-    such as `${{ env.SAVE_CACHES }}`, may be true, so it counts as true. A job that installs an
-    environment refuses a stale lock, so the environment is the one pixi.lock pins.
+
+def test_the_setup_action_hands_setup_uv_what_each_job_gave_it() -> None:
+    """The uv version, the Python and the two cache switches are each an input, so no job's choice is lost."""
+    assert steps_by_action()["astral-sh/setup-uv"] == {
+        "version": "${{ inputs.uv-version }}",
+        "python-version": "${{ inputs.python }}",
+        "enable-cache": "${{ inputs.cache }}",
+        "save-cache": "${{ inputs.cache-write }}",
+        "cache-dependency-glob": LOCK.name,
+    }
+    inputs = action()["inputs"]
+    assert inputs["uv-version"]["required"] is True
+    assert {name: spec.get("default") for name, spec in inputs.items()} == {
+        "uv-version": None,
+        "python": "",
+        "cache": "true",
+        "cache-write": "false",
+    }
+    for _, caller, _ in setups():
+        assert set(caller["with"]) <= set(inputs)
+
+
+@pytest.mark.parametrize("job", sorted({job for job, _, _ in setups()}))
+def test_every_job_checks_out_before_it_sets_up_and_enters_the_environment_locked(job: str) -> None:
+    """The setup action reads `.node-version` from the checkout, and it installs no environment.
+
+    So every later step that runs a command of the project enters the environment with
+    `uv run --locked`, which builds it from uv.lock and refuses a stale lock rather than solving one.
     """
-    for caller, steps_of_job in [(step, job_["steps"]) for name, step, job_ in setups_in_jobs() if name == job]:
-        received = setup_pixi_inputs(caller)
-        assert set(received) <= {*INSTALL_ONLY, *LOCK_ONLY, *FREE}, (
-            "the action passes an input this test has no rule for"
-        )
-        has_lock = any(step.get("uses", "").startswith("actions/checkout@") for step in steps_of_job)
-        if received["run-install"] is False:
-            assert [key for key in INSTALL_ONLY if received.get(key, False) not in (False, "")] == [], received
-        else:
-            assert received["locked"] is True and has_lock, received
-        if not has_lock:
-            assert [key for key in LOCK_ONLY if received.get(key, False) is not False] == [], received
+    [(caller, steps_of_job)] = [(step, job_["steps"]) for name, step, job_ in setups() if name == job]
+    at = steps_of_job.index(caller)
+    assert any(step.get("uses", "").startswith("actions/checkout@") for step in steps_of_job[:at])
+    after = [step["run"] for step in steps_of_job[at + 1 :] if "run" in step]
+    entered = [line.strip() for run in after for line in run.splitlines() if re.search(r"\b(python|decktalk) ", line)]
+    assert entered, f"{job} sets up an environment and runs nothing in it"
+    assert all("uv run --locked " in line and line.count("uv run") == line.count("--locked") for line in entered), (
+        entered
+    )
+
+
+def test_only_a_matrix_leg_names_its_python_and_every_other_job_runs_on_the_floor() -> None:
+    """A job that names no Python leaves uv to read `.python-version`, which names the floor."""
+    named = {name: caller["with"].get("python") for name, caller, _ in setups()}
+    assert named == {
+        "run": "${{ matrix.python }}",
+        "coverage": "${{ matrix.python }}",
+        "regenerate": None,
+        "build": None,
+    }
+    assert (REPO / ".python-version").read_text(encoding="utf-8").strip() == check.FLOOR
+
+
+def test_only_main_saves_a_cache_and_the_release_build_reads_none() -> None:
+    """A pull request reads the caches and adds none, and nothing a cache holds reaches the wheel PyPI publishes."""
+    given = {name: (caller["with"].get("cache"), caller["with"].get("cache-write")) for name, caller, _ in setups()}
+    assert given == {
+        "run": (None, "${{ env.SAVE_CACHES }}"),
+        "coverage": (None, "${{ env.SAVE_CACHES }}"),
+        "regenerate": (None, None),
+        "build": (False, None),
+    }
 
 
 @pytest.mark.parametrize(
     ("required", "read"),
     [pytest.param(">=9.8.7", "9.8.7", id="a floor"), pytest.param(">=9.8.7,<10", None, id="a range")],
 )
-def test_the_pixi_version_is_the_floor_requires_pixi_names_and_nothing_else(
+def test_the_uv_version_is_the_floor_required_version_names_and_nothing_else(
     monkeypatch: pytest.MonkeyPatch, required: str, read: str | None
 ) -> None:
-    """setup-pixi takes one version, so a range in `requires-pixi` is refused rather than cut."""
-    monkeypatch.setattr(check, "manifest", lambda: {"tool": {"pixi": {"workspace": {"requires-pixi": required}}}})
+    """setup-uv is handed one version, so a range in `required-version` is refused rather than cut."""
+    monkeypatch.setattr(check, "manifest", lambda: {"tool": {"uv": {"required-version": required}}})
     if read is None:
         with pytest.raises(SystemExit, match="one floor"):
-            check.pixi_version()
+            check.uv_version()
     else:
-        assert check.pixi_version() == read
+        assert check.uv_version() == read
 
 
-def test_every_pixi_a_job_installs_is_read_from_requires_pixi() -> None:
-    """No job writes the Pixi version: each hands on what `check.py --pixi-version` read from pyproject.toml."""
-    named = {step["with"]["pixi-version"] for _, step in setups()}
+def test_every_uv_a_job_installs_is_read_from_required_version() -> None:
+    """No job writes the uv version: each hands on what `check.py --uv-version` read from pyproject.toml."""
+    named = {step["with"]["uv-version"] for _, step, _ in setups()}
     assert named == {
-        "${{ needs.plan.outputs.pixi }}",
-        "${{ steps.pixi.outputs.version }}",
+        "${{ needs.plan.outputs.uv }}",
+        "${{ steps.uv.outputs.version }}",
     }
     readers = [
         step["run"]
         for path in (WORKFLOW, RELEASE)
         for _, step in steps_of(path)
-        if "--pixi-version" in step.get("run", "")
+        if "--uv-version" in step.get("run", "")
     ]
-    assert len(readers) == 2 and all("python3 scripts/check.py --pixi-version" in run for run in readers)
+    assert len(readers) == 2 and all("python3 scripts/check.py --uv-version" in run for run in readers)
 
 
 def steps_of(path: Path) -> list[tuple[str, dict[str, Any]]]:
@@ -476,7 +519,7 @@ def steps_of(path: Path) -> list[tuple[str, dict[str, Any]]]:
 def test_the_release_builds_the_wheel_with_the_wheel_row_and_names_no_command_of_its_own() -> None:
     job = yaml.safe_load(RELEASE.read_text(encoding="utf-8"))["jobs"]["build"]
     runs = [step for step in job["steps"] if "run" in step and "check.py --group" in step["run"]]
-    assert [step["run"] for step in runs] == ["python scripts/check.py --group wheel"]
+    assert [step["run"] for step in runs] == ["uv run --locked python scripts/check.py --group wheel"]
     assert set(runs[0]["env"]) == {"RELEASE_TAG"}
 
 
@@ -626,43 +669,46 @@ def test_each_release_runs_exactly_the_jobs_it_needs(tag: str, failing: frozense
     assert ran(tag, failing) == expected
 
 
-FLOOR = check.python_of(check.DEFAULT_ENVIRONMENT)
-"""The lowest Python DeckTalk supports, which the default environment pins."""
-
-
 def test_pypi_offers_the_package_to_the_pythons_ci_tests_from_the_floor() -> None:
-    """A floor Python dropped from the environments and left here would still be offered the package on PyPI."""
-    assert SpecifierSet(manifest()["project"]["requires-python"]) == SpecifierSet(f">={FLOOR}")
+    """A floor Python dropped from the classifiers and left here would still be offered the package on PyPI."""
+    assert SpecifierSet(manifest()["project"]["requires-python"]) == SpecifierSet(f">={check.FLOOR}")
 
 
-def test_the_matrix_is_every_group_on_each_of_its_runners_in_each_of_its_environments() -> None:
+def test_the_matrix_is_every_group_on_each_of_its_runners_on_each_of_its_pythons() -> None:
     """A leg the matrix lost is a Python or a platform no pull request runs, with every remaining leg green."""
-    legs = [(row["group"], row["runs-on"], row["environment"]) for row in check.legs(check.GROUPS)]
-    product = [(g.name, runner, env) for g in check.GROUPS for runner in g.runners for env in g.environments]
+    legs = [(row["group"], row["runs-on"], row["python"]) for row in check.legs(check.GROUPS)]
+    product = [(g.name, runner, python) for g in check.GROUPS for runner in g.runners for python in g.pythons]
     assert sorted(legs) == sorted(product)
-    assert {env for group, _, env in legs if group == "unit"} == set(check.supported())
+    assert {python for group, _, python in legs if group == "unit"} == set(check.supported())
 
 
-def test_every_leg_runs_in_an_environment_pyproject_declares_with_one_python() -> None:
-    for row in check.legs(check.GROUPS):
-        assert row["environment"] in pixi()["environments"], row["leg"]
-        assert check.python_of(row["environment"]), row["leg"]
-
-
-def test_the_unit_row_runs_in_every_supported_environment_the_floor_first() -> None:
+def test_the_unit_row_runs_on_every_supported_python_the_floor_first() -> None:
     supported = check.supported()
-    assert supported[0] == check.DEFAULT_ENVIRONMENT
-    assert check.BY_NAME["unit"].environments == supported
-    assert "floors" not in supported
+    assert supported[0] == check.FLOOR and len(supported) > 1
+    assert check.BY_NAME["unit"].pythons == supported
+    assert [group.name for group in check.GROUPS if group.pythons != (check.FLOOR,)] == ["unit"]
 
 
-def test_the_classifiers_name_the_pythons_the_supported_environments_pin() -> None:
-    classifiers = manifest()["project"]["classifiers"]
-    declared = tuple(c.rsplit(" :: ", 1)[1] for c in classifiers if re.fullmatch(r".* :: Python :: 3\.\d+", c))
-    assert declared == tuple(check.python_of(name) for name in check.supported())
+def test_the_supported_pythons_are_the_lines_the_classifiers_name_lowest_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The classifiers are the one list of the lines, and 3.9 sorts below 3.10 as a version does."""
+    named = [
+        "Programming Language :: Python :: 3",
+        "Programming Language :: Python :: 3.10",
+        "Programming Language :: Python :: 3.9",
+        "Programming Language :: Python :: 3 :: Only",
+    ]
+    monkeypatch.setattr(check, "manifest", lambda: {"project": {"classifiers": named}})
+    assert check.supported() == ("3.9", "3.10")
 
 
-def test_check_imports_only_the_standard_library_so_the_plan_job_needs_no_pixi() -> None:
+def test_the_lock_is_solved_for_every_python_from_the_floor() -> None:
+    """uv.lock is one resolution for every Python `requires-python` admits, so each leg's Python reads the same file."""
+    lock = tomllib.loads(LOCK.read_text(encoding="utf-8"))
+    assert SpecifierSet(lock["requires-python"]) == SpecifierSet(manifest()["project"]["requires-python"])
+    assert "resolution-mode" not in lock.get("options", {}), "uv.lock was solved at something other than the newest"
+
+
+def test_check_imports_only_the_standard_library_so_the_plan_job_needs_no_uv() -> None:
     tree = ast.parse((REPO / "scripts" / "check.py").read_text(encoding="utf-8"))
     imported = {
         alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
@@ -677,14 +723,9 @@ def test_check_imports_only_the_standard_library_so_the_plan_job_needs_no_pixi()
 
 def test_the_plan_job_reads_the_table_with_the_runners_python() -> None:
     plan = workflow()["jobs"]["plan"]
-    assert not [step for step in plan["steps"] if "setup-pixi" in step.get("uses", "")]
+    assert not [step for step in plan["steps"] if step.get("uses", "").startswith(SETUP_ACTION)]
     table = next(step for step in plan["steps"] if step.get("id") == "table")["run"]
     assert "python3 scripts/check.py --json" in table
-
-
-def test_the_node_pixi_installs_starts_at_the_floor_package_json_sets() -> None:
-    floor = json.loads((REPO / "package.json").read_text(encoding="utf-8"))["engines"]["node"]
-    assert pixi()["dependencies"]["nodejs"].startswith(f"{floor},")
 
 
 def test_every_moment_the_workflow_computes_is_one_the_table_gates_at() -> None:
@@ -781,7 +822,7 @@ def test_the_lint_row_runs_the_hooks_and_nothing_else() -> None:
 
 @pytest.mark.parametrize(
     "rule",
-    ["ruff check", "ruff format", "biome", "ty check", "pixi lock --check", "zizmor", "tests/house_rules.py"],
+    ["ruff check", "ruff format", "biome", "ty check", "uv lock --check", "zizmor", "tests/house_rules.py"],
 )
 def test_every_lint_rule_is_a_hook(rule: str) -> None:
     assert [hook for hook, entry in hook_entries().items() if rule in entry], f"no hook runs {rule}"
@@ -790,6 +831,16 @@ def test_every_lint_rule_is_a_hook(rule: str) -> None:
 def test_the_house_rules_run_in_a_hook_and_in_no_row() -> None:
     rows = [group.name for group in check.GROUPS for suite in suites(group) if suite.marker == tools.LINT]
     assert rows == []
+
+
+def test_every_hook_that_enters_the_environment_refuses_to_change_the_lock() -> None:
+    """A commit never rewrites uv.lock, so a hook runs `uv run --locked` and the lock hook only checks."""
+    entries = hook_entries()
+    through_uv = {hook: entry for hook, entry in entries.items() if entry.startswith("uv ")}
+    assert set(entries) - set(through_uv) == {"biome-check"}
+    lock = through_uv.pop("uv-lock")
+    assert lock == "uv lock --check"
+    assert all(entry.startswith("uv run --locked ") for entry in through_uv.values()), through_uv
 
 
 def test_every_hook_starts_a_program_every_platform_can_run() -> None:
@@ -814,21 +865,11 @@ def test_only_the_unit_floors_and_scaffold_rows_run_in_parallel() -> None:
 
 def test_the_floors_row_runs_the_suite_in_the_environment_solved_at_the_lowest_versions() -> None:
     floors = check.BY_NAME["floors"]
-    assert floors.environments == ("floors",)
+    assert floors.inside == check.IN_FLOORS
     assert floors.commands == (check.Suite(parallel=True),)
-    assert pixi()["environments"]["floors"]["solve-strategy"] == "lowest-direct"
+    assert floors.preparations == check.NEEDS["floors"].prepare
+    assert {"floors", "network"} <= set(floors.tools)
     assert "pr" in floors.when
-
-
-def locked_pypi(environment: str, platform: str) -> dict[str, str]:
-    """The PyPI packages pixi.lock holds for one environment on one platform, by name, with their versions."""
-    lock = yaml.safe_load(LOCK.read_text(encoding="utf-8"))
-    urls = {entry["pypi"] for entry in lock["environments"][environment]["packages"][platform] if "pypi" in entry}
-    return {
-        entry["name"]: entry["version"]
-        for entry in lock["packages"]
-        if entry.get("pypi") in urls and "version" in entry
-    }
 
 
 def floors() -> dict[str, Version]:
@@ -847,21 +888,26 @@ def floors() -> dict[str, Version]:
     return found
 
 
-@pytest.mark.parametrize("platform", ["linux-64", "osx-arm64", "osx-64", "win-64"])
-def test_the_floors_environment_holds_every_direct_dependency_at_its_floor(platform: str) -> None:
-    """A lock keeps a version it holds when a floor moves down, so the floors row would judge the old floor.
+def test_every_direct_dependency_names_a_floor_or_leaves_it_to_the_build_system() -> None:
+    """A dependency with no floor installs at its first release in the floors environment, which judges nothing."""
+    lines = [*manifest()["project"]["dependencies"], *manifest()["dependency-groups"]["dev"]]
+    assert {Requirement(line).name for line in lines} - set(floors()) == {"hatchling"}
 
-    The locked version is the floor itself: `>=9.1` holds 9.1.0 and refuses 9.1.1 and 9.2.0, so a
-    floor written with fewer parts, `>=9`, is refused too, and so is a floor that names a release PyPI
-    never had or yanked: every floor names a release a solver installs. `pixi update -e floors` solves
-    the environment again at the floors pyproject.toml names.
+
+def test_the_floors_environment_holds_every_direct_dependency_at_its_floor() -> None:
+    """The floors row judges a floor only while the release it installs is the floor itself.
+
+    The installed version is the floor: `>=9.1` holds 9.1.0 and refuses 9.1.1 and 9.2.0, so a floor
+    written with fewer parts, `>=9`, is refused too, and so is a floor that names a release PyPI
+    never had or yanked. Every floor names a release an installer installs. The test reads the
+    environment it runs in, so it judges in the floors row and is skipped in every other.
     """
-    locked = locked_pypi("floors", platform)
-    expected = floors()
+    if Path(sys.prefix).name != check.FLOORS_ENVIRONMENT:
+        pytest.skip("this run is not in the floors environment, and the floors row runs this test there")
     moved = [
-        f"{name} {locked[name]} for the floor {floor}"
-        for name, floor in expected.items()
-        if Version(locked[name]) != floor
+        f"{name} {metadata.version(name)} for the floor {floor}"
+        for name, floor in floors().items()
+        if Version(metadata.version(name)) != floor
     ]
     assert moved == []
 

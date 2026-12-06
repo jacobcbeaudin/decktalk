@@ -1,6 +1,6 @@
 """Run the house rules for prose, vocabulary and numbers over the files named on the command line.
 
-    pixi run python tests/house_rules.py FILE...    # what the house-rules hook runs, with the files prek passes
+    uv run python tests/house_rules.py FILE...    # what the house-rules hook runs, with the files prek passes
 
 The rules are the three test files the collection hook marks as lint, run in one pytest process
 that collects those files alone. tests/support/house.py says how a rule reads only the named files.

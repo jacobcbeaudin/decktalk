@@ -1,7 +1,7 @@
 """Write every docs sample `scripts/samples.toml` names from a real run of DeckTalk on a fresh starter.
 
-    pixi run python scripts/build_samples.py --write    # run each row and write its block under its comment
-    pixi run python scripts/build_samples.py --check    # exit 1 if a block no longer says what a run says
+    uv run python scripts/build_samples.py --write    # run each row and write its block under its comment
+    uv run python scripts/build_samples.py --check    # exit 1 if a block no longer says what a run says
 
 A page marks a sample with `{/* sample: <id>, ... */}` on the line above its fenced block, or with
 `<!-- sample: <id>, ... -->` in a Markdown page such as the README, and the row of that id says how the

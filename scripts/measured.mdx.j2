@@ -70,4 +70,4 @@ The suites measured are {{ coverage.suites | join(", ") }}.
 | Recorded with | `{{ run.command }}` |
 
 {% endfor %}To measure your own machine, run `{{ measure }}` from a checkout of the repository, then
-`pixi run python scripts/build_measured.py --write` to render this page from what it wrote.
+`uv run python scripts/build_measured.py --write` to render this page from what it wrote.

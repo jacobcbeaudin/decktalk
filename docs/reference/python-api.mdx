@@ -58,11 +58,11 @@ A type any public field, parameter or return value names is importable from one 
 `tests/contract/test_api.py` holds by walking every public signature.
 
 The Python API is the package a project depends on, which the `decktalk` command line does not put
-on any other Python's path. In a Pixi workspace, `pixi add --pypi decktalk` adds it, and then:
+on any other Python's path. In a uv project, `uv add decktalk` adds it, and then:
 
 ```bash
-pixi run python -c "import decktalk; print(sorted(decktalk.__all__))"
-pixi run python -c "import decktalk.results as r; print(sorted(r.__all__))"
+uv run python -c "import decktalk; print(sorted(decktalk.__all__))"
+uv run python -c "import decktalk.results as r; print(sorted(r.__all__))"
 ```
 
 Those lists are the one authority. Check a name against them before you write it.

@@ -1,7 +1,7 @@
 """Generate the two docs pages of codes, one for errors and one for findings, from the enums that declare them.
 
-    pixi run python scripts/build_code_pages.py --write    # write both pages
-    pixi run python scripts/build_code_pages.py --check    # exit 1 if a committed page would change
+    uv run python scripts/build_code_pages.py --write    # write both pages
+    uv run python scripts/build_code_pages.py --check    # exit 1 if a committed page would change
 
 Every error block and every finding line prints a docs URL that ends in `#CODE`, so each row carries
 its code as an anchor and the link lands on it. The sentence, the severity, the exit code and the

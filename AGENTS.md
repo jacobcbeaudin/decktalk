@@ -59,18 +59,21 @@ The suite mirrors the source tree: `src/decktalk/media/audio.py` is tested by
 `tests/decktalk/media/test_audio.py` and by nothing else, and `tests/contract/` is a closed list of
 the tests that belong to no module.
 
-Pixi provides the tools: pixi.lock pins Python, Node, prek and every Python package, and Pixi
-installs DeckTalk from this checkout. `pixi run` runs every command, as `pixi run check`,
-`pixi run pytest` or `pixi run decktalk`, and a new clone runs `pixi run setup` once. On Linux,
-`pixi run setup` reaches `decktalk install`, which asks for a password, so a person runs it. No
-Pixi task repeats a command that has a home in `scripts/check.py`, `.pre-commit-config.yaml` or
-package.json.
+uv provides the Python tools: uv.lock pins prek, zizmor and every Python package, `.python-version`
+names the Python, and uv installs DeckTalk from this checkout. Node is the one tool uv does not
+install: `.node-version` names its release, and the machine provides it. `uv run` runs every
+command, as `uv run python scripts/check.py`, `uv run pytest` or `uv run decktalk`, and a new clone
+runs `uv run python scripts/check.py --setup` once. On Linux, that reaches `decktalk install`, which
+asks for a password, so a person runs it. No command is defined twice: each has one home, in
+`scripts/check.py`, `.pre-commit-config.yaml` or package.json, and nothing else spells it.
 
-Run `pixi run check` before calling anything done. It runs every group a pull request gates
-on: lint and types, the suites and every generated-file check. `--fast` runs lint, types and the unit tests alone.
+Run `uv run python scripts/check.py` before calling anything done. It runs every group a pull
+request gates on: lint and types, the suites and every generated-file check. `--fast` runs lint,
+types and the unit tests alone.
 
-Never edit a generated file. Change its source and run `pixi run python scripts/build_<name>.py --write`, or
-`pixi run check --group generated --write` to update them all.
+Never edit a generated file. Change its source and run
+`uv run python scripts/build_<name>.py --write`, or
+`uv run python scripts/check.py --group generated --write` to update them all.
 
 Every public sentence a key, a code, a command or a field publishes lives once, in the model or the
 registry the generators read.

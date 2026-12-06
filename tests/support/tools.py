@@ -59,7 +59,7 @@ FETCHED = ("browser", "media", "platform")
 A browser test needs the binding too, because the driver looks for Chromium in the machine's tool cache.
 """
 
-FETCH = "pixi run decktalk install"
+FETCH = "uv run decktalk install"
 """The command that fetches every tool a suite needs, which is the command a person runs."""
 
 

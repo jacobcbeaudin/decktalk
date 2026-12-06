@@ -67,7 +67,7 @@ reviews:
   ignore:
     files:
       # Lock files and files a script in scripts/ writes. A check fails if one is stale.
-      - pixi.lock
+      - uv.lock
       - package-lock.json
       - .release-please-manifest.json
       - CHANGELOG.md
