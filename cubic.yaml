@@ -75,7 +75,10 @@ reviews:
       - docs/reference/cli.mdx
       - docs/reference/findings/**
       - docs/reference/errors/**
-      - docs/data/**
+      - docs/reference/configuration.mdx
+      - docs/reference/measured.mdx
+      - docs/reference/what-leaves-your-machine.mdx
+      - docs/data/measured.json
       - schemas/v1/**
       - src/decktalk/runtime/contract.json
       - src/decktalk/runtime/decktalk-runtime.js
@@ -125,7 +128,7 @@ reviews:
         - src/decktalk/**
       exclude:
         - src/decktalk/skills/**
-        - src/decktalk/template/**
+        - src/decktalk/template/AGENTS.md
 
     - name: A paid call is made once
       description: |
