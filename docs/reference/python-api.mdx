@@ -932,7 +932,8 @@ is built, naming the shipped voice and saying to register the factory under anot
 that, a host's code under `dtsp` would be billed as the free local voice and bought by a run that may
 not spend. The table is copied when the machine is built, so changing the mapping afterwards changes
 no provider. The score is always bought from the sound adapter DeckTalk ships, which refuses without
-its key in the machine's `environ`, so a machine with no key buys no sound.
+its key. The key is read from the machine's `environ`, and from a project's `.env` when `dotenv` is
+true, so a machine that holds no key and reads no `.env` buys no sound.
 
 ## Settings
 

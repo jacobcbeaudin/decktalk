@@ -354,19 +354,27 @@ class _Priced(Model):
         billed = not self.free and self.billing is not BillingBasis.UNDECLARED
         return billed and self.buys and self.ceiling_dollars == 0 and self.price_layer is Layer.DEFAULT
 
+    def _cannot_price(self, amount: str) -> str:
+        """What a run does at a rate nobody stated, as the words that follow "This run", naming `amount` as bought."""
+        key = f"{self.price_key} states no rate" if self.price_key else "no rate is stated for it"
+        if self.characters > 0 or self.seconds > 0:
+            return f"{self._made} {amount} on a provider that bills, and {key}, so DeckTalk cannot price it"
+        if self.state is CostState.CHARGED:
+            return (
+                f"sent requests that were never answered to a provider that bills, and {key}, so DeckTalk cannot "
+                "price what they may have cost"
+            )
+        return (
+            "may buy again the takes on disk that could not be matched to a voice, on a provider that bills, and "
+            f"{key}, so DeckTalk cannot price it"
+        )
+
     @property
     def _unpriced(self) -> str:
         """The sentence for a price at a rate nobody stated, which says what is bought and never that nothing is."""
+        if self.characters > 0 or self.seconds > 0 or self.state is CostState.CHARGED:
+            return f"This run {self._cannot_price(self.amount)}."
         key = f"{self.price_key} states no rate" if self.price_key else "no rate is stated for it"
-        if self.characters > 0 or self.seconds > 0:
-            return (
-                f"This run {self._made} {self.amount} on a provider that bills, and {key}, so DeckTalk cannot price it."
-            )
-        if self.state is CostState.CHARGED:
-            return (
-                f"This run sent requests that were never answered to a provider that bills, and {key}, so "
-                "DeckTalk cannot price what they may have cost."
-            )
         return (
             "The takes on disk could not be matched to a voice, so this run may buy them again on a provider "
             f"that bills, and {key}, so DeckTalk cannot price it."
@@ -401,9 +409,10 @@ class _Priced(Model):
                 on = f" on {self.amount}" if self.dollars > 0 else ""
                 return f"This run spent {money(self.dollars)}{on}, and {self._possibly(self.ceiling_dollars)}."
             return f"This run spent {money(self.dollars)} on {self.amount} at {rate}."
-        if self.ceiling_dollars == 0 and not counted_any:
+        if not self.buys:
             return "This run buys nothing."
-        if self.dollars == self.ceiling_dollars:
+        # A take nobody could match is a ceiling alone even at a stated rate of zero, because it may still be made.
+        if self.dollars == self.ceiling_dollars and counted_any:
             return f"This run costs {money(self.dollars)} for {self.amount} at {rate}."
         if self.dollars == 0:
             return (
@@ -432,9 +441,10 @@ class StageCost(_Priced):
 
     @property
     def priced(self) -> bool:
-        """True when this row is stated as money: its provider bills, and it is not a ceiling alone."""
+        """True when this row is stated as money: its provider bills at a rate somebody stated, and it is not a
+        ceiling alone."""
         billed = not self.free and self.billing is not BillingBasis.UNDECLARED
-        return billed and (self.dollars > 0 or self.ceiling_dollars == 0)
+        return billed and not self._unstated and (self.dollars > 0 or self.ceiling_dollars == 0)
 
     def clause(self, *, named: bool = False) -> str:
         """This row as one clause of the whole run's sentence, which names the stage it prices.
@@ -452,6 +462,8 @@ class StageCost(_Priced):
             return f"{self._made} {amount} for nothing, because the provider is free"
         if self.billing is BillingBasis.UNDECLARED:
             return f"{self._made} {amount} on a provider that declares no bill, so DeckTalk cannot price it"
+        if self._unstated:
+            return self._cannot_price(amount)
         return ""
 
     def up_to(self, ceiling: float) -> str:

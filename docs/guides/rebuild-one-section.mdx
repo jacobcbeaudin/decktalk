@@ -448,14 +448,19 @@ stage, run that stage alone and the two after it that read what it wrote.
 |---|---|
 | A slide moved and the script did not | `decktalk record --section N`, then `decktalk assemble`, then `decktalk verify --section N` |
 | A cue phrase moved | `decktalk cue`, then `decktalk record --section N`, then `decktalk assemble` |
-| A section was voiced again | `decktalk cue`, then `decktalk record --section N`, then `decktalk assemble` |
+| A section was voiced again | `decktalk cue`, then `decktalk record`, then `decktalk assemble` |
 | A clip section's file, `[transition]` or a `[mix]` level moved | `decktalk assemble`, then `decktalk verify` |
 | A sound effect's prompt moved | `decktalk score --spend`, then `decktalk assemble` |
 
 `--from STAGE` and `--to STAGE` do the same thing through `build`, which is the way to say it when
 the span is more than one stage.
 
-`cue` cannot be left out after a `narrate` or an edit to `cues.json`. `record` and `assemble` refuse
+`record` takes no `--section` after a section is voiced again, because a take two sections share moves
+the words of both, and `record` with no selector records exactly the sections whose words or cue
+times moved.
+
+`cue` cannot be left out after a `narrate` that moved a word or an edit to a row's `phrase`,
+`occurrence`, `case_sensitive` or `offset_seconds` in `cues.json`. `record` and `assemble` refuse
 cue times that were resolved from other words or other rows, naming `decktalk cue`, and `verify`
 reports them as [`CUE_STALE`](/reference/findings#CUE_STALE).
 

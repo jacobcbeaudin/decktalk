@@ -618,6 +618,17 @@ def test_a_lock_file_that_cannot_be_a_lock_is_a_refusal_that_names_it(tmp_path: 
 
 
 @pytest.mark.usefixtures("fake_stages")
+def test_an_owner_note_that_is_not_text_does_not_stop_a_writer(tmp_path: Path) -> None:
+    """The note is replaced by the run that takes the lock, so one that cannot be read names nobody."""
+    project = a_project(tmp_path)
+    build = project._inputs.workspace.build
+    build.mkdir(parents=True, exist_ok=True)
+    (build / OWNER_FILE).write_bytes(b"\xff\xfe 1")
+    project.cue()
+    assert not (build / OWNER_FILE).exists()
+
+
+@pytest.mark.usefixtures("fake_stages")
 def test_a_second_writer_is_refused_while_the_first_holds_the_build(tmp_path: Path) -> None:
     """The trigger is a build run by hand under a live watch loop, not a service."""
     project = a_project(tmp_path)

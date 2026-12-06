@@ -234,7 +234,8 @@ def _apart(inputs: Inputs, items: Sequence[Planned]) -> None:
 
     The ledger keeps one row per name, and the bed and the music are named by their kind, so an effect
     named as one of them would write over its row on every run. Two items written to one file would
-    each find the other's audio there.
+    each find the other's audio there, and music joined onto one of its own parts would write over a
+    part that was bought.
     """
     named: dict[str, Planned] = {}
     written: dict[Path, Planned] = {}
@@ -248,7 +249,13 @@ def _apart(inputs: Inputs, items: Sequence[Planned]) -> None:
                 "would buy one of the two again.",
                 hint="Give the effect another name.",
             )
-        for path in dict.fromkeys((item.out, *item.parts)):
+        if item.out in item.parts:
+            raise InputError(
+                f"{_named(item)} is written to {inputs.relative(item.out).as_posix()}, which is where this stage "
+                "keeps one of its parts, so the join would write over a part that was bought.",
+                hint="Give it another `out`.",
+            )
+        for path in (item.out, *item.parts):
             other = written.setdefault(path, item)
             if other is not item:
                 raise InputError(
@@ -621,19 +628,21 @@ def _missing(inputs: Inputs, item: Planned) -> Location:
     return Location(where=item.name, file=inputs.relative(item.out))
 
 
-def _unfinished(run: Run, inputs: Inputs, items: Sequence[Planned], path: Path) -> None:
+def _unfinished(run: Run, inputs: Inputs, items: Sequence[Planned], path: Path, before: Ledger) -> None:
     """Mark every item a stopped replacing run did not finish as unfinished, so a later run knows which they are.
 
     A row still unfinished matches no request, so a run without `replace_score` buys that item and
     keeps the ones replaced. This runs only once the stopped run has paid for something, because a
     run that never reached the service replaced nothing and must leave every bought sound as it was.
     The ledger is read again from disk, which holds the parts of a piece the run stopped inside, and
-    a row already unfinished is left alone so those parts are kept.
+    a row already unfinished is left alone so those parts are kept. `before` is the ledger as it was
+    when the run reached the item it stopped inside, and a row that differs from it was written by
+    this run for a sound it had paid for, such as one that could not be measured, so it is kept too.
     """
     ledger = Ledger.read(path) or Ledger()
     for item in items:
         row = ledger.of(item.name)
-        if row is None or row.digest != UNFINISHED_DIGEST:
+        if row is None or (row.digest != UNFINISHED_DIGEST and row == before.of(item.name)):
             ledger = _keep(ledger, path, _entry(inputs, item, UNFINISHED_DIGEST))
     run.wrote(path)
 
@@ -746,7 +755,7 @@ def score(
     except HALTS as failure:
         replacing = replace and bool(charged)
         if replacing:
-            _unfinished(run, inputs, planned[len(rows) :], path)
+            _unfinished(run, inputs, planned[len(rows) :], path, ledger)
         refusal = _carrying(as_refusal(failure), run, inputs, rows, charged, replacing=replacing)
         if refusal is failure:
             raise

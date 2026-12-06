@@ -253,8 +253,9 @@ def test_a_reply_with_no_audio_in_it_is_a_provider_failure_rather_than_an_empty_
     assert caught.value.hint == _http.CHARGE_HINT
 
 
-def test_a_reply_whose_audio_is_not_base64_is_a_provider_failure_that_was_possibly_charged(monkeypatch):
-    answers(monkeypatch, {"audio_base64": "A", "alignment": alignment("Hi")})
+@pytest.mark.parametrize("encoded", ["A", "!!!", "QUJD!!!", "é"], ids=["padding", "no-alphabet", "tail", "non-ascii"])
+def test_a_reply_whose_audio_is_not_base64_is_a_provider_failure_that_was_possibly_charged(monkeypatch, encoded):
+    answers(monkeypatch, {"audio_base64": encoded, "alignment": alignment("Hi")})
     with pytest.raises(ProviderError, match="not base64") as caught:
         provider().speak(request())
     assert caught.value.retryable is False
@@ -266,7 +267,11 @@ def test_a_reply_whose_audio_is_not_base64_is_a_provider_failure_that_was_possib
     [
         "aligned",
         ["H", "i"],
-        {"characters": ["H", "i"], "character_start_times_seconds": [0.0, None]},
+        {
+            "characters": ["H", "i"],
+            "character_start_times_seconds": [None, 0.1],
+            "character_end_times_seconds": [0.1, 0.2],
+        },
         {"characters": ["H", "i"], "character_start_times_seconds": [0.0, 0.1], "character_end_times_seconds": 3},
     ],
     ids=["text", "list", "null-time", "no-end-list"],

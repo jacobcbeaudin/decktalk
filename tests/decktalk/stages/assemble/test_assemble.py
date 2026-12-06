@@ -9,9 +9,11 @@ from pathlib import Path
 import pytest
 
 from decktalk.artifacts import SpokenWord
+from decktalk.artifacts.cue_times import resolved_from
 from decktalk.captions import CaptionCue
 from decktalk.errors import InputError, NotBuiltError, ToolError
 from decktalk.events import StageProgress
+from decktalk.inputs import Inputs
 from decktalk.media import audio
 from decktalk.results import AssembleResult, Substitute, Word
 from decktalk.stages.assemble import assemble, slate
@@ -28,15 +30,18 @@ def no_poster(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("decktalk.stages.assemble.render_poster", lambda *_args: None)
 
 
-def a_film(inputs, *, voiced: bool = True):
-    """A project whose three page sections all have takes and recordings, which is a whole film."""
+def a_film(inputs, *, voiced: bool = True, said: str = "alpha beta"):
+    """A project whose three page sections all have takes and recordings, which is a whole film.
+
+    `said` is what section one speaks, for a test that voices it again with other words.
+    """
     inputs.workspace.recordings_dir.mkdir(parents=True, exist_ok=True)
     for number in (1, 2, 3):
         inputs.workspace.recording(f"{number:02d}").write_bytes(b"a recording")
     return take_index(
         inputs,
         {
-            1: ("One", 2.0, 1.6, spoken("alpha beta")),
+            1: ("One", 2.0, 1.6, spoken(said)),
             2: ("Two", 2.5, 2.1, spoken("gamma delta")),
             3: ("Three", 1.5, 1.3, spoken("epsilon")),
         },
@@ -227,6 +232,7 @@ def test_a_film_that_is_never_published_leaves_the_last_film_with_everything_tha
     a_film(inputs, voiced=False)
     assemble(inputs, open_run(tmp_path).run)
     inputs.workspace.captioned_film.write_bytes(b"the captioned copy")
+    inputs.workspace.film.write_bytes(b"the last film")
     beside = [path for name, path in inputs.workspace.deliverables().items() if name not in ("film", "poster")]
     for path in beside:
         path.write_bytes(b"of the last film")
@@ -238,6 +244,7 @@ def test_a_film_that_is_never_published_leaves_the_last_film_with_everything_tha
     monkeypatch.setattr(import_module("decktalk.stages.assemble.publish"), "mux_chapters", failing)
     with pytest.raises(ToolError, match="muxed"):
         assemble(inputs, open_run(tmp_path).run)
+    assert inputs.workspace.film.read_bytes() == b"the last film"
     assert [path.read_bytes() for path in beside] == [b"of the last film"] * len(beside)
     assert inputs.workspace.captioned_film.read_bytes() == b"the captioned copy"
 
@@ -280,14 +287,19 @@ def test_cue_times_resolved_from_other_words_are_refused_before_anything_is_cut(
     a_film(inputs)
     asked = {"sections": {"1": {"cues": [{"id": "1.1:open", "phrase": "alpha"}]}}}
     (tmp_path / "cues.json").write_text(json.dumps(asked), encoding="utf-8")
-    cue_times(inputs, {1: {"1.1:open": 0.0}})
+    times = cue_times(inputs, {1: {"1.1:open": 0.0}})
+    stamps = {block.number: resolved_from(inputs.words(block.number).words, block.cues) for block in inputs.cues()}
+    times.model_copy(update={"resolved_from": stamps}).write(inputs.workspace.cue_times_path)
+    assert Inputs.load(tmp_path, environ={}).stale_cue_sections([1]) == ()
+    a_film(inputs, said="omega alpha")
+    again = Inputs.load(tmp_path, environ={})
     with pytest.raises(NotBuiltError) as refused:
-        assemble(inputs, open_run(tmp_path).run)
+        assemble(again, open_run(tmp_path).run)
     assert "section 1" in str(refused.value) and "decktalk cue" in (refused.value.hint or "")
     assert rendering.calls == []
 
 
-def test_a_recording_that_no_longer_matches_the_project_is_named_and_still_plays(tmp_path, monkeypatch):
+def test_a_recording_with_no_log_of_what_it_was_recorded_from_is_named_and_still_plays(tmp_path, monkeypatch):
     inputs = write_project(tmp_path)
     opened = open_run(tmp_path)
     a_film(inputs)

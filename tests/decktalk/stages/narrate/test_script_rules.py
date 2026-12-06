@@ -40,6 +40,11 @@ def test_an_unfilled_blank_is_named_and_a_direction_or_a_link_is_not() -> None:
     assert unfilled_blanks("A bowl. [beat] See [DOCS](https://example.test) and [a note].") == []
 
 
+def test_a_blank_before_a_parenthesis_that_never_closes_is_no_link_and_is_named() -> None:
+    """The parser strips only a whole link, so the voice would read this blank out."""
+    assert unfilled_blanks("We grew [NUMBER](in millions this year.") == ["NUMBER"]
+
+
 @pytest.mark.parametrize(
     ("line", "what"),
     [

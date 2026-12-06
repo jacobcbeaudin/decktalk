@@ -118,4 +118,4 @@ def test_a_section_is_recorded_for_its_own_span_whatever_comes_before_it() -> No
 
 def test_a_section_with_no_take_has_no_length_to_record() -> None:
     takes = Takes(script="script.md", model="m", output_format="f", sections=(a_take(1, seconds=1.02),))
-    assert recorded_seconds(takes, PageSection(2, "deck/a.html", "2"), 25) == 0.0
+    assert recorded_seconds(takes, PageSection(2, "deck/a.html", "2", hold_seconds=1.5), 25) == 0.0

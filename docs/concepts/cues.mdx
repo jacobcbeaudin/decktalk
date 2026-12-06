@@ -137,7 +137,7 @@ yet.
 
 ## Cue mismatches
 
-Nine codes name a cue that does not agree with something. Five of them are read from the two files
+Ten codes name a cue that does not agree with something. Six of them are read from the two files
 before a picture exists, three are measured from a frozen frame or from the finished film, and one
 compares the cue times on disk with the cue file they were placed from. Every
 one carries the sentence below, its severity, the object it judged and the fix when there is one.
@@ -147,8 +147,9 @@ one carries the sentence below, its severity, the object it judged and the fix w
 | [`CUE_UNLISTED`](/reference/findings#CUE_UNLISTED) | error | The page declares a moment that cues.json does not list, so nothing gives it a second. | `cue`, `check` |
 | [`CUE_UNKNOWN`](/reference/findings#CUE_UNKNOWN) | error | cues.json lists a cue no page declares, so nothing plays it. | `cue`, `check` |
 | [`CUE_UNRESOLVED`](/reference/findings#CUE_UNRESOLVED) | error | The cue's phrase is not spoken in its section, so there is no second to place it at. | `cue`, `check`, `verify` |
-| [`CUE_STALE`](/reference/findings#CUE_STALE) | error | The cue times on disk were placed from a different cues.json than the project's. | `verify` |
+| [`CUE_STALE`](/reference/findings#CUE_STALE) | error | The cue times on disk were placed from a different cues.json or from other words than the project's. | `verify` |
 | [`CUE_NO_ONSET`](/reference/findings#CUE_NO_ONSET) | warning | The cue resolved with no measured onset, so its second is the section's start and not its word's. | `cue`, `check`, `verify` |
+| [`CUE_PAST_END`](/reference/findings#CUE_PAST_END) | error | The cue resolves at or past the end of its section, so the film cuts away before it fires. | `cue`, `verify` |
 | [`CUE_OVERLAP`](/reference/findings#CUE_OVERLAP) | warning | Two cues resolve close enough together that a viewer cannot tell them apart. | `cue`, `check` |
 | [`CUE_NO_CHANGE`](/reference/findings#CUE_NO_CHANGE) | error | Nothing in the picture changed at the cue's second, so the reveal never happened. | `check`, `verify` |
 | [`CUE_THIN_CHANGE`](/reference/findings#CUE_THIN_CHANGE) | warning | Less of the picture changed at the cue than a visible reveal must cross. | `check`, `verify` |
@@ -167,15 +168,18 @@ What each one means for the film, and what clears it:
   time.
 - **`CUE_UNRESOLVED`** is a phrase the section does not speak. Fix the phrase, or fix the script. A
   section with no take at all resolves nothing, and the message says which of the two it is.
-- **`CUE_STALE`** is a cue file edited after the film was built. `verify` measures the film on disk,
-  and that film was cut to the cue times of the last build, so a row whose phrase or offset changed
-  since, a row added since and a row removed since are all measured against moments nobody asks for
-  now. Nothing is wrong with the phrase. Run `decktalk build`, which places the cues again and
+- **`CUE_STALE`** is a cue file edited, or a take voiced again, after the film was built. `verify`
+  measures the film on disk, and that film was cut to the cue times of the last build, so a row whose
+  phrase or offset changed since, a row added since, a row removed since and a row whose words moved
+  under a new take are all measured against moments nobody asks for now. Nothing is wrong with the phrase. Run `decktalk build`, which places the cues again and
   records only the sections they moved.
 - **`CUE_NO_ONSET`** is a cue whose second is 0, which is where the section starts rather than where
   a word does, or a cue in the finished film that changed the picture with no frame rising by
   `verify.onset_rise_points`. Nothing measures its landing against a word, so the offset check cannot
   run for it. What a cue at 0 reveals arrives as a cut on the section's first frame.
+- **`CUE_PAST_END`** is a cue whose second is at or after the end of its section, so the film has cut
+  away before the reveal plays. Lower the row's `offset_seconds` or anchor it on an earlier phrase, or
+  lengthen the section with its `tail_seconds` or its `hold_seconds`.
 - **`CUE_OVERLAP`** is two cues closer together than the first one's own motion lasts. The second
   moment starts while the first is still playing, so a viewer cannot tell them apart and neither can
   the measurement.

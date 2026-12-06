@@ -312,8 +312,8 @@ def _holder(inputs: Inputs) -> str | None:
     workspace = inputs.workspace
     try:
         _, _, named = workspace.owner_path.read_text(encoding="utf-8").strip().partition(" ")
-    except OSError:
-        # silent: no note means no run holds the build directory.
+    except (OSError, UnicodeError):
+        # silent: no note, or one that is not text, means no run holds the build directory.
         return None
     probe = FileLock(workspace.lock_path, blocking=False)
     try:

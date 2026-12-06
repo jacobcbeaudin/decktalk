@@ -57,6 +57,7 @@ from support.fakes import FakeVoice
 from support.logs import decisions
 from support.projects import load_project
 from support.runs import RUN_ID, Watched
+from support.takes import TAKE_SUFFIX, damage_take
 
 RATE = 0.30
 """What the project under test states a thousand characters of speech costs."""
@@ -593,8 +594,36 @@ def test_a_build_that_may_not_spend_runs_on_to_cue_with_a_phrase_the_script_neve
     tmp_path: Path, make_run: Callable[..., Watched], purchases: Purchases
 ) -> None:
     free = load_project(tmp_path / "unspent", PAYING_TOML, script=SCRIPT, cues=UNSPOKEN, environ=VOICED)
-    build(free, make_run(free, spend=False).run)
+    result = build(free, make_run(free, spend=False).run)
+    assert {row.stage: row.outcome for row in result.stages}[Stage.CUE] is Outcome.RAN
     assert purchases.counts == (0, 0)
+
+
+@pytest.mark.usefixtures("fake_ffmpeg")
+def test_a_build_that_may_spend_and_holds_every_take_runs_on_to_cue_with_a_phrase_the_script_never_speaks(
+    tmp_path: Path, make_run: Callable[..., Watched], purchases: Purchases
+) -> None:
+    """Narrate buys nothing for a cue edit, so the build has nothing to protect and `cue` reports the phrase."""
+    root = tmp_path / "paying"
+    paying = load_project(root, PAYING_TOML, script=SCRIPT, environ=VOICED)
+    build(paying, make_run(paying, spend=True).run)
+    edited = load_project(root, PAYING_TOML, script=SCRIPT, cues=UNSPOKEN, environ=VOICED)
+    result = build(edited, make_run(edited, spend=True).run)
+    assert {row.stage: row.outcome for row in result.stages}[Stage.CUE] is Outcome.RAN
+    assert purchases.counts == (2, 1)
+
+
+@pytest.mark.usefixtures("fake_ffmpeg")
+def test_a_build_told_to_replace_a_damaged_take_buys_it_again(
+    tmp_path: Path, make_run: Callable[..., Watched], purchases: Purchases
+) -> None:
+    """The check before `narrate` reads the takes as `narrate` will, so it never refuses the take being replaced."""
+    paying = load_project(tmp_path / "paying", PAYING_TOML, script=SCRIPT, environ=VOICED)
+    build(paying, make_run(paying, spend=True).run)
+    for take in paying.workspace.takes.glob(f"*{TAKE_SUFFIX}"):
+        damage_take(paying, take.stem)
+    build(paying, make_run(paying, spend=True).run, replace_voiced=True)
+    assert purchases.counts == (4, 1)
 
 
 @pytest.mark.usefixtures("fake_ffmpeg")

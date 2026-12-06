@@ -527,9 +527,10 @@ class Code(Enum):
         "word, or the picture changed at it and no frame rose as far as an onset must, or it lands so close to its "
         "section's end that no steady frame follows it.",
         "Anchor the cue on a word the section speaks, rather than on its start or an `offset_seconds` that pulls it "
-        'there, or mark the row `"verify": false`. When the picture changed and no frame rose, make the change arrive '
-        "faster, so one frame carries most of it. When the cue lands at its section's end, raise the section's "
-        "`tail_seconds`, so the picture is still on screen after the cue.",
+        "there. When the picture changed and no frame rose, make the change arrive faster, so one frame carries most "
+        "of it. When the cue lands at its section's end, raise the section's `tail_seconds`, so the picture is still "
+        'on screen after the cue. `"verify": false` on the row leaves the cue out of what `verify` measures, and '
+        "`check` and `cue` still name a cue that resolves to its section's start.",
         RaisedBy.PYTHON,
         (CHECK, Stage.CUE.value, Stage.VERIFY.value),
         Severity.WARNING,
@@ -706,10 +707,11 @@ class Code(Enum):
     )
     PROGRAM_NAMED = (
         "PROGRAM_NAMED",
-        "The project names a program that recording starts with your user's rights, so it can read every file "
-        "you can, .env included.",
+        "The project names a program that recording starts with your user's rights once this machine allows it, so "
+        "it can read every file you can, .env included.",
         "Read the program before you allow it. Allow it for one run with `decktalk build --no-spend --set "
-        "record.programs=run`, or be asked each run after `decktalk config set record.programs ask --scope machine`.",
+        "record.programs=run`, or be asked each run after `decktalk config set record.programs ask --scope machine`. "
+        "A machine whose `record.page_policy` is `untrusted` runs no program whatever `record.programs` says.",
         RaisedBy.PYTHON,
         (CHECK,),
         Severity.WARNING,

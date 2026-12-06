@@ -14,7 +14,6 @@ model does, and it arrives in the request rather than being read from the enviro
 from __future__ import annotations
 
 import base64
-import binascii
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -184,8 +183,10 @@ class ElevenLabs:
                 f"the voice answered with no audio in it. {POSSIBLY_CHARGED}", hint=CHARGE_HINT, possibly_charged=True
             )
         try:
-            return base64.b64decode(encoded)
-        except binascii.Error as unread:
+            # A lenient decode drops every character outside the alphabet, so text that is not base64 would
+            # come back as an empty or a shortened take instead of being refused.
+            return base64.b64decode(encoded, validate=True)
+        except ValueError as unread:
             raise ProviderError(
                 f"the voice answered with audio that is not base64. {POSSIBLY_CHARGED}",
                 hint=CHARGE_HINT,

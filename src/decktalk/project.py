@@ -758,8 +758,8 @@ def _read_owner(note: Path) -> tuple[int, str] | None:
     """
     try:
         text = "" if note.is_symlink() else note.read_text(encoding="utf-8")
-    except OSError:
-        # silent: an owner note that cannot be read names no owner.
+    except (OSError, UnicodeError):
+        # silent: an owner note that cannot be read, or that is not text, names no owner.
         return None
     pid, _, run = text.strip().partition(" ")
     try:

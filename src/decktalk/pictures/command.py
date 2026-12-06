@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -115,19 +117,25 @@ def run_program(
     host left in its environment does not reach it. Neither keeps it from reading a file by its
     absolute path: a program runs with the user's rights. A command that fails, outlives the
     machine's tool limit or writes no video is a `ToolError` naming `what`, and a run that is
-    cancelled while the command works stops it. `check` raises when the caller no longer wants the
-    video, such as a pool another section has halted, and stops the command the same way. `out` is
-    the draft a caller moves onto the file once this has answered, so no file is there before the
-    command runs.
+    cancelled while the command works stops it and every process it started. `check` raises when
+    the caller no longer wants the video, such as a pool another section has halted, and stops the
+    command the same way. `out` is the draft a caller moves onto the file once this has answered,
+    so no file is there before the command runs.
     """
     files = project_files(root, command)
     argv = filled([str(files[word].absolute()) if word in files else word for word in command], words)
     began = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="decktalk-program-") as scratch:
         try:
-            # The program stays in this process's group, so a Ctrl-C in the terminal still reaches it.
+            # The program leads a group of its own where the platform has them, so stopping it stops every
+            # helper it started. A Ctrl-C reaches it through this process, which stops it below.
             proc = subprocess.Popen(
-                argv, cwd=scratch, env=program_environment(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+                argv,
+                cwd=scratch,
+                env=program_environment(),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                process_group=None if sys.platform == "win32" else 0,
             )
         except OSError as cannot:
             raise ToolError(f"{what} could not start ({cannot}).") from None
@@ -135,7 +143,7 @@ def run_program(
             try:
                 said = _waited(proc, timeout, what, check)
             except BaseException:
-                proc.kill()
+                _stop(proc)
                 raise
     traced(log, what, argv, code=proc.returncode, seconds=time.monotonic() - began, said=said)
     if proc.returncode != 0:
@@ -143,6 +151,21 @@ def run_program(
     if not out.is_file():
         raise ToolError(f"{what} wrote no video at {out.name}.")
     return round(time.monotonic() - began, 3)
+
+
+def _stop(proc: subprocess.Popen[bytes]) -> None:
+    """Kill the program and every helper it started, so nothing goes on drawing a video nobody is waiting for.
+
+    A renderer such as `npx remotion` is a launcher whose work is done by the processes under it, and
+    killing the launcher alone leaves them writing the draft and holding the machine.
+    """
+    if sys.platform != "win32":
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            # silent: a group that is already gone has nothing left to stop.
+            pass
+    proc.kill()
 
 
 def _waited(proc: subprocess.Popen[bytes], timeout: float, what: str, check: Callable[[], None] | None) -> bytes:

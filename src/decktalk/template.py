@@ -44,8 +44,8 @@ SKILL_NAMES = (
 """Every skill in the wheel, in the order an author meets them."""
 
 NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-"""What a project may be called, by `init` and in `[project] name`, which is what a file name accepts on every
-platform DeckTalk runs on."""
+"""What a project may be called, by `init` and in `[project] name`: letters, digits, dots, hyphens and underscores
+after a first letter or digit, so a name is never a path, a hidden file or a flag."""
 
 RENAMED = {"gitignore": ".gitignore", "env.example": ".env.example"}
 """A packaged file whose name a working copy changes, because a dotfile in a wheel is skipped."""

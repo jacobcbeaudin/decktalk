@@ -182,11 +182,13 @@ def plan(inputs: Inputs, run: Run, only: Sequence[int] | None) -> list[Job]:
             f"no page section matches {list(only)}, so there is nothing to record.",
             hint=f"The page sections are {every}.",
         )
-    refuse_stale_cue_times(inputs, [section.number for section in chosen])
-    planned: list[Job] = []
     fps = inputs.settings.video.fps
+    lengths = {section.number: recorded_seconds(takes, section, fps) for section in chosen}
+    # A section with no span plays no cue time, so its seconds cannot refuse the sections that do.
+    refuse_stale_cue_times(inputs, [number for number, seconds in lengths.items() if seconds])
+    planned: list[Job] = []
     for section in chosen:
-        seconds = recorded_seconds(takes, section, fps)
+        seconds = lengths[section.number]
         if not seconds:
             run.note(f"Section {section.number} has no narration span yet, so it is not recorded.", level=Level.WARNING)
             continue

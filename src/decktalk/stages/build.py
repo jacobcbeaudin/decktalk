@@ -131,7 +131,7 @@ def build(
             programs.admitted(inputs.settings.record, inputs.programs(only))
         if Stage.ASSEMBLE in plan:
             require_a_drawing_page(inputs)
-        _refuse_cues_the_script_never_speaks(inputs, run, plan, only)
+        _refuse_cues_the_script_never_speaks(inputs, run, plan, only, replace_voiced=replace_voiced)
         _hold_to_ceiling(inputs, run, plan, only=only, replace_voiced=replace_voiced, replace_score=replace_score)
         film, stopped_at = _stages(inputs, run, plan, options, going, force=force)
         return run.result(
@@ -454,19 +454,24 @@ def _skipped(run: Run, stage: Stage) -> StageRun:
 
 
 def _refuse_cues_the_script_never_speaks(
-    inputs: Inputs, run: Run, plan: tuple[Stage, ...], only: Sequence[int] | None
+    inputs: Inputs, run: Run, plan: tuple[Stage, ...], only: Sequence[int] | None, *, replace_voiced: bool
 ) -> None:
     """Refuse a run that would buy its takes and then stop at `cue`, before `narrate` buys anything.
 
     The cues are resolved against the words each take would hold, which `check` does for nothing. A
     phrase the script never speaks is often put right by editing the script, and a turn bought
-    before that edit is bought again after it. A run that may not spend, or one that runs no `cue`
-    after its `narrate`, has nothing to lose by going on.
+    before that edit is bought again after it. A run that may not spend, one that runs no `cue`
+    after its `narrate`, or one whose `narrate` holds every take it needs has nothing to lose by
+    going on, and `cue` then reports every finding itself. The takes are read as `narrate` will read
+    them, so a damaged take the run was told to replace is not refused here before it is replaced.
     """
     if not run.spend or Stage.NARRATE not in plan or Stage.CUE not in plan:
         return
     wanted = selects(only)
-    states = narrate.take_states(inputs, [section for section in inputs.spoken() if wanted(section.number)])
+    spoken = [section for section in inputs.spoken() if wanted(section.number)]
+    states = narrate.take_states(inputs, spoken, replace_voiced=replace_voiced)
+    if not states.plan(spend=True).cost.buys:
+        return
     stopping = [found for found in planned_cues(inputs, states, wanted).found if run.threshold.reaches(found)]
     if stopping:
         raise InputError(

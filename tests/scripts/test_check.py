@@ -496,6 +496,35 @@ def test_a_merged_release_is_tagged_only_by_the_ci_run_of_its_own_commit() -> No
     assert steps[action]["with"]["skip-github-release"] == "${{ steps.pending.outputs.skip }}"
 
 
+JUDGED = "a" * 40
+OTHER = "b" * 40
+
+
+@pytest.mark.parametrize(
+    ("merged", "skip"),
+    [
+        pytest.param("", "false", id="no merged release waits"),
+        pytest.param(JUDGED, "false", id="the merged release is the judged commit"),
+        pytest.param(OTHER, "true", id="the merged release is another commit"),
+    ],
+)
+def test_the_pending_step_skips_the_tag_unless_ci_judged_the_merge_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, merged: str, skip: str
+) -> None:
+    """The step's own script is run against a `gh` that lists `merged`, so a script that never skips fails here."""
+    [step] = [step for step in release_jobs()["release-please"]["steps"] if step.get("id") == "pending"]
+    gh = tmp_path / "bin" / "gh"
+    gh.parent.mkdir()
+    gh.write_text(f"#!/bin/sh\nprintf '%s\\n' '{merged}'\n", encoding="utf-8")
+    gh.chmod(0o755)
+    output = tmp_path / "output"
+    monkeypatch.setenv("PATH", str(gh.parent), prepend=":")
+    monkeypatch.setenv("JUDGED", JUDGED)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    subprocess.run(["bash", "-e", "-c", step["run"]], check=True, cwd=tmp_path)
+    assert output.read_text(encoding="utf-8") == f"skip={skip}\n"
+
+
 def ancestors(jobs: dict[str, Any], name: str) -> set[str]:
     """Every job `name` waits on, directly or through another job."""
     needs = jobs[name].get("needs", [])

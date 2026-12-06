@@ -57,7 +57,7 @@ scene = "2"
 """
 
 SPAN_SECONDS = 4.0
-"""How long each section of the test project speaks for, which is what the recorder asks the page for."""
+"""How long each section of the test project speaks for."""
 
 FPS = Settings().video.fps
 """The rate the fake recorder writes at, which is the rate a project records at by default."""
@@ -940,7 +940,20 @@ def test_a_recording_made_from_cue_times_the_words_have_left_behind_is_stale(tmp
     record(Inputs.load(tmp_path, environ={}), a_run(inputs.root))
     one, two = inputs.document.recorded_sections
     assert stale_recording(Inputs.load(tmp_path, environ={}), two) is None
-    resolved(inputs, 2.0)
+    # The cue times keep the stamp of the row they were resolved from, and the row now asks for another phrase.
+    moved = {"sections": {"2": {"cues": [{"id": "2.1:open", "phrase": "y"}]}}}
+    (tmp_path / "cues.json").write_text(json.dumps(moved), encoding="utf-8")
     again = Inputs.load(tmp_path, environ={})
     assert stale_recording(again, one) is None
     assert stale_recording(again, two) == ("Section 2 has cue times resolved before its words or its cues last changed")
+
+
+def test_a_section_with_no_take_never_refuses_the_sections_that_have_one(tmp_path: Path, driven: Driven) -> None:
+    """Section two has a cue and no take, so its seconds are stale, and the run skips it whatever they say."""
+    inputs = a_project(tmp_path, takes=False)
+    write_takes(inputs, a_take(1, seconds=SPAN_SECONDS, voiced=False))
+    (tmp_path / "cues.json").write_text(json.dumps(CUED), encoding="utf-8")
+    resolved(inputs, 2.0)
+    result = record(Inputs.load(tmp_path, environ={}), a_run(inputs.root))
+    assert [row.section for row in result.sections] == [1]
+    assert [Q.SCENE.value + "=1" in url for url in driven.urls] == [True]

@@ -350,6 +350,15 @@ def test_a_run_that_was_killed_before_it_closed_is_not_listed(tmp_path: Path) ->
     assert status(inputs, a_run(tmp_path)).runs == ()
 
 
+def test_an_owner_note_that_is_not_text_names_no_run(tmp_path: Path) -> None:
+    """The note is a file in the build directory like any other, and a report never fails over one it cannot read."""
+    inputs = a_project(tmp_path)
+    in_record(inputs, "other")
+    inputs.workspace.owner_path.write_bytes(b"\xff\xfe 4242")
+    with FileLock(inputs.workspace.lock_path):
+        assert status(inputs, a_run(tmp_path)).runs == ()
+
+
 def test_a_killed_run_is_not_listed_beside_the_run_that_took_the_build_directory_after_it(tmp_path: Path) -> None:
     inputs = a_project(tmp_path)
     in_record(inputs, "killed")

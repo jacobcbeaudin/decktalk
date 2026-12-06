@@ -55,8 +55,11 @@ reports.
 PLACEHOLDER_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 """What an unfilled blank such as `[NUMBER]` looks like, which has a rule of its own."""
 
-BRACKET_RE = re.compile(r"\[([^\]\n]*)\](\()?")
-"""One bracketed span, with the opening parenthesis that would make it a markdown link."""
+BRACKET_RE = re.compile(r"\[([^\]\n]*)\](\([^)]*\))?")
+"""One bracketed span, with the parenthesised target that makes it a markdown link the parser strips.
+
+A bracket followed by a parenthesis that never closes is no link, so the parser leaves it in the spoken text.
+"""
 
 BRACE_RE = re.compile(r"[{}]")
 """A brace the voice reads out as a word, which no script may send."""

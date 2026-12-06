@@ -270,7 +270,7 @@ def _providers(inputs: Inputs, run: Run, plan: NarratePlan) -> dict[str, SpeechP
 
 
 def _refuse_unfilled_blanks(inputs: Inputs, sending: Sequence[TakePlan]) -> None:
-    """Refuse a run that would buy a take of a turn that still holds an unfilled blank, before the price is asked for.
+    """Refuse a run that would buy a take of a turn that still holds an unfilled blank, before its price is approved.
 
     The voice reads a blank's name out, and filling the blank changes the turn's text, so a take bought
     with one in it is paid for twice. A voice that bills nothing costs nothing to ask again, so its turn

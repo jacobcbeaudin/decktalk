@@ -213,17 +213,6 @@ exit = 1
 stream = "both"
 grep = "^\\S+: [A-Z_]+ |^  fix|^Found"
 
-[doctor-empty-cache-fix]
-page = "docs/agents/json.mdx"
-what = "DECKTALK_TOOLS_CACHE_DIR=<an empty folder> decktalk doctor --json, the ffmpeg finding's fix"
-env = { DECKTALK_TOOLS_CACHE_DIR = "{empty}" }
-init = false
-run = [["doctor", "--json"]]
-exit = 1
-stream = "stdout"
-fence = "json"
-key = "findings.1.fix"
-
 # ---- a project file the loader refuses or reads past -------------------------------------------
 
 [machine-key-in-project]

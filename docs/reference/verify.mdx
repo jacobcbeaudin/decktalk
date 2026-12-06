@@ -477,7 +477,7 @@ of its own.
 | `film` | string | The film this call measured, relative to the project. |
 | `film_seconds` | number | How long that film runs. |
 | `starts[]` | array | One object per section the film plays, with `section`, `at_seconds` for where the frame was read and `luma` for its brightest pixel. |
-| `cuts[]` | array | One object per section with a take, with `section`, `at_seconds` for where its narration ends in the film, `speech_dbfs` for the level in the window before it and `step_dbfs` for the jump across it. |
+| `cuts[]` | array | One object per section with a take, with `section`, `at_seconds` for where its narration ends in the film, `speech_dbfs` for the loudest any of its takes still sounds in the window after its own sound end and `step_dbfs` for the jump across it. |
 | `seams[]` | array | One object per assembled section that sets `seamless`, with `section`, `at_seconds` and `drift_seconds`. |
 | `cues[]` | array | One object per cue, with the columns of the printed table plus `change_percent` and `skipped`. |
 | `motions[]` | array | One object per measured landing, with `section`, `cue`, `kind`, `spoken`, `shown` and `offset_seconds`, in film order. |

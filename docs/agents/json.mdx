@@ -460,16 +460,6 @@ deck declares two moments `cues.json` does not list.
 }
 ```
 
-**`kind: "command"`** runs a command. Its `command` array is the whole argv, one argument per
-element, so a caller hands it straight to a subprocess with no shell. This one comes from
-`decktalk doctor --json` on a machine whose cache holds none of the tools, which raises one such
-fix for each of Chromium, ffmpeg and ffprobe.
-
-{/* sample: doctor-empty-cache-fix, DECKTALK_TOOLS_CACHE_DIR=<an empty folder> decktalk doctor --json, the ffmpeg finding's fix */}
-```json
-null
-```
-
 `--fix` applies every safe fix a command found, `--no-fix` applies none, and an unsafe or display
 fix is printed either way and never applied. It is on `doctor`, `check` and `build`. In the library
 the same call is `Project.apply(finding)`, which takes `unsafe=True` to reach an unsafe fix and
@@ -497,7 +487,7 @@ made. The error object carries `code`,
 `message`, `hint`, `location` and `docs`. `hint` is the smallest next action, or null: the whole command that clears a refusal, or how to report a bug.
 `location` is the same five-key object a finding carries, or null. `message` never carries the value
 of a secret. [Error codes](/reference/cli#error-codes) lists every code with its exit, and each code
-has a page of its own, such as [`NOT_BUILT`](/reference/errors#NOT_BUILT).
+has a row on one page, such as [`NOT_BUILT`](/reference/errors#NOT_BUILT).
 [Exit codes](/reference/cli#exit-codes) is the one table of what each exit means.
 
 The rule an agent follows is one line. A non-zero exit with `error` null is a finding, so read
@@ -607,4 +597,4 @@ for finding in result.findings:
 - [CLI](/reference/cli) for every command, flag, error code and finding code.
 - [Reference card](/reference/card) for the whole contract on one page.
 - [Python API](/reference/python-api) for the library that returns these same objects.
-- [Configuration](/reference/configuration) for every settings key an edit fix can name in its `key`.
+- [Configuration](/reference/configuration) for every settings key a finding's verdict moves with.

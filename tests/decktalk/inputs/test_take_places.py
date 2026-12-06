@@ -722,6 +722,9 @@ def test_a_takes_write_failure_while_replacing_over_the_stores_first_pair_leaves
         voice(places(workspace), Voice(audio=b"SECOND"), Witnessed(), replacing=True, section=2)
     assert "no other place kept it" not in str(refused.value)
     assert (store_of(workspace) / take_file(DIGEST, TAKE_SUFFIX)).read_bytes() == b"SECOND"
+    said = ProviderWords.read(store_of(workspace) / words_file(DIGEST))
+    assert said is not None
+    assert (said.words, said.audio) == (WORDS, AudioPrint.of(b"SECOND", suffix=TAKE_SUFFIX))
     assert (store_of(workspace) / "rejected" / take_file(f"{DIGEST}.1", TAKE_SUFFIX)).read_bytes() == b"FIRST"
 
 

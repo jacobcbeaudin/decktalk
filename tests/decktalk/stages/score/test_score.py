@@ -1089,6 +1089,25 @@ def test_a_replace_stopped_inside_the_music_keeps_the_part_it_had_just_bought(
     assert [request.part for request in rest.music_requests] == [2]
 
 
+@pytest.mark.usefixtures("fake_ffmpeg")
+def test_a_replaced_sound_that_cannot_be_measured_is_not_bought_again_by_the_run_that_finishes(
+    tmp_path: Path, service: FakeService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The replacing run paid for the sound and recorded it, so marking it unfinished would buy it a third time."""
+
+    def unreadable(_path: Path) -> float:
+        raise ToolError("ffprobe could not read the file.")
+
+    inputs = an_inputs(tmp_path, EFFECT)
+    score(inputs, a_run(tmp_path, spend=True))
+    monkeypatch.setattr(ffmpeg, "probe_duration", unreadable)
+    with pytest.raises(ToolError) as stopped:
+        score(inputs, a_run(tmp_path, spend=True), replace_score=True)
+    assert (stopped.value.hint or "").endswith(stage.RESUME_A_REPLACE)
+    assert len(service.sounds) == 2
+    assert not stage.price(inputs).buys
+
+
 @dataclass
 class Unreachable(FakeService):
     """A sound service no request ever reaches, as when the machine is offline."""
@@ -1136,6 +1155,13 @@ def test_an_effect_named_as_the_music_or_the_bed_is_refused(tmp_path: Path, name
 def test_two_items_written_to_one_file_are_refused(tmp_path: Path, out: str) -> None:
     toml = TOML.replace('prompt = "a bright chime"', f'prompt = "a bright chime"\nout = "{out}"')
     with pytest.raises(InputError, match=f"are both written to {out}"):
+        stage.plan_items(an_inputs(tmp_path, toml))
+
+
+def test_music_written_onto_one_of_its_own_parts_is_refused(tmp_path: Path) -> None:
+    """The join would write the whole piece over a part that was bought, which no later join could read again."""
+    toml = TOML.replace('prompt = "warm strings"', 'prompt = "warm strings"\nout = "score/music-part1.mp3"')
+    with pytest.raises(InputError, match=r"the music is written to score/music-part1.mp3, .* one of its parts"):
         stage.plan_items(an_inputs(tmp_path, toml))
 
 

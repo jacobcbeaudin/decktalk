@@ -38,3 +38,4 @@ def test_every_page_front_matter_reads_back_as_a_title_and_a_description() -> No
     for path in (build_code_pages.ERRORS, build_code_pages.FINDINGS):
         front = yaml.safe_load(build_code_pages.documents()[path].split("---\n")[1])
         assert set(front) == {"title", "description"}, path.name
+        assert all(isinstance(value, str) and value.strip() for value in front.values()), path.name
