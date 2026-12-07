@@ -232,7 +232,7 @@ The digest of a voiced take is taken over exactly these, joined by newlines in t
 | `voice` | Two voices reading one sentence are two different takes. The voice id is a published name rather than a secret, so it is written into the file a reader can see. |
 | `model` | A model changes how the same words are read. |
 | `output_format` | The bytes asked for, in the format the provider declares, such as `[elevenlabs] output_format`. |
-| `settings` | The take identity the provider declares, `[voices.NAME] speed` and its own fields such as `[elevenlabs] stability`, as compact JSON with its keys sorted. |
+| `settings` | The take identity the provider declares, `[voices.NAME] speed` and its own fields such as `[elevenlabs] stability`, as JSON on one line with its keys sorted. |
 | `text` | The exact text sent to the voice, with its pause tags. |
 
 Every input but `text` refuses a newline before anything is sent, and `text` comes last, so the
@@ -555,7 +555,7 @@ Beside them is `ledger.json`, which is what this project has already bought.
 | `items[].file` | The audio this request produced, project-relative. |
 | `items[].seconds` | How long that audio runs, or null when unmeasured. |
 | `items[].parts` | The digest of each music part, in the order they are joined, and empty for a single request. A part still to buy is the empty string in the row of a piece that is not finished. |
-| `items[].request` | The request body as compact JSON with its keys sorted, so a reader sees what was asked for. |
+| `items[].request` | The request body as JSON on one line with its keys sorted, so a reader sees what was asked for. |
 
 Every request is paid for, so the one question this file answers is whether the audio on disk was
 made from the request the project asks for now. A row whose digest still matches is kept rather than

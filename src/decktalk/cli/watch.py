@@ -67,8 +67,11 @@ def loop(
             if not changed:
                 continue
             project = project.reload()
-            built = _once(session, project, skip=skip, only=_touched(project, changed) or only, force=force)
+            # The stale takes are read before the rebuild, because the rebuild's unpaid narrate
+            # replaces a stale take's index row with a placeholder's and the take then reads as
+            # a placeholder.
             _stale(session, project)
+            built = _once(session, project, skip=skip, only=_touched(project, changed) or only, force=force)
     except (KeyboardInterrupt, Cancelled) as stopped:
         # silent: an interrupt is how a person ends the watch loop, and one that lands in a build's
         # narrate arrives as `Cancelled`.

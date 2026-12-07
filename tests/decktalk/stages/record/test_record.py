@@ -33,7 +33,7 @@ from decktalk.settings import PROJECT_FILE, Settings
 from decktalk.stages import page_seconds
 from decktalk.stages.cue import cue
 from decktalk.stages.narrate import narrate
-from decktalk.stages.record import LogSink, plan, pool, record, stale_recording
+from decktalk.stages.record import LogSink, TurnText, plan, pool, record, stale_recording
 from decktalk.stages.status import status
 from support.logs import decisions
 from support.pages import TWO_SCENE_PAGE, a_report
@@ -463,6 +463,28 @@ def test_one_rule_decides_whether_a_recording_still_stands(tmp_path: Path) -> No
     assert stale_recording(inputs, section) is None
     (tmp_path / "deck" / "index.html").write_text(TWO_SCENE_PAGE.replace("one</p>", "one more</p>"), encoding="utf-8")
     assert "changed since it was recorded" in (stale_recording(Inputs.load(tmp_path, environ={}), section) or "")
+
+
+@pytest.mark.usefixtures("driven")
+def test_a_lead_edited_since_the_narration_is_stale_as_the_script_has_it(tmp_path: Path) -> None:
+    """`status` said nothing was stale after a `lead_seconds` edit, and the build then recorded the
+    section again, because the take index kept the old lead until narrate ran."""
+    inputs = a_project(tmp_path, extra="\n[narration]\nlead_seconds = 0.0\ntail_seconds = 0.0\n")
+    section = inputs.document.page_sections[0]
+    record(inputs, a_run(inputs.root))
+    takes = inputs.takes()
+    assert takes is not None
+    script = [TurnText(row.turn, row.spoken, row.voice) for row in takes.turns_of(section.number)]
+    assert stale_recording(inputs, section, script) is None
+    config = tmp_path / "decktalk.toml"
+    config.write_text(
+        config.read_text(encoding="utf-8").replace("lead_seconds = 0.0", "lead_seconds = 1.25"), encoding="utf-8"
+    )
+    edited = Inputs.load(tmp_path, environ={})
+    assert stale_recording(edited, section, script) == (
+        "Section 1: its lead_seconds or its tail_seconds changed since it was narrated"
+    )
+    assert stale_recording(edited, section) is None
 
 
 def test_sections_recorded_at_once_come_back_in_order_with_their_own_pair_of_lines(

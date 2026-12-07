@@ -154,6 +154,21 @@ def test_a_film_handed_over_without_its_recording_logs_is_refused(assembled: Cal
     assert refused.value.hint is not None and "decktalk record" in refused.value.hint
 
 
+def test_a_refusal_for_several_missing_logs_counts_them_in_its_grammar(assembled: Callable[..., Inputs]) -> None:
+    """One sentence names every missing log, so its nouns and verbs agree with how many there are."""
+    inputs = assembled(CUES)
+    inputs.workspace.recording_log("02").unlink()
+    with pytest.raises(NotBuiltError, match="plays section 2 as recorded, and build/recordings/02.json is not there"):
+        measure(inputs)
+    inputs.workspace.recording_log("01").unlink()
+    with pytest.raises(NotBuiltError) as refused:
+        measure(inputs)
+    assert str(refused.value).startswith(
+        "the film plays sections 1 and 2 as recorded, and build/recordings/01.json and build/recordings/02.json "
+        "are not there, so verify would repeat none of their recordings' findings and measure none of their motion."
+    )
+
+
 def test_a_section_that_played_black_needs_no_recording_log(assembled: Callable[..., Inputs]) -> None:
     """Nothing was recorded for a section the film filled with black, so there is nothing of it to repeat."""
     inputs = assembled(CUES)

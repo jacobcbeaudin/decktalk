@@ -204,8 +204,9 @@ class Transition:
         "How long a dip to black lasts, rounded to whole frames so a fade never ends part way through one.",
         unit="seconds",
         bounds=Bounds(gt=0, le=1),
-        hazard=f"{ZERO_FADE_HAZARD} Write `dips = []` for straight cuts. A dip longer than "
-        "`verify.after_dip_seconds` is still dark on the frame the start check reads.",
+        hazard=f"{ZERO_FADE_HAZARD} Write `dips = []` for straight cuts. Where a section fades in from "
+        "the cut, which a clip section does and every other section does when `page_fades_in` is false, a "
+        "dip longer than `verify.after_dip_seconds` is still dark on the frame the start check reads.",
         see_also=("verify.after_dip_seconds",),
     )
     page_fades_in: bool = True
@@ -491,11 +492,35 @@ def parse_section(top: Table, raw: dict[str, Any], index: int, notes: list[str])
             hint="Move the page into a directory of its own, such as deck/index.html, and name that path.",
         )
     params_raw = t.get_table("params") or {}
+    refuse_unread_params(t, params_raw)
     scene = raw.get("scene", number)
     if isinstance(scene, bool) or not isinstance(scene, (int, str)):
         raise InputError(f"{t.where}: 'scene' must be a number or a string")
     params = {str(k): str(v) for k, v in params_raw.items()}
     return fill(t, PageSection, number=number, page=page, scene=str(scene), params=params)
+
+
+def refuse_unread_params(t: Table, params: dict[str, Any]) -> None:
+    """Refuse a section's param that names a query key no page reads, at the line that wrote it.
+
+    The key is judged where the project file is read, so `check` refuses it before any stage runs
+    rather than leaving it to the first stage that builds a page address, which comes after the
+    narration is bought.
+    """
+    known = sorted(key.value for key in Q)
+    unknown = sorted(str(name) for name in params if str(name) not in known)
+    if not unknown:
+        return
+    line = None
+    if t.text:
+        # A key under a `[section.params]` header or written dotted is found by its own name. A key
+        # inside an inline table shares the line of `params`, which is counted by section.
+        line = locate(t.text, f"section.params.{unknown[0]}") or locate(t.text, "section.params", item=t.item)
+    raise InputError(
+        f"{t.where}: 'params' names {', '.join(unknown)}, which no DeckTalk page reads.",
+        hint=f"The query keys a page reads are {', '.join(known)}.",
+        location=Location(where=f"{t.where} params", file=t.path, line=line) if t.path else None,
+    )
 
 
 def command_words(raw: object, where: str, key: str) -> tuple[str, ...]:

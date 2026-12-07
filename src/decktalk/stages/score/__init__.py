@@ -118,7 +118,7 @@ class Planned:
 
     @property
     def request(self) -> str:
-        """What was asked for, as compact JSON with its keys sorted, which the ledger keeps for a reader."""
+        """What was asked for, as JSON on one line with its keys sorted, which the ledger keeps for a reader."""
         return json.dumps(self.bodies[0] if len(self.bodies) == 1 else list(self.bodies), sort_keys=True)
 
 

@@ -62,6 +62,22 @@ _STARTING = threading.Lock()
 """Held while a driver starts, because the driver copies this process's environment as it starts."""
 
 
+DRIVER_HINT = (
+    "A program that runs an asyncio loop calls DeckTalk from a worker thread, as with asyncio.to_thread. "
+    "Otherwise the playwright package is not whole, so install DeckTalk again."
+)
+"""What to do about a driver that did not start, which names both causes because the reason names only one."""
+
+NETWORK_HINT = "Check the network, then run `decktalk install`."
+"""What to do about a fetch that failed where nothing but the download could have."""
+
+PASSWORD_HINT = (
+    "Installing Chromium's system libraries needs root. Run `decktalk install` as root or where sudo can ask "
+    "for your password, or install the libraries yourself. If the password was given, check the network."
+)
+"""What to do about a fetch that failed after asking for the system libraries, which a refused password also fails."""
+
+
 def browsers_in(cache: Path) -> Path:
     """The directory Playwright keeps its browsers in for a machine whose tool cache is `cache`."""
     return cache / BROWSERS_DIR
@@ -81,6 +97,10 @@ def driver(browsers: Path) -> Generator[Playwright]:
     start, under a lock so two starts cannot see each other's value, and is put back as it was once
     the driver has its copy. The driver is looked up on `playwright.sync_api` when it starts, which
     is the one seam a test replaces it through.
+
+    A driver that will not start is a `TOOL` refusal. Playwright refuses its sync driver on a
+    thread that runs an asyncio loop, and a driver whose node cannot run fails with a plain
+    exception, so every failure of the start is caught and none reaches the caller as a bug.
     """
     with ExitStack() as stack:
         with _STARTING:
@@ -88,6 +108,9 @@ def driver(browsers: Path) -> Generator[Playwright]:
             os.environ[BROWSERS_VARIABLE] = str(browsers)
             try:
                 started = stack.enter_context(sync_api.sync_playwright())
+            except Exception as exc:
+                reason = (str(exc).strip().splitlines() or [type(exc).__name__])[0]
+                raise ToolError(f"Playwright's driver did not start ({reason}).", hint=DRIVER_HINT) from exc
             finally:
                 if held is None:
                     del os.environ[BROWSERS_VARIABLE]
@@ -160,6 +183,11 @@ def follow(said: Iterable[bytes], kept: list[bytes]) -> None:
             announce(part, total * int(counted["percent"]) // 100, total)
 
 
+def _is_root() -> bool:
+    """True when this process is root, which installs system libraries without a password."""
+    return hasattr(os, "geteuid") and os.geteuid() == 0
+
+
 def fetch_chromium(*, env: Mapping[str, str], with_deps: bool = False) -> None:
     """Run `playwright install chromium` for this machine, raising a ToolError when it fails.
 
@@ -175,12 +203,19 @@ def fetch_chromium(*, env: Mapping[str, str], with_deps: bool = False) -> None:
     nothing in the library prints, and its last lines are the reason a failed fetch gives.
 
     The download is announced before it starts, and each part of it is then announced with the size
-    and the progress Playwright's installer prints, as `follow` reads them. A fetch that runs past
+    and the progress Playwright's installer prints, as `follow` reads them. A fetch `with_deps`
+    announces nothing until the installer names its first download, because the installer asks for
+    the password first and a progress line open on the terminal would be redrawn over the prompt.
+    A failure of such a fetch gives the hint about the password, because a refused password fails
+    it before anything is downloaded, unless the process is root, which is asked for none. A fetch that runs past
     `FETCH_TIMEOUT_SECONDS` is stopped and refused, so a stalled mirror cannot hold a build forever.
     The call is traced like every tool call, with its command, exit code, time and last lines.
     """
     installer = {**env, BROWSERS_VARIABLE: str(browsers_dir())}
-    announce(TOOL, 0, None)
+    if with_deps:
+        log.info("Installing Chromium's system libraries, which may ask for your password.")
+    else:
+        announce(TOOL, 0, None)
     cmd = [sys.executable, *INSTALL_ARGS, *([WITH_DEPS] if with_deps else [])]
     started = time.monotonic()
     # The installer's output is followed on a thread, in a copy of this context, because a thread
@@ -202,7 +237,7 @@ def fetch_chromium(*, env: Mapping[str, str], with_deps: bool = False) -> None:
         )
         raise ToolError(
             f"playwright install ran for longer than {FETCH_TIMEOUT_SECONDS} seconds, so it was stopped.",
-            hint="Check the network, then run `decktalk install`.",
+            hint=NETWORK_HINT,
         ) from exc
     reader.join()
     said = b"".join(kept)
@@ -210,5 +245,5 @@ def fetch_chromium(*, env: Mapping[str, str], with_deps: bool = False) -> None:
     if code != 0:
         raise ToolError(
             f"playwright install failed: {tail(said)}",
-            hint="Check the network, then run `decktalk install`.",
+            hint=PASSWORD_HINT if with_deps and not _is_root() else NETWORK_HINT,
         )

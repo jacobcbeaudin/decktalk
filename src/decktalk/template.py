@@ -149,6 +149,9 @@ def write_project(target: Path, *, name: str, example_name: str | None, skills: 
 def write_skills(root: Path) -> tuple[Path, ...]:
     """Write every packaged skill into the project's own skills directory, with the link beside it.
 
+    What comes back is every file written and then the link, so the count a caller prints is a
+    count of files and never of folders.
+
     A project keeps one folder of skills and the second harness's folder is a link to it, so a
     second harness needs no second copy. A skill folder that is already there is replaced, because
     the packaged skills are the only source there is.
@@ -160,7 +163,7 @@ def write_skills(root: Path) -> tuple[Path, ...]:
         destination = target / source.name
         shutil.rmtree(destination, ignore_errors=True)
         shutil.copytree(source, destination)
-        written.append(destination)
+        written.extend(found for found in sorted(destination.rglob("*")) if found.is_file())
     written.append(_link(root))
     return tuple(written)
 

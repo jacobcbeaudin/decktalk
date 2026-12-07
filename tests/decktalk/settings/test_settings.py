@@ -178,6 +178,13 @@ class TestTheRecordEveryKeyCarries:
     def test_every_hazard_is_a_whole_sentence_with_no_dash(self, key: Key) -> None:
         assert key.hazard is None or (key.hazard.endswith(".") and "—" not in key.hazard)
 
+    def test_the_click_limit_s_hazard_states_the_mp3_frame_at_the_default_sample_rate(self) -> None:
+        """An mp3 frame is 1152 samples, so how long it lasts is the sample rate's to say and not a constant."""
+        frame_ms = 1152 * 1000 // BY_ID["audio.sample_rate"].default
+        hazard = BY_ID["verify.av_offset_max_ms"].hazard
+        assert hazard is not None
+        assert f"about {frame_ms} milliseconds" in hazard
+
     @pytest.mark.parametrize("key", KEYS, ids=lambda key: key.id)
     def test_every_see_also_and_every_requires_resolves(self, key: Key) -> None:
         for name in key.see_also:

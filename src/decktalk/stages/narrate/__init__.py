@@ -87,6 +87,7 @@ from decktalk.logs import cache_decision
 from decktalk.machine.run import Run
 from decktalk.pipeline import Outcome, Stage
 from decktalk.results import Cost, NarrateResult, SectionTake, TakeOutcome, counted
+from decktalk.settings import PROJECT_FILE
 from decktalk.speech import Speech, SpeechProvider, canonical_text
 from decktalk.stages import selects
 from decktalk.stages.narrate.align import Unaligned, before_narrate, time_takes
@@ -434,17 +435,28 @@ def _take_missing(
 
 
 def _targets(inputs: Inputs, only: Sequence[int] | None) -> list[ScriptSection]:
-    """The spoken sections this run works on, with the whole script checked before any of them."""
+    """The spoken sections this run works on, with the whole script checked before any of them.
+
+    A project whose every section is a clip is refused apart from a selection that matches nothing,
+    because the film is cut on a joined narration and no selection could have named a section to speak.
+    """
     sections = inputs.script()
     out_of_order = ascending(sections)
     if out_of_order is not None:
         raise InputError(f"{out_of_order.what}.", hint=out_of_order.hint, location=at(inputs.script_path, inputs.root))
     where = inputs.relative(inputs.script_path).as_posix()
     check_script(where, inputs.script_path.read_text(encoding="utf-8"), tuple(inputs.voices))
+    every = [section.number for section in inputs.spoken()]
+    if not every:
+        raise InputError(
+            "the project has no spoken section, so there is nothing to narrate.",
+            hint=f"Add a [[section]] with a page or a render_command to {PROJECT_FILE}, and its words "
+            f"under its own heading in {where}. A film of clips alone cannot be built.",
+            location=at(inputs.script_path, inputs.root),
+        )
     wanted = selects(only)
     spoken = [section for section in inputs.spoken() if wanted(section.number)]
     if not spoken:
-        every = [section.number for section in inputs.spoken()]
         raise InputError(
             f"no spoken section matches {list(only or ())}, so there is nothing to narrate.",
             hint=f"The spoken sections are {every}.",

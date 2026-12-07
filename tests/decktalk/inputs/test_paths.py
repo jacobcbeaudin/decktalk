@@ -19,6 +19,14 @@ def test_a_path_under_the_project_is_published_relative_to_it(tmp_path: Path) ->
     assert relative(tmp_path / "deck" / "index.html", tmp_path) == Path("deck/index.html")
 
 
+def test_a_link_inside_the_project_is_published_under_its_own_name(tmp_path: Path) -> None:
+    """A reader opens the link the run wrote, and the place it points to is a second name for something else."""
+    (tmp_path / ".agents" / "skills").mkdir(parents=True)
+    (tmp_path / ".claude").mkdir()
+    link(tmp_path / ".claude" / "skills", tmp_path / ".agents" / "skills")
+    assert relative(tmp_path / ".claude" / "skills", tmp_path) == Path(".claude/skills")
+
+
 def test_a_path_outside_the_project_is_published_as_it_is(tmp_path: Path) -> None:
     """A relative path with a step back up it names nothing a reader can open."""
     outside = tmp_path.parent / "elsewhere" / "take.mp3"

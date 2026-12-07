@@ -50,7 +50,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from decktalk.artifacts import RecordingChecks, RecordingLog, UnreadableCache, UnreadablePaidRecord
+from decktalk.artifacts import RecordingChecks, RecordingLog, Take, UnreadableCache, UnreadablePaidRecord
 from decktalk.errors import STOPS, InputError, NotBuiltError, ToolError
 from decktalk.events import Level, SectionDone, SectionStart, Unit
 from decktalk.files import drafted
@@ -142,8 +142,8 @@ def stale_recording(inputs: Inputs, section: RecordedSection, script: Sequence[T
     The reason names the parts that moved, such as the words of one turn or the markup of the
     section's own scene, and never a list of everything that could have. `script` gives the turns'
     text and voice as the script has them, which `status` passes so a turn edited since its take was
-    made is named before narrate has run. Without it the turns are their takes, which is what a
-    `record` run plays.
+    made is named before narrate has run, and so is a lead or a tail edited since. Without it the
+    turns are their takes, which is what a `record` run plays.
     """
     takes = inputs.takes()
     seconds = recorded_seconds(takes, section, inputs.settings.video.fps) if takes is not None else 0.0
@@ -155,6 +155,8 @@ def stale_recording(inputs: Inputs, section: RecordedSection, script: Sequence[T
         # The recording matches the seconds on disk, and those seconds may belong to a narration before.
         if inputs.stale_cue_sections([section.number]):
             return f"Section {section.number} has cue times resolved before its words or its cues last changed"
+        if script is not None and takes is not None and _placed_before(inputs, takes.turns_of(section.number)):
+            return f"Section {section.number}: its lead_seconds or its tail_seconds changed since it was narrated"
         return None
     if not job.out.exists():
         return f"Section {section.number} has no recording"
@@ -163,6 +165,19 @@ def stale_recording(inputs: Inputs, section: RecordedSection, script: Sequence[T
     if job.previous.checks is None:
         return f"Section {section.number} was stopped before its recording was measured"
     return f"Section {section.number}: {said(job.moved)} changed since it was recorded"
+
+
+def _placed_before(inputs: Inputs, held: Sequence[Take]) -> bool:
+    """Whether a section's takes were placed under another lead or tail than its settings name now.
+
+    The take index carries the lead and the tail narrate last placed, and the recording's length is
+    read from it, so an edit to either is invisible in the index until narrate runs again. A build
+    narrates before it records, so the question is asked of the settings.
+    """
+    if not held:
+        return False
+    number = held[0].section
+    return (held[0].lead_seconds, held[-1].tail_seconds) != (inputs.lead_seconds(number), inputs.tail_seconds(number))
 
 
 def plan(inputs: Inputs, run: Run, only: Sequence[int] | None) -> list[Job]:

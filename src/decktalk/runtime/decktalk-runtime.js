@@ -1006,7 +1006,7 @@
     console.warn(`${CONSOLE_PREFIX}: ${row.message}`);
   }
   function same(a, b) {
-    return a.code === b.code && a.slide === b.slide && a.cue === b.cue && a.attr === b.attr;
+    return a.code === b.code && a.slide === b.slide && a.cue === b.cue && a.attr === b.attr && a.message === b.message;
   }
   function warnings() {
     return recorded;
