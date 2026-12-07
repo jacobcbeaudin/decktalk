@@ -28,6 +28,7 @@ from decktalk.results import (
     DoctorResult,
     ErrorResult,
     InstalledTool,
+    KeySource,
     Layer,
     ProviderKey,
     Result,
@@ -189,7 +190,7 @@ Found 1 finding, 1 error.
 
 Python    python15
 Platform  platform16
-API key   provider17 variable18 missing
+API key   provider17 variable18 missing, read from the environment
 2.1:formula: CUE_OFF It lands 340 ms late.
 Found 1 finding, 1 error.
 """,
@@ -620,7 +621,15 @@ def test_the_words_of_a_dialogue_are_headed_by_each_turn_and_its_voice() -> None
 def test_doctor_says_one_line_per_key() -> None:
     keys = (ProviderKey(provider="elevenlabs", variable="ELEVENLABS_API_KEY", state=ApiKeyState.MISSING),)
     shown = recorded(sample(DoctorResult).model_copy(update={"api_keys": keys}))
-    assert "API key   elevenlabs ELEVENLABS_API_KEY missing" in shown
+    assert "API key   elevenlabs ELEVENLABS_API_KEY missing\n" in shown
+
+
+def test_doctor_says_where_a_run_would_read_a_key_it_found() -> None:
+    held = ProviderKey(
+        provider="elevenlabs", variable="ELEVENLABS_API_KEY", state=ApiKeyState.SET, source=KeySource.DOTENV
+    )
+    shown = recorded(sample(DoctorResult).model_copy(update={"api_keys": (held,)}))
+    assert "API key   elevenlabs ELEVENLABS_API_KEY set, read from the project's .env" in shown
 
 
 # ---- a table in a pipe ---------------------------------------------------------------------------

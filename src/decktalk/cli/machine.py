@@ -1,8 +1,10 @@
 """The three commands about this computer: writing a project, fetching the toolchain and reporting.
 
 None of the three opens a project, because there is nothing to open until `init` returns and because
-`install` and `doctor` are about the machine whatever project a caller is standing in. They still
-open a run, so `--events` is not silent through the two commands that download two hundred megabytes.
+`install` and `doctor` are about the machine. `doctor` still names the project directory it was run
+for, because a run there reads that project's `.env`, and a key reported missing that a run would
+find sends an author looking for a problem they do not have. They still open a run, so `--events`
+is not silent through the two commands that download two hundred megabytes.
 """
 
 from __future__ import annotations
@@ -140,18 +142,20 @@ def doctor(
 ) -> DoctorResult:
     """Report what is installed and what a run would use.
 
-    It reports the machine where `status` reports the project. On a terminal it names what is
-    missing and then offers to fetch it once.
+    It reports the machine where `status` reports the project. Run in a project directory, it counts
+    an API key the project's .env holds, and says where each key would be read from, never the key.
+    On a terminal it names what is missing and then offers to fetch it once.
     """
     session = sessions.of(ctx)
+    project = session.flags.project
     with session.watching(session.machine.events):
-        reported = session.machine.doctor(threshold=session.threshold, cancel=session.cancel)
+        reported = session.machine.doctor(threshold=session.threshold, cancel=session.cancel, project=project)
     if reported.findings and session.approve(fix, "Fetch what is missing now?", default=True):
         # The fetch runs in this process, because a `python -m decktalk` child started where the
         # caller stands would import whatever the project it stands in calls decktalk.
         with session.watching(session.machine.events):
             session.machine.install(cancel=session.cancel)
-            return session.machine.doctor(threshold=session.threshold, cancel=session.cancel)
+            return session.machine.doctor(threshold=session.threshold, cancel=session.cancel, project=project)
     return reported
 
 

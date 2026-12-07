@@ -9,6 +9,7 @@ import socket
 import sys
 import threading
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -26,8 +27,8 @@ from decktalk.media import ffmpeg as ffmpeg_module
 from decktalk.media.environment import child_environment
 from decktalk.media.ffmpeg import bound_tools
 from decktalk.project import open as open_project
-from decktalk.results import ApiKeyState, BillingBasis, ClipResult, CueResult
-from decktalk.settings import BY_ID, ToolsConfig
+from decktalk.results import ApiKeyState, BillingBasis, ClipResult, CueResult, KeySource
+from decktalk.settings import BY_ID, PROJECT_FILE, ToolsConfig
 from decktalk.speech import ALIGNER, ALIGNERS, DECLARED, AlignerContext, SpeechContext
 from decktalk.stages.narrate.plan import speech_provider
 from decktalk.toolchain import chromium_fetch
@@ -246,6 +247,42 @@ def test_doctor_reports_the_key_of_every_shipped_provider_that_needs_one(tmp_pat
     assert [(key.provider, key.variable, key.state) for key in keys] == [
         ("elevenlabs", "ELEVENLABS_API_KEY", ApiKeyState.MISSING)
     ]
+
+
+SECRET = "sk_a_value_that_must_never_be_reported"
+
+
+def test_doctor_counts_a_key_the_project_env_file_holds_and_says_where_a_run_would_read_it(tmp_path: Path) -> None:
+    """Narrate reads the project's `.env`, so a key it holds is not missing, and the report never carries the value."""
+    (tmp_path / PROJECT_FILE).write_text("", encoding="utf-8")
+    (tmp_path / ".env").write_text(f"ELEVENLABS_API_KEY={SECRET}\n", encoding="utf-8")
+    author = a_machine(tmp_path)
+    (key,) = author.doctor().api_keys
+    assert (key.state, key.source) == (ApiKeyState.SET, KeySource.DOTENV)
+    assert SECRET not in author.doctor().model_dump_json()
+    (exported,) = a_machine(tmp_path, ELEVENLABS_API_KEY=SECRET).doctor().api_keys
+    assert (exported.state, exported.source) == (ApiKeyState.SET, KeySource.ENVIRONMENT)
+
+
+def test_doctor_reports_a_key_missing_where_a_run_would_not_find_it(tmp_path: Path) -> None:
+    """A host's machine reads no `.env`, a placeholder is no key, and a directory with no project has no `.env`."""
+    (tmp_path / ".env").write_text(f"ELEVENLABS_API_KEY={SECRET}\n", encoding="utf-8")
+    assert [key.state for key in a_machine(tmp_path).doctor().api_keys] == [ApiKeyState.MISSING]
+    (tmp_path / PROJECT_FILE).write_text("", encoding="utf-8")
+    (host,) = replace(a_machine(tmp_path), dotenv=False).doctor().api_keys
+    assert (host.state, host.source) == (ApiKeyState.MISSING, None)
+    (tmp_path / ".env").write_text("ELEVENLABS_API_KEY=<your key>\n", encoding="utf-8")
+    assert [key.state for key in a_machine(tmp_path).doctor().api_keys] == [ApiKeyState.MISSING]
+
+
+def test_doctor_reads_the_project_a_path_names(tmp_path: Path) -> None:
+    project = tmp_path / "lesson"
+    project.mkdir()
+    (project / PROJECT_FILE).write_text("", encoding="utf-8")
+    (project / ".env").write_text(f"ELEVENLABS_API_KEY={SECRET}\n", encoding="utf-8")
+    here = a_machine(tmp_path)
+    assert [key.state for key in here.doctor().api_keys] == [ApiKeyState.MISSING]
+    assert [key.source for key in here.doctor(project=project).api_keys] == [KeySource.DOTENV]
 
 
 def test_from_environment_is_the_one_reading_of_this_machine(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
