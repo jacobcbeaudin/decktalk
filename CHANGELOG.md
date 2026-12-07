@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.7.0-rc2](https://github.com/jacobcbeaudin/decktalk/compare/v0.7.0-rc1...v0.7.0-rc2) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* written no longer lists a section video the run kept. An unknown [section.params] key fails at load. init prints a different file count.
+* TAKE_WORD_CUT and CUT_SPEECH no longer fail a build. A word's end in a words file is the end of its last letter or digit.
+* install.sh and the conda channel are removed. The result and event schemas under schemas/v1 are removed. [project] name must match [A-Za-z0-9][A-Za-z0-9._-]*. TAKE_SILENT and TAKE_WORD_CUT fail a build.
+
+### Bug Fixes
+
+* close the audit findings and remove the second install channel ([#99](https://github.com/jacobcbeaudin/decktalk/issues/99)) ([2b00dbb](https://github.com/jacobcbeaudin/decktalk/commit/2b00dbbfc69de480033cad3358ea4bf019ede193))
+* correct defects found by running the documentation ([#106](https://github.com/jacobcbeaudin/decktalk/issues/106)) ([59ab26e](https://github.com/jacobcbeaudin/decktalk/commit/59ab26edca869948e47991da64b8640764b34f7f))
+* end a word on its last letter so a voiced build runs ([#103](https://github.com/jacobcbeaudin/decktalk/issues/103)) ([10ca3a0](https://github.com/jacobcbeaudin/decktalk/commit/10ca3a0859ad73a5295dfe02b3dc0e6808e2b967))
+
 ## [0.7.0-rc1](https://github.com/jacobcbeaudin/decktalk/compare/v0.6.0...v0.7.0-rc1) (2026-11-08)
 
 
