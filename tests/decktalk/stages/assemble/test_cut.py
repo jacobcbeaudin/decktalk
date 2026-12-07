@@ -180,6 +180,18 @@ def test_an_unchanged_rebuild_encodes_no_section_again(tmp_path, fake_ffmpeg):
     assert fake_ffmpeg.wrote(".mp4") == []
 
 
+def test_a_run_lists_as_written_only_the_cuts_it_encoded(tmp_path, fake_ffmpeg):
+    """`written` is the files a run made, so a cut that was kept is left out and the one encoded again is in."""
+    inputs, takes = cut_once(tmp_path, fake_ffmpeg)
+    kept = open_run(tmp_path).run
+    render_sections(inputs, kept, takes, only=None, strict=False)
+    assert kept.written == []
+    inputs.workspace.recording("02").write_bytes(b"another recording")
+    again = open_run(tmp_path).run
+    render_sections(inputs, again, takes, only=None, strict=False)
+    assert again.written == [inputs.workspace.section_video("02")]
+
+
 @pytest.mark.parametrize(
     ("change", "key"),
     [

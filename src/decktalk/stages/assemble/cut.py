@@ -74,6 +74,9 @@ class Rendered:
     audio: Path | None = None
     """A clip with its own sound, which is mixed in at the section start."""
 
+    encoded: bool = True
+    """False when the cut on disk was kept, so the run that kept it does not claim to have written it."""
+
     @property
     def key(self) -> str:
         return self.section.key
@@ -106,10 +109,13 @@ def encode(out: Path, args: Sequence[str], sources: Sequence[Path]) -> bool:
 
 def _cut(
     out: Path, enc: Encoder, source: Sequence[str], chain: str, sources: Sequence[Path], *, seconds: float | None = None
-) -> None:
-    """Encode one silent section video from one input through one video filter chain, cut to `seconds` when given."""
+) -> bool:
+    """Encode one silent section video from one input through one video filter chain, cut to `seconds` when given.
+
+    The answer is `encode`'s own, which is true when the cut was encoded and false when it was kept.
+    """
     limit = ("-t", f"{seconds}") if seconds is not None else ()
-    encode(out, (
+    return encode(out, (
         *source, "-filter_complex", f"[0:v]{chain}[v]",
         "-map", "[v]", "-an", *limit, *enc.venc, "-movflags", "+faststart", str(out),
     ), sources)  # fmt: skip
@@ -157,12 +163,13 @@ def render_clip(inputs: Inputs, run: Run, enc: Encoder, section: ClipSection, ou
     clip = inputs.path(section.clip)
     if clip.exists():
         total = ffmpeg.probe_duration(clip)
-        _cut(out, enc, ffmpeg.source(clip), f"{enc.fit}{vfades(total, *fades, dip)}", (clip,))
+        encoded = _cut(out, enc, ffmpeg.source(clip), f"{enc.fit}{vfades(total, *fades, dip)}", (clip,))
         sounds = ffmpeg.has_audio(clip)
         if not sounds:
             run.note(f"{section.clip} carries no audio track, so section {section.number} plays silent.",
                      level=Level.WARNING)  # fmt: skip
-        return Rendered(section, out, ffmpeg.probe_duration(out), inputs.relative(clip), audio=clip if sounds else None)
+        return Rendered(section, out, ffmpeg.probe_duration(out), inputs.relative(clip),
+                        audio=clip if sounds else None, encoded=encoded)  # fmt: skip
     if strict and not section.optional:
         raise InputError(
             f"section {section.number} names the clip {section.clip}, which is not there.",
@@ -185,13 +192,14 @@ def _render_slate_section(
         else enc.color_source(enc.v.slate_color, seconds)
     )
     fades = vfades(seconds, *inputs.document.fade_flags[section.key], dip)
-    _cut(out, enc, source, f"{enc.fit}{fades}", (png,) if png else (), seconds=seconds)
+    encoded = _cut(out, enc, source, f"{enc.fit}{fades}", (png,) if png else (), seconds=seconds)
     return Rendered(
         section=section,
         path=out,
         seconds=ffmpeg.probe_duration(out),
         source=Path(section.clip),
         substitute=Substitute.SLATE,
+        encoded=encoded,
     )
 
 
@@ -208,15 +216,15 @@ def render_page(inputs: Inputs, run: Run, enc: Encoder, section: RecordedSection
             )
         run.note(f"{source} is not there, so section {section.number} plays black.", level=Level.WARNING)
         chain = f"{enc.fit},trim=duration={total},setpts=PTS-STARTPTS{vfades(total, *fades, dip)}"
-        _cut(out, enc, enc.color_source(BLACK, total), chain, (), seconds=total)
-        return Rendered(section, out, ffmpeg.probe_duration(out), source, substitute=Substitute.BLACK)
+        encoded = _cut(out, enc, enc.color_source(BLACK, total), chain, (), seconds=total)
+        return Rendered(section, out, ffmpeg.probe_duration(out), source, substitute=Substitute.BLACK, encoded=encoded)
     # The recorder stepped the section clock from its first frame, so the recording starts at the
     # section's second zero and is cut from its head.
     chain = (
         f"{enc.fit},tpad=stop_mode=clone:stop=-1,trim=duration={total},setpts=PTS-STARTPTS{vfades(total, *fades, dip)}"
     )
-    _cut(out, enc, ffmpeg.source(video), chain, (video,), seconds=total)
-    return Rendered(section, out, ffmpeg.probe_duration(out), source)
+    encoded = _cut(out, enc, ffmpeg.source(video), chain, (video,), seconds=total)
+    return Rendered(section, out, ffmpeg.probe_duration(out), source, encoded=encoded)
 
 
 def page_target(takes: Takes, section: RecordedSection, fps: int) -> float:
@@ -251,8 +259,11 @@ def render_sections(
     for done, section in enumerate(sections, start=1):
         run.check()
         out = inputs.workspace.section_video(section.key)
-        rows.append(_cut_one(inputs, run, enc, takes, section, out, dip, strict=strict and wanted(section.number)))
-        run.wrote(out)
+        row = _cut_one(inputs, run, enc, takes, section, out, dip, strict=strict and wanted(section.number))
+        rows.append(row)
+        # A cut that was kept is not in `written`, which lists only the files this run made.
+        if row.encoded:
+            run.wrote(out)
         run.progress(Stage.ASSEMBLE, done=done, total=passes or len(sections), unit=Unit.PASS,
                      label=f"cut section {section.number}", section=section.number)  # fmt: skip
     _judge_missing(run, [row for row in rows if wanted(row.number)])

@@ -185,6 +185,19 @@ def test_a_selection_that_matches_no_spoken_section_is_refused(inputs: Inputs, w
     assert refused.value.hint == "The spoken sections are [1, 2, 3]."
 
 
+def test_a_project_of_clips_alone_is_refused_with_the_way_forward(
+    make_inputs: Callable[..., Inputs], make_run: Callable[..., Watched]
+) -> None:
+    """A build of one clip said no spoken section matched [] and that the spoken sections were [],
+    which named a selection nobody made and gave nothing to do."""
+    toml = '[project]\nname = "t"\n\n[[section]]\nnumber = 1\nclip = "media/open.mp4"\n'
+    project = make_inputs(toml=toml, script="## 1. Open\n")
+    with pytest.raises(InputError) as refused:
+        narrate(project, make_run(project).run)
+    assert str(refused.value) == "the project has no spoken section, so there is nothing to narrate."
+    assert "Add a [[section]] with a page" in (refused.value.hint or "")
+
+
 def test_a_script_whose_headings_count_backwards_is_refused(
     make_inputs: Callable[..., Inputs], make_run: Callable[..., Watched]
 ) -> None:
