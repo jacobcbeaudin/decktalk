@@ -58,6 +58,21 @@ def test_words_cut_at_a_sound_end_are_heard_as_the_join_plays_the_take() -> None
     assert said.words[1].end == 0.9
 
 
+def test_words_heard_from_a_sound_start_open_where_the_sound_does_and_never_past_their_own_end() -> None:
+    """A word timed into the opening silence starts where the sound does, and the record is kept."""
+    said = ProviderWords(
+        words=(Word(word="first", start=0.0, end=0.4), Word(word="second", start=0.5, end=0.9)),
+        audio=PRINTED,
+    )
+    heard = said.heard_from(0.17)
+    assert heard.words == (Word(word="first", start=0.17, end=0.4), Word(word="second", start=0.5, end=0.9))
+    assert heard.heard_from(0.17).words == heard.words
+    assert said.words[0].start == 0.0
+    assert said.heard_from(0.0).words == said.words
+    # A word timed wholly before the sound keeps its place with no length, at its own end.
+    assert said.heard_from(0.45).words[0] == Word(word="first", start=0.4, end=0.4)
+
+
 def test_shifting_moves_every_word_and_keeps_its_length() -> None:
     moved = SPOKEN.shifted(0.5)
     assert [(w.start, w.end) for w in moved] == [(0.5, 0.9), (0.9, 1.4)]

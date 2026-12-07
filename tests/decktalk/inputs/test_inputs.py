@@ -360,6 +360,21 @@ def test_a_voiced_take_answers_the_words_its_provider_sent_moved_by_its_lead(tmp
     assert heard.estimated is False
 
 
+def test_a_first_word_timed_into_the_silence_its_take_opens_on_starts_where_the_sound_does(tmp_path):
+    """The provider stamps the first word at 0 and the take sounds 0.17 s later, which is when a cue on it must fire.
+
+    A row written before the sound start was measured holds none, so its words keep the times they had.
+    """
+    inputs = Inputs.load(write_project(tmp_path, LEAD_TOML), environ={})
+    take = a_take(1, lead_seconds=0.5, sound_start_seconds=0.17)
+    narrated(inputs, take, words={1: HELLO})
+    assert inputs.take_words_of(take).words == (Word(word="hello", start=0.17, end=0.4),)
+    assert inputs.timed_words_of(take).words == HELLO
+    assert inputs.words(1).words == (Word(word="hello", start=0.67, end=0.9),)
+    unmeasured = Take.model_validate(take.model_dump(exclude={"sound_start_seconds"}))
+    assert inputs.take_words_of(unmeasured).words == HELLO
+
+
 def test_a_placeholder_answers_the_words_decktalk_estimated_and_says_so(tmp_path):
     inputs = Inputs.load(write_project(tmp_path, LEAD_TOML), environ={})
     narrated(inputs, a_take(1, voiced=False, lead_seconds=0.5), words={1: HELLO})

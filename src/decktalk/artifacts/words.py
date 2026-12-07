@@ -28,6 +28,8 @@ words file without one does not read. A clip's words file beside it is the autho
 
 A take plays to its sound end and is cut there, so every reader of the words a take plays reads
 them `cut_at` that sound end: a word given to the take's trailing silence ends where the sound does.
+It reads them `heard_from` the take's sound start as well, so a first word given the silence the take
+opens on starts where the sound does.
 
 Aligned words are a cache kept under a key, `<match>-<identity>`. The match is taken over the take's
 audio print and the words it should hold, and the identity over the aligner, its revision and the
@@ -86,6 +88,23 @@ class Words(Stored):
             for word in self.words
         )
         heard = self.model_copy(update={"words": cut})
+        heard._view = True
+        return heard
+
+    def heard_from(self, sound_start: float) -> Self:
+        """These words as a take whose sound starts at `sound_start` plays them.
+
+        A word timed before the take's first sound starts where the sound does, because a provider can
+        give the silence a take opens on to its first word, and a cue on that word would then fire
+        before anyone hears it. The word never starts after its own end, so a word timed wholly inside
+        the opening silence keeps its place with no length, at its end. Every other word is as it was.
+        The copy is a reading, which no writer puts on disk, so reading it twice moves nothing twice.
+        """
+        late = tuple(
+            word if word.start >= sound_start else Word(word=word.word, start=min(sound_start, word.end), end=word.end)
+            for word in self.words
+        )
+        heard = self.model_copy(update={"words": late})
         heard._view = True
         return heard
 

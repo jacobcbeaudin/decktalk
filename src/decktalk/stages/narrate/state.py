@@ -45,7 +45,7 @@ from decktalk.stages.narrate.plan import (
     placeholder_inputs,
     take_inputs,
 )
-from decktalk.stages.narrate.takes import gap_after, sound_end_of
+from decktalk.stages.narrate.takes import gap_after, sound_end_of, sound_start_of
 
 CHANGED = "the text, the voice, the model or the voice settings changed"
 """Why a section's words are on disk under another digest, which only one of a take's inputs moving explains."""
@@ -410,14 +410,14 @@ class TakeStates(Mapping[int, SectionTakeState]):
         return on_section_clock(kind(words=tuple(joined)), 0.0)
 
     def _turn_words(self, number: int, one: TurnTakeState) -> Words:
-        """One turn's planned words on its take's own clock, a held take's cut at its sound end as the join cuts it."""
+        """One turn's planned words on its take's own clock, a held take's held to its sound as its row's are."""
         key = TurnKey(number, one.turn.number)
         digest = one.digest if one.state is TakeState.VOICED else self._reading.matched.get(key)
         if digest is not None:
             found = self._inputs.take_words(digest)
             if isinstance(found, ProviderWords):
                 said = found if found.timed else self._untimed_words(key, digest, found, one.turn.spoken)
-                return said.cut_at(self._sound_end(key, digest))
+                return said.heard_from(self._sound_start(key, digest)).cut_at(self._sound_end(key, digest))
         length = one.turn.placeholder_seconds(self._inputs.settings.narration)
         return EstimatedWords(words=tuple(one.turn.estimated_words(length)))
 
@@ -446,6 +446,14 @@ class TakeStates(Mapping[int, SectionTakeState]):
         if row is not None and row.digest == digest and row.sound_end_seconds is not None:
             return row.sound_end_seconds
         return sound_end_of(self._inputs, self._inputs.take_places.find(digest).audio)
+
+    def _sound_start(self, key: TurnKey, digest: str) -> float:
+        """Where a held take's sound starts: as its row says when the row names the take, else measured from its
+        bytes."""
+        row = self._reading.rows.get(key)
+        if row is not None and row.digest == digest:
+            return row.sound_start_seconds
+        return sound_start_of(self._inputs, self._inputs.take_places.find(digest).audio)
 
     def plan(self, *, spend: bool, force: bool = False) -> NarratePlan:
         """What one narrate run does with each turn of each selected section, sending nothing and writing nothing.

@@ -108,13 +108,15 @@ SOUND_END = 0.8
 
 @pytest.fixture
 def quiet_sound_end(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Where a take's sound ends is read from real bytes, which no take written here has.
+    """Where a take's sound starts and ends is read from real bytes, which no take written here has.
 
     The fake encoder writes an empty file, so a test that places a take on a sound end asks for this
-    fixture, which answers the scan at the seam the stage reads it through. It is never autouse,
-    because a scan answered for every test hid the join a silent take breaks.
+    fixture, which answers the scan at the seam the stage reads it through, as a take that opens on
+    sound. It is never autouse, because a scan answered for every test hid the join a silent take
+    breaks.
     """
     monkeypatch.setattr(audio, "sound_end", lambda _path, **_levels: SOUND_END)
+    monkeypatch.setattr(audio, "sound_start", lambda _path, **_levels: 0.0)
 
 
 @pytest.fixture

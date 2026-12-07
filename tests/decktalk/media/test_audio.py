@@ -49,6 +49,38 @@ def test_sound_end_counts_a_silence_ending_0_0502_s_before_the_end_as_running_to
     assert ends(Path("a.mp3")) == 15.752
 
 
+def test_sound_start_is_the_end_of_the_silence_a_file_opens_on_and_zero_without_one(monkeypatch):
+    """The numbers of a real take, which opens on 0.176 s of silence and pauses once inside its speech."""
+    opening = "[silencedetect @ 0x1] silence_start: 0\n[silencedetect @ 0x1] silence_end: 0.176304 | d: 0.176304\n"
+    pause = "[silencedetect @ 0x1] silence_start: 0.83\n[silencedetect @ 0x1] silence_end: 0.918866 | d: 0.088866\n"
+    stream = "  Stream #0:0: Audio: mp3 (mp3float), 44100 Hz, mono, fltp, 128 kb/s\n"
+
+    def starts(detected: str) -> float:
+        monkeypatch.setattr(ffmpeg, "stderr", lambda *args: stream + detected)
+        return audio.sound_start(Path("take.mp3"), noise_dbfs=NOISE_DBFS, min_run_seconds=MIN_RUN_SECONDS)
+
+    monkeypatch.setattr(ffmpeg, "probe_duration", lambda path: 1.811)
+    assert starts(opening + pause) == 0.176
+    # A pause inside the speech is not the opening, and a file with no silence opens on sound.
+    assert starts(pause) == 0.0
+    assert starts("") == 0.0
+    # A file that is silence from its first sample to its last holds no sound to start anywhere.
+    assert starts("[silencedetect @ 0x1] silence_start: 0\n") == 0.0
+    assert starts("[silencedetect @ 0x1] silence_start: 0\n[silencedetect @ 0x1] silence_end: 1.76 | d: 1.76\n") == 0.0
+
+
+@pytest.mark.media
+def test_sound_start_finds_the_first_sound_of_a_take_that_opens_on_silence(tmp_path):
+    """The join puts 0.15 s of silence before the tone, which is where the sound then starts, and none without it."""
+    tone = write_tone_with_tail(tmp_path / "tone.mp3", tail=0.5)
+    take = tmp_path / "take.mp3"
+    audio.concat_audio([audio.Placement(tone, lead=0.15)], take, bitrate="128k", sample_rate=44100)
+    levels = {"noise_dbfs": NOISE_DBFS, "min_run_seconds": MIN_RUN_SECONDS}
+    assert audio.sound_start(take, **levels) == pytest.approx(0.15, abs=0.01)
+    assert audio.sound_start(tone, **levels) == 0.0
+    assert ends(take) == pytest.approx(1.15, abs=0.03)
+
+
 @pytest.mark.media
 def test_sound_end_finds_the_last_sound_whether_or_not_the_container_counts_the_encoder_padding(tmp_path):
     """The sound ends where the tone ends, whether or not the container length counts the encoder padding.

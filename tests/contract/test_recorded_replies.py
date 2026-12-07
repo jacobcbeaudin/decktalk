@@ -309,6 +309,49 @@ def test_narrate_judges_no_recorded_take_silent_or_cut(monkeypatch: pytest.Monke
     assert all(row.voiced and row.sound_seconds > 0 for row in rows)
 
 
+def first_sound(take: Path, levels: NarrationConfig) -> float:
+    """Where the first sample of a take louder than the noise level sits, read off its samples and no scan."""
+    rate = 44100
+    floor = audio.FULL_SCALE * audio.gain(levels.sound_end_noise_dbfs)
+    samples = audio.pcm_span(take, 0.0, 1.0, sample_rate=rate)
+    return next(at for at, sample in enumerate(samples) if abs(sample) > floor) / rate
+
+
+@pytest.mark.media
+def test_every_recorded_take_plays_its_first_word_from_where_its_sound_starts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The service stamps every first word at 0 and these takes sound up to 0.18 s later, where a cue would be early.
+
+    The words are read the way a cue, a caption and `decktalk words` read them, after a run that buys
+    every recorded take. A silence shorter than `[narration] sound_end_min_run_seconds` is no silence
+    to the scan, so a first word may sit that far before the first loud sample and no further.
+    """
+    texts = [request_of(name)["request_body"]["text"] for name in SPEECH.values()]
+    replies = {text: reply_bytes(name) for text, name in zip(texts, SPEECH.values(), strict=True)}
+    answering(monkeypatch, replies)
+    toml = PROJECT + "".join(SECTION.format(number=number) for number in range(1, len(texts) + 1))
+    inputs = load_project(tmp_path, toml, script=as_script(texts), environ={"ELEVENLABS_API_KEY": "not-a-key"})
+    run = a_run(tmp_path, spend=True, speech_providers={NAME: PROVIDERS[NAME]}, ELEVENLABS_API_KEY="not-a-key")
+    assert narrate(inputs, run).ok
+    levels = inputs.settings.narration
+    rows = inputs.takes(required=True).sections
+    assert len(rows) == len(SPEECH)
+    late = []
+    for row in rows:
+        sounds = first_sound(inputs.take_places.find(row.digest).audio, levels)
+        sent = inputs.timed_words_of(row).words
+        heard = inputs.take_words_of(row).words
+        assert sent[0].start == 0.0
+        assert all(word.start <= word.end for word in heard)
+        assert heard[1:] == sent[1:] or heard[1:-1] == sent[1:-1]
+        assert abs(heard[0].start - sounds) <= levels.sound_end_min_run_seconds
+        assert inputs.words(row.section).words[0].start == round(row.lead_seconds + heard[0].start, 3)
+        late.append(heard[0].start)
+    # Seven of the eight open on a silence long enough to scan, so the rule is exercised and not only allowed.
+    assert sum(start > levels.sound_end_min_run_seconds for start in late) == len(SPEECH) - 1
+
+
 # ---- the sound reply ---------------------------------------------------------------------------
 
 

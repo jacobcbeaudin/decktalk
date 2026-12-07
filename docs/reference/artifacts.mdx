@@ -170,6 +170,7 @@ from the takes on disk, keeps every take it finds and buys nothing for it.
       "duration_seconds": 12.667,
       "speech_end_seconds": 12.667,
       "sound_end_seconds": 12.667,
+      "sound_start_seconds": 0.0,
       "lead_seconds": 0.5,
       "tail_seconds": 1.3,
       "spoken": "This is DeckTalk. Four files sit in one folder, and you write two of them. You write what you will say, and you write the slides that go with it. Then every picture waits for its own word.",
@@ -200,6 +201,7 @@ from the takes on disk, keeps every take it finds and buys nothing for it.
 | `sections[].duration_seconds` | How long the audio file runs, measured from its own bytes. |
 | `sections[].speech_end_seconds` | Where the last word ends, or null. |
 | `sections[].sound_end_seconds` | Where the take's sound ends, or null. |
+| `sections[].sound_start_seconds` | Where the take's sound starts, which is where its first word starts however early its voice timed it. |
 | `sections[].lead_seconds` | Silence placed before the take, which is not in the file, on a section's first turn alone. |
 | `sections[].tail_seconds` | Silence placed after the take's sound, which is also not in the file: the gap before the next turn, or the section's tail after its last. |
 | `sections[].spoken` | The words the voice says, with the script's punctuation, which the captions borrow. |
@@ -288,7 +290,19 @@ end, so every reader of a take's words, from cue times and captions to the word 
 what its voice sent. A word that starts at or past the sound end is never heard, so it plays with no
 length at the sound end, and a word that runs more than 0.15 seconds past it may lose its end.
 `narrate` reports either as the warning [`TAKE_WORD_CUT`](/reference/findings#TAKE_WORD_CUT) on
-every run that joins the take, because only a listener can say whether the word sounds whole. A voiced take with no sound at all, whose sound
+every run that joins the take, because only a listener can say whether the word sounds whole.
+
+ElevenLabs also times a take's first word from the take's first sample, and the take can open on a
+moment of silence, up to 0.19 seconds on the takes measured. `narrate` measures where each take's
+sound starts, as the end of an opening silence of at least `narration.sound_end_min_run_seconds`
+under `narration.sound_end_noise_dbfs`, and writes it to the take index as `sound_start_seconds`.
+Every reader of a take's words reads its first word as starting there, so a cue on a take's first
+word fires when the word is heard, and the word never starts after its own end. The join still plays
+the take from its first sample, so no placement moves. A row written before `sound_start_seconds`
+existed reads as 0 and keeps the times its voice sent until the next `decktalk narrate` of its
+section measures the take again.
+
+A voiced take with no sound at all, whose sound
 end is 0, plays silence of its placed length, and the run that makes it reports it as
 [`TAKE_SILENT`](/reference/findings#TAKE_SILENT), naming the turn to buy again.
 
@@ -562,7 +576,7 @@ Beside each section video, `NN.json` holds the key it was encoded from.
 
 {/* sample: section-json, build/sections/01.json after decktalk build --no-spend on a fresh decktalk init my-lesson */}
 ```json build/sections/01.json
-{ "digest": "c30502dbcf26efbfa8e2583b5e2e251dc29ff2f7ee77f5a9969b9c7a590bb625" }
+{ "digest": "e11f0ae26e057f927424de4f64740e1851da88e13d474899d0ce373ee6cb0b00" }
 ```
 
 The digest is a sha256 over the whole argument list of the encode, the BLAKE3 digest of every file it
@@ -693,16 +707,16 @@ file per run, never truncated, so a watch loop running beside a build by hand ca
 the other is writing. `--events` prints the same lines on stderr as they happen.
 
 {/* sample: cue-events, decktalk cue, on a starter built with --no-spend, the whole events file it wrote */}
-```jsonl build/events/6d88acc994a4.jsonl
-{"event":"run.start","time":"2026-12-06T19:32:50.077464Z","seq":0,"run":"6d88acc994a4","events_file":"build/events/6d88acc994a4.jsonl"}
-{"event":"run.log","time":"2026-12-06T19:32:50.078338Z","seq":1,"run":"6d88acc994a4","level":"debug","message":"This run holds the build directory.","source":"project","stage":null,"section":null,"data":{"pid":24475,"lock":".lock"}}
-{"event":"section.start","time":"2026-12-06T19:32:50.080441Z","seq":2,"run":"6d88acc994a4","stage":"cue","section":1,"turn":null}
-{"event":"section.done","time":"2026-12-06T19:32:50.080511Z","seq":3,"run":"6d88acc994a4","stage":"cue","section":1,"turn":null,"outcome":"ran","elapsed_seconds":0.0}
-{"event":"section.start","time":"2026-12-06T19:32:50.080569Z","seq":4,"run":"6d88acc994a4","stage":"cue","section":2,"turn":null}
-{"event":"section.done","time":"2026-12-06T19:32:50.080611Z","seq":5,"run":"6d88acc994a4","stage":"cue","section":2,"turn":null,"outcome":"ran","elapsed_seconds":0.0}
-{"event":"section.start","time":"2026-12-06T19:32:50.080649Z","seq":6,"run":"6d88acc994a4","stage":"cue","section":3,"turn":null}
-{"event":"section.done","time":"2026-12-06T19:32:50.080685Z","seq":7,"run":"6d88acc994a4","stage":"cue","section":3,"turn":null,"outcome":"ran","elapsed_seconds":0.0}
-{"event":"run.done","time":"2026-12-06T19:32:50.089157Z","seq":8,"run":"6d88acc994a4","outcome":"ran","elapsed_seconds":0.012,"error":null,"dropped":0}
+```jsonl build/events/9e18f79ad4dc.jsonl
+{"event":"run.start","time":"2026-12-07T07:43:12.883896Z","seq":0,"run":"9e18f79ad4dc","events_file":"build/events/9e18f79ad4dc.jsonl"}
+{"event":"run.log","time":"2026-12-07T07:43:12.884753Z","seq":1,"run":"9e18f79ad4dc","level":"debug","message":"This run holds the build directory.","source":"project","stage":null,"section":null,"data":{"pid":39731,"lock":".lock"}}
+{"event":"section.start","time":"2026-12-07T07:43:12.886781Z","seq":2,"run":"9e18f79ad4dc","stage":"cue","section":1,"turn":null}
+{"event":"section.done","time":"2026-12-07T07:43:12.886850Z","seq":3,"run":"9e18f79ad4dc","stage":"cue","section":1,"turn":null,"outcome":"ran","elapsed_seconds":0.0}
+{"event":"section.start","time":"2026-12-07T07:43:12.886909Z","seq":4,"run":"9e18f79ad4dc","stage":"cue","section":2,"turn":null}
+{"event":"section.done","time":"2026-12-07T07:43:12.886968Z","seq":5,"run":"9e18f79ad4dc","stage":"cue","section":2,"turn":null,"outcome":"ran","elapsed_seconds":0.0}
+{"event":"section.start","time":"2026-12-07T07:43:12.887012Z","seq":6,"run":"9e18f79ad4dc","stage":"cue","section":3,"turn":null}
+{"event":"section.done","time":"2026-12-07T07:43:12.887054Z","seq":7,"run":"9e18f79ad4dc","stage":"cue","section":3,"turn":null,"outcome":"ran","elapsed_seconds":0.0}
+{"event":"run.done","time":"2026-12-07T07:43:12.895134Z","seq":8,"run":"9e18f79ad4dc","outcome":"ran","elapsed_seconds":0.011,"error":null,"dropped":0}
 ```
 
 `event` is the discriminator. `time`, `seq` and `run` are on every line, and `seq` counts per run
