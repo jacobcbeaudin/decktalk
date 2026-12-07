@@ -262,9 +262,10 @@ src/decktalk/
 The test for `src/decktalk/stages/verify/plan.py` is `tests/decktalk/stages/verify/test_plan.py`,
 and `tests/contract/test_layout.py` fails on a module that has no mirrored file. A test that belongs
 to no module goes in `tests/contract/`, which is a closed list. `tests/platform/` holds what exists
-only because there are three platforms, `tests/e2e/` the suites that build a whole project, and
-`tests/support/` what several tests share. [ARCHITECTURE.md](ARCHITECTURE.md) says why the package
-has this shape, and [RELEASING.md](RELEASING.md) says how CI judges a change and how a release ships.
+only because there are three platforms, `tests/e2e/` the suites that build a whole project,
+`tests/data/` the data a test reads, and `tests/support/` what several tests share.
+[ARCHITECTURE.md](ARCHITECTURE.md) says why the package has this shape, and
+[RELEASING.md](RELEASING.md) says how CI judges a change and how a release ships.
 
 ## Commit rules
 

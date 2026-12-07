@@ -82,6 +82,8 @@ reviews:
       - src/decktalk/runtime/contract.json
       - src/decktalk/runtime/decktalk-runtime.js
       - src/decktalk/runtime/decktalk-probe.js
+      # Reply bodies recorded from ElevenLabs, kept byte for byte. Their README says how to refresh them.
+      - tests/data/elevenlabs/*.reply.*
       # Images, fonts and vendored code.
       - assets/**
       - docs/images/**

@@ -63,6 +63,9 @@ ALLOW = {
     "contract/test_promise.py": "`docs/reference/stability.mdx`, what DeckTalk promises a caller.",
     "contract/test_probe.py": "`src/decktalk/runtime/decktalk-probe.js`, read as the compiled bundle.",
     "contract/test_prose.py": "Every tracked text file, judged by the two prose rules that are mechanical.",
+    "contract/test_recorded_replies.py": (
+        "`tests/data/elevenlabs/`, the replies ElevenLabs really sent, read by the adapters and judged by narrate."
+    ),
     "contract/test_release_versions.py": "Every version release-please writes, and the config it reads.",
     "contract/test_retired_words.py": (
         "The **Not** column of `docs/reference/glossary.mdx`, held against the help, the docs and the skills."

@@ -93,9 +93,11 @@ repos:
   # prek's own copies of the pre-commit-hooks checks, so they need no clone and no rev of their own.
   - repo: builtin
     hooks:
+      # The fonts are binary, and the recorded replies are kept byte for byte as the service sent
+      # them, so neither hook may add a newline to one or trim a space from it.
       - id: end-of-file-fixer
-        exclude: ^src/decktalk/template/examples/[^/]+/deck/fonts/
+        exclude: ^(src/decktalk/template/examples/[^/]+/deck/fonts/|tests/data/elevenlabs/.*\.reply\.)
       - id: trailing-whitespace
-        exclude: ^src/decktalk/template/examples/[^/]+/deck/fonts/
+        exclude: ^(src/decktalk/template/examples/[^/]+/deck/fonts/|tests/data/elevenlabs/.*\.reply\.)
       - id: check-toml
       - id: check-yaml
