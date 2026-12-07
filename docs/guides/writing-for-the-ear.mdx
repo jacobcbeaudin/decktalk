@@ -12,8 +12,7 @@ give it an offset. This guide covers the sentences in `script.md` and the phrase
 Write the whole script, then read it aloud once. Reveals start on the words that make the
 argument, and you need those words before you decide what appears.
 
-Give each idea one reveal and each reveal one sentence. A lesson reads best at about one reveal
-every ten to fifteen seconds.
+Give each idea one reveal and each reveal one sentence.
 
 ## Write numbers and symbols the way you want them said
 
@@ -47,7 +46,7 @@ not spoken.
 |---|---|
 | `[beat]` | Any reveal that should land on its own. Use it freely. |
 | `[pause 4]` | A place where the viewer should stop and think. Use it rarely, because frequent timed pauses unsettle the voice. |
-| Any other bracketed note, on a line of its own | A note to yourself, such as which scene a section plays. It makes a beat. |
+| Any other bracketed note, on a line of its own | A note to yourself, such as which scene a section plays. Between two paragraphs it makes a beat. |
 
 Every model renders a beat, and some do not render a timed pause.
 [Directions and placeholders](/reference/script-md#directions-and-placeholders) lists the models,
@@ -141,8 +140,9 @@ decktalk words --section 1
 decktalk check
 ```
 
-1. `decktalk narrate --no-spend` keeps every take on disk and writes a placeholder take for each
-   turn that has none. `words` needs this run on a project that was never built.
+1. `decktalk narrate --no-spend` buys nothing and keeps every take on disk. A turn with no take
+   gets a placeholder, unless its provider is free and voices it. `words` needs this run on a
+   project that was never built.
 2. `decktalk words` prints every spoken word with its start and its end. The times are estimated
    for a placeholder take and measured for a voiced one.
 3. `decktalk check` judges `script.md`, `cues.json` and the pages together.

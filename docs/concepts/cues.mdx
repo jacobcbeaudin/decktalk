@@ -98,7 +98,7 @@ A row whose `phrase` is empty loads, and `CUE_UNRESOLVED` reports that it has no
 | `occurrence` | integer | `1` | Which match of the phrase to take, counting from 1. |
 | `case_sensitive` | boolean | `false` | Compare the phrase with the case as written. |
 | `offset_seconds` | number | `0` | Seconds added to the matched moment. It may be negative. |
-| `verify` | boolean | `true` | `false` leaves this cue out of `decktalk verify`, for a reveal too small or too slow for a frame difference to see. The cue still plays in the film. |
+| `verify` | boolean | `true` | `false` leaves this cue out of the frame measurements of `decktalk verify`, for a reveal too small or too slow for a frame difference to see. The cue still plays in the film. |
 | `_comment` | any | none | A note. DeckTalk does not read it. |
 
 A cue never resolves before its section starts. A negative offset that would land before zero lands
@@ -162,8 +162,8 @@ Write a phrase the way the voice says it, as
 
 ## Cue mismatches
 
-`cue`, `check` and `verify` compare `cues.json` with the page and with the spoken words.
-[Findings](/reference/findings) gives the meaning and the fix of each code below.
+`cue` and `check` compare `cues.json` with the page. `cue`, `check` and `verify` compare it with
+the spoken words. [Findings](/reference/findings) gives the meaning and the fix of each code below.
 
 | Code | Severity | Raised by |
 |---|---|---|

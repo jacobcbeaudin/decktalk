@@ -33,8 +33,9 @@ cues.json: CUE_UNLISTED the deck declares 12 moments and there is no cues.json, 
 Found 1 finding, 1 error. 1 fixable with --fix.
 ```
 
-A finding line starts with the file, and the line number when the finding has one. The `fix` line
-is there only when the finding has a fix. [The JSON contract](/agents/json) gives both shapes under
+A finding line starts with what the finding judges. That is a file, with its line number when the
+finding has one, or a name such as a section's. The `fix` line is there only when the finding has a
+fix. [The JSON contract](/agents/json) gives both shapes under
 `--json`, and [Exit codes](/reference/cli#exit-codes) lists what each kind exits with.
 
 ## The three commands to run first
@@ -343,7 +344,7 @@ These codes mean a picture did not arrive on its word, or a cut is wrong.
 | Code | Severity | What a viewer would notice |
 |---|---|---|
 | [CUE_OFF](/reference/findings#CUE_OFF) | error | The picture arrives on the wrong word, or visibly after the right one. |
-| [CUE_NO_ONSET](/reference/findings#CUE_NO_ONSET) | warning | Nothing yet. `verify` could not measure when the picture changed. |
+| [CUE_NO_ONSET](/reference/findings#CUE_NO_ONSET) | warning | Nothing yet. The cue has no onset that can be measured. |
 | [CUT_SPEECH](/reference/findings#CUT_SPEECH) | error | A word is cut in half where its take ends. |
 | [CUT_POP](/reference/findings#CUT_POP) | error | The picture jumps at a cut that a section declared seamless. |
 
@@ -443,18 +444,19 @@ pause.
 
 ## A voice direction that names no voice
 
-These codes have three causes. A voice direction names a voice the project does not declare. A
-section's first turn has no `[voice NAME]` line. A declared voice reads nothing.
+Each code has its own cause. A voice direction names a voice the project does not declare. A
+section's first turn has no `[voice NAME]` line. A note holds only a declared voice's name, so it
+plays as a beat. A declared voice reads nothing.
 
 `decktalk check --no-pages` finds all of these.
-[Write a dialogue](/guides/dialogue#check-it-before-you-build) shows each.
+[Write a dialogue](/guides/dialogue#check-it-before-you-build) names each code.
 
 ## A take that is missing
 
 **What you see.** `TAKE_MISSING`, a warning that gives the command to run.
 
-A run with `--no-spend` plays a placeholder in each turn whose take is missing, and the build still
-exits 0. Pass `--fail-on warning` to make a missing take fail a run.
+A run with `--no-spend` plays a placeholder in each turn whose take is missing. The warning does
+not fail the run by itself. Pass `--fail-on warning` to make a missing take fail a run.
 [The build that does not spend](/concepts/how-it-works#the-build-that-does-not-spend) says what a
 placeholder plays.
 
@@ -462,8 +464,8 @@ A voiced turn reports it again after its text or its voice changes.
 [What makes a take stale](/guides/rebuild-one-section#what-makes-a-take-stale) lists every such
 change.
 
-With no voice id, no voiced take can be matched, and the run says so in one line before the
-findings. [What a voiced run needs](/requirements#what-a-voiced-run-needs) covers the voice id.
+With no voice id, no voiced take can be matched, and `decktalk check` says so in one line before
+the findings. [What a voiced run needs](/requirements#what-a-voiced-run-needs) covers the voice id.
 
 ## A take that plays silence or cuts a word
 

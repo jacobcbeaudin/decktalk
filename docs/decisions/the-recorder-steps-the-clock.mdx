@@ -111,8 +111,8 @@ against a section clock would need four things:
 - a measured bias to correct the stamps
 
 A stepped clock needs none of them. Frame 0 is second 0, and no frame can be late. Two recordings
-of one page decode to the same frames on one machine. A frame hook draws the same picture for the
-same second in a recording and in a preview.
+of a page the stepped clock controls decode to the same frames on one machine. A frame hook draws
+the same picture for the same second in a recording and in a preview.
 
 The encode is lossless because `assemble` encodes the recording once more at the film's own
 quality. A lossy pass here would add encoder artifacts to every frame `verify` compares.

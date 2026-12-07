@@ -50,7 +50,8 @@ These points apply to sound only.
   terminal asks you to confirm it. It does not buy a take. `--force` does not buy a sound.
 - A sound is billed by the second of audio. Each kind has its own rate in US dollars per minute,
   the `dollars_per_minute` key of `[score.ambience]`, `[score.effects]` or `[score.music]`.
-- A rate you have not set is zero, and `--max-cost` refuses a run that would buy at it.
+- A rate you have not set is priced at zero. `--max-cost` refuses a run that would buy at a rate
+  nobody set.
 - Each paid request is a `sound.charged` line on the event stream. There is one per bed or effect
   and one per part of the music.
 
@@ -99,16 +100,17 @@ For the music and the ambience, setting the file in `[mix]` is enough. For an ef
 
 ### The score directory
 
-Every sound the score buys is written to the score directory. That is `score/`, unless
-`[score] dir` sets another folder inside the project. Commit it, as you commit `takes/`. Each file
-has its item's name: `ambience.mp3`, `tick.mp3`, `music-part1.mp3`. The ledger is beside them.
+A bought sound is written to the score directory, unless the table above gives it another path.
+The score directory is `score/`, unless `[score] dir` sets another folder inside the project.
+Commit it, as you commit `takes/`. Each file there has its item's name: `ambience.mp3`, `tick.mp3`,
+`music-part1.mp3`. The ledger is beside them.
 
 Deleting the build directory does not cost anything. The next run finds the bought files and joins
-the music again from its parts. A clone with the score directory committed mixes the film with no
+the music again from its parts. A clone with the bought files committed mixes the film with no
 key.
 
-`score/ledger.json` records each item the project bought, with a digest of the request that bought
-it. The digest covers the endpoint and the request body, and not `base_url`. A project that moves
+`ledger.json` in the score directory records each item the project bought, with a digest of the
+request that bought it. The digest covers the endpoint and the request body, and not `base_url`. A project that moves
 to another host of the same service buys nothing again. An item is kept when its request still
 matches its row and its audio is still on disk. The ledger is written after every paid call, and a
 run that stopped part way through the music asks only for the remaining parts.
@@ -182,8 +184,8 @@ The defaults are -16 LUFS and a -1.5 dBTP ceiling, so the limiter acts on peaks 
 `[audio] range_max_lu` is not a limit, and no mix fails on it.
 
 [`MIX_LOUDNESS`](/reference/findings#MIX_LOUDNESS) is a warning about the measured result. It is
-raised when the true peak is above the ceiling, or when the integrated loudness is more than 1 LU
-from the target.
+raised when the true peak is above the ceiling, when the integrated loudness is more than 1 LU
+from the target, or when the mix is silent.
 
 A run with a placeholder take skips the pass. Normalising would move the clicks that `verify`
 measures.

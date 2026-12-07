@@ -49,7 +49,7 @@ author.
 
 The stages are split by the artifact each one writes. Two steps are one stage when the second only
 reads what the first has just written. `record` checks its own recordings for black frames and a
-short length, so no run can assemble a recording that was not checked.
+short length, so that check is not a stage.
 
 `narrate` and `score` are the stages that buy. `score` reads no artifact and still runs fourth,
 after `record`. `decktalk build --no-spend --to record` is then a draft loop that records every
@@ -82,7 +82,7 @@ stages.
 Two things follow from the rule.
 
 - A speech provider is built from a `SpeechContext` and not from a project. A test in the same file
-  refuses a vendor name in any module above `speech/`.
+  refuses the cloud vendor's name in any module above `speech/`.
 - The command line renders from the result objects. It imports no stage.
 
 ## What every call returns
@@ -114,8 +114,8 @@ prints nothing. The command line subscribes and renders.
 ## The settings
 
 The `settings` package publishes every setting with its default, range, unit, scope and environment
-variable. The loader refuses a value outside the range and gives the file and the line. A key is
-project-scoped or machine-scoped.
+variable. The loader refuses a value outside the range and names the key and the layer that set
+it. A key is project-scoped or machine-scoped.
 [Which value wins](https://docs.decktalk.ai/reference/configuration#which-value-wins) lists the
 layers of each scope.
 

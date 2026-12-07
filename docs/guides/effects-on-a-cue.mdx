@@ -114,7 +114,7 @@ The example below puts a click on `1.2:word`, a cue in section 1 of the starter 
 
     `items[0].outcome` is `planned`, which means this run would buy the item and did not. The
     price is zero, from the `default` layer, until you set `[score.effects] dollars_per_minute` to
-    what your plan charges. `--max-cost` refuses a run priced at zero.
+    what your plan charges. `--max-cost` refuses a run that would buy at a rate nobody set.
 
     [`SOUND_MISSING`](/reference/findings#SOUND_MISSING) is a warning. The run exits 0, and a
     build plays silence where the sound would be.
@@ -148,8 +148,9 @@ The example below puts a click on `1.2:word`, a cue in section 1 of the starter 
     `file` is the path the `[score.effects.<name>]` table writes, or a file of your own.
     [`[[mix.effect]]`](/reference/decktalk-toml#mix-effect) lists every key with its default.
 
-    The sound plays at the second the cue resolved to, plus `offset_seconds`. The cue time is on
-    the section's own clock, and moving the section in the film moves its sounds with it.
+    The cue time is on the section's own clock. In the film, the sound plays at the section's
+    start, plus the second the cue resolved to, plus `offset_seconds`. Moving the section moves its
+    sounds with it.
 
     Several rows may use the same file. One bought sound can play on six cues.
   </Step>

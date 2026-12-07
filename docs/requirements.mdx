@@ -15,7 +15,7 @@ DeckTalk runs on Linux, macOS and Windows.
 | macOS | Yes | |
 | Linux with glibc | Yes | Run `decktalk install` once. It adds Chromium's system libraries and may ask for a password. |
 | Windows | Yes | |
-| Linux with musl | No | Playwright publishes no wheel for musl. Alpine is a musl system. |
+| Linux with musl | No | Playwright publishes no wheel for musl, so the install stops at Playwright. Alpine is a musl system. |
 
 In a container, use a Debian-based image such as `debian`, `ubuntu` or `python:3.13-slim`.
 Playwright installs Chromium's system libraries with `apt-get`.
@@ -54,12 +54,13 @@ PATH has neither, the command stops with a `TOOL` error.
 
 ### Roughly how large
 
-Chromium is about 300 MB. With ffmpeg, a first run downloads about 350 MB on macOS on Apple
-silicon, 450 MB on Linux x86-64 and 500 MB on Windows. The sizes change with each Playwright
-release, and the progress lines give the size of each download.
+Chromium is about 300 MB on macOS and about 330 MB on Linux and Windows. With ffmpeg, a first run
+downloads about 350 MB on macOS on Apple silicon and 500 MB on Windows. On Linux it downloads about
+435 MB on arm64 and 450 MB on x86-64. The sizes change with each Playwright release, and the
+progress lines give the size of each download.
 
-An ffmpeg download that stops partway resumes on the next run. Allow a gigabyte of disk for the
-cache.
+An ffmpeg download that stops partway resumes on the next run. The unpacked cache is about 700 MB
+on macOS and about 1 GB on Linux. Allow 1.5 GB of disk for it.
 
 ### Where they land
 
@@ -96,6 +97,8 @@ You never have to run it, because a build downloads what it needs. Run it in the
 
 On Linux, `decktalk install` passes `--with-deps` to Playwright, which installs Chromium's system
 libraries with `apt-get` through sudo. On a terminal, `install` first asks whether to carry on.
+As root, the step asks for no password. As another user it needs a terminal to type the password
+on. Without one, `install` stops with a `TOOL` error and downloads nothing.
 
 A build downloads Chromium without sudo, because a build often runs with nobody to type a password.
 If the system libraries are missing, the browser downloads and then does not start, and the error
@@ -108,7 +111,7 @@ A machine with no admin rights, an index mirror or an intercepting proxy can sti
 | What the machine blocks | What to set |
 |---|---|
 | The package index | Point uv, pipx or pip at your PyPI mirror, the way you already do. |
-| The Chromium download host | `PLAYWRIGHT_DOWNLOAD_HOST`, as Playwright documents it. |
+| The Chromium download host | `[tools] chromium`, set to a Chrome or Chromium the machine already has. DeckTalk does not pass `PLAYWRIGHT_DOWNLOAD_HOST` to the installer. |
 | The ffmpeg download | `[tools] ffmpeg` and `[tools] ffprobe`, set to the two executables of one build. DeckTalk then downloads no ffmpeg. |
 | A write to the per-user cache | `[tools] cache_dir`, which moves Chromium and ffmpeg together. |
 
@@ -122,10 +125,10 @@ If the machine already has an approved Chrome or Chromium, record with it.
 decktalk config set tools.chromium "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --scope machine
 ```
 
-DeckTalk's timing limits are measured on the Chromium that Playwright downloads. With a browser of
-your own, run `decktalk verify` on a first film before you rely on those limits.
+With a browser of your own, run `decktalk verify` on a first film to check its timing.
 
-`decktalk doctor` prints the version of each tool a run would use.
+`decktalk doctor` prints the version of the ffmpeg and ffprobe a run would use. It does not read
+`tools.chromium`, and it reports Chromium as missing until DeckTalk downloads one.
 [What leaves your machine](/reference/what-leaves-your-machine) lists every host DeckTalk contacts.
 
 ## Pages and programs
@@ -273,8 +276,8 @@ decktalk check --json
 | `price_layer` | The settings layer that set the rate. `default` means nobody set it. |
 | `stages` | One row per stage that buys, narration then score, with the same fields and the `stage` it prices. |
 
-`dollars` and `ceiling_dollars` differ when the project has no voice id. A take is named by its
-text and its voice. Without a voice id, DeckTalk cannot tell whether a voiced take on disk matches
+`dollars` and `ceiling_dollars` can differ when the project has no voice id and a voiced take is on
+disk. A take is named by its text and its voice. Without a voice id, DeckTalk cannot tell whether a voiced take on disk matches
 the current voice. The characters of each such turn count toward `ceiling_dollars` and not toward
 `dollars`. A turn whose text changed, or that has no take, counts toward both.
 

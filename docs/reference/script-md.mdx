@@ -175,7 +175,7 @@ pause after it.
 
 The name of each turn's take is a digest of one text of its paragraphs. The paragraphs are joined by a blank
 line. A timed pause is written as a break tag after its paragraph, and a beat as a dash. ElevenLabs
-is sent that text and bills for its characters.
+is sent that text, and DeckTalk prices a take by its characters.
 
 The spoken words do not include the dashes or the pauses. `build/narrate/takes.json` has each
 turn's `spoken` text. Cue phrases are matched against the spoken words, and the captions are made
@@ -191,8 +191,8 @@ Every spoken section opens on a lead of silence and closes on a tail of silence.
 | After the section's last word | `[narration] tail_seconds` | `[[section]] tail_seconds` | 0.7, and the starter sets 1.3 |
 
 Both are added when the takes are joined into one narration track. They are not sent to the speech
-provider and are not in any take file. Changing a lead or a tail voices nothing, and it does not
-move any other section.
+provider and are not in any take file. Changing a lead or a tail voices nothing. That section is
+recorded again at its new length, and the sections after it start later in the film.
 
 `narrate` measures where the sound of a take ends. It puts the lead before the take, cuts the take
 at its sound end and adds the tail after it. A breath the voice left after its last word does not

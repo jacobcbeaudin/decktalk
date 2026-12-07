@@ -37,12 +37,12 @@ attestation names the repository and the workflow that built the file, and Sigst
 this repository:
 
 ```console
-uvx pypi-attestations verify pypi --repository https://github.com/jacobcbeaudin/decktalk pypi:decktalk-0.5.0-py3-none-any.whl
+uvx pypi-attestations verify pypi --repository https://github.com/jacobcbeaudin/decktalk pypi:decktalk-0.6.0-py3-none-any.whl
 ```
 
-It prints `OK:` and the file name when `release.yml` built the file from this repository. It exits
-1 when the file was built anywhere else, or when the file does not match its attestation. Any file
-name from the release's page on PyPI works after `pypi:`.
+It prints `OK:` and the file name when the file was built from this repository. It exits 1 when
+the attestation names another repository. Any file name from the release's page on PyPI works after
+`pypi:`.
 
 ## Supported versions
 

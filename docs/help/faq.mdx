@@ -15,8 +15,8 @@ the rules.
 ## Do I need an account to try it?
 
 No. `decktalk init my-deck` and then `decktalk build --no-spend` make a complete film with
-[placeholder narration](/concepts/how-it-works#the-build-that-does-not-spend). A voiced build needs
-an ElevenLabs API key and a voice id, as
+[placeholder narration](/concepts/how-it-works#the-build-that-does-not-spend). A build voiced by
+ElevenLabs needs an API key and a voice id, as
 [What a voiced run needs](/requirements#what-a-voiced-run-needs) describes.
 
 ## Can I use a voice other than ElevenLabs?
@@ -56,7 +56,7 @@ DeckTalk takes its timing from the spoken words, and the slides are your own HTM
 | Remotion, Motion Canvas | frame numbers or seconds in code, by default | code | You time the change again by hand and render again. |
 | Manim | seconds in code, or bookmarks in the narration with manim-voiceover | code | With manim-voiceover, bookmarks follow the new text. You still render the scene again in Python. |
 | reveal.js plus a text-to-speech track | a fixed delay per slide, or a timing track you make by hand | your HTML | You time every slide again after the change. |
-| Descript | a recording you made | your screen | Overdub voices the new words. The screen recording does not move with them. |
+| Descript | a recording you made | your screen | An AI voice speaks the new words. The screen recording does not move with them. |
 | Synthesia, HeyGen | the avatar's speech | their avatar and scenes | You generate the video again. |
 
 Other tools suit other jobs.
@@ -89,7 +89,7 @@ Keep a page's assets in the project. A page that loads one from another origin g
 Yes. DeckTalk runs on Linux, macOS and Windows, and the [quickstart](/quickstart#part-1-install)
 installs it the same way on all three.
 
-- Every path DeckTalk prints is relative to the project and uses forward slashes.
+- A path inside the project is printed relative to it, with forward slashes.
 - [What DeckTalk downloads](/requirements#what-decktalk-downloads) says where Chromium and ffmpeg
   are kept, and what to set behind a proxy.
 - The checks that use a real browser or a real ffmpeg run on macOS and Windows for every pull

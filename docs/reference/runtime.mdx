@@ -279,8 +279,7 @@ The other page codes are measured from the frames or the catalog.
 
 ## Reduced motion
 
-Reduced motion is a second render of the same page. Two settings ask for it:
-`--set motion.reduce=true` and `--set motion.scale=1.5`.
+Reduced motion is a second render of the same page. `--set motion.reduce=true` asks for it.
 
 `motion.reduce` asks Chromium for a page that prefers reduced motion. The runtime reads
 `prefers-reduced-motion: reduce`, and a person whose own machine asks for it sees the same render
@@ -291,8 +290,8 @@ in a preview. When it is on:
 - The page's own stylesheet must also respond to `dt-reduced`. A class change that still animates
   raises `PAGE_CLASS_NOT_REDUCED`.
 
-`motion.scale` reaches the page as one declaration on `:root`. The recorder adds it, and an author
-may write it too.
+`motion.scale` is a separate setting, and it does not ask for the reduced render. It reaches the
+page as one declaration on `:root`. The recorder adds it, and an author may write it too.
 
 ```css deck/style.css
 :root { --dt-motion-scale: 1.5; }
@@ -300,12 +299,15 @@ may write it too.
 
 The runtime multiplies every declared span by that property and plays it for 0.46 seconds at most. A
 value that is not a positive number is read as 1. `motion.scale` runs from 0.25 to 4. A scaled span
-at or past 0.5 seconds raises `PAGE_MOTION_OVERRUN`.
+at or past 0.5 seconds raises `PAGE_MOTION_OVERRUN`, or `PAGE_STAGGER_OVERRUN` for a staggered
+container.
 
 ## CSS hooks
 
 The runtime inserts one stylesheet, `#dt-style`, before anything the page declares. Every selector
-in it is inside `:where()` and has no specificity. Any page rule overrides it without `!important`.
+in it is inside `:where()` and has no specificity. A page rule outside any `@layer` overrides it
+without `!important`. The exceptions are the rules that hold a frozen slide still and the rules that
+clear the frame under `dt-captioning`.
 
 A deck is drawn on a canvas of the project's frame shape with a short side of 1080 CSS pixels. For
 `[video] size = "wide"` that is 1920 by 1080. The canvas is scaled and centred in the window, and an

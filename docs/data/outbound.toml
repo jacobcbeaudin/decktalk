@@ -59,7 +59,7 @@ host = "cdn.playwright.dev"
 name = "Headless Chromium"
 sent_by = "the first command that opens a page, or `decktalk install`"
 body = "A download request for the pinned browser build, and nothing else."
-note = "This is Playwright's own download host. `PLAYWRIGHT_DOWNLOAD_HOST` points it at a mirror, and `[tools] chromium` skips the download by recording with a browser the machine already has."
+note = "This is Playwright's own download host. `[tools] chromium` skips the download by recording with a browser the machine already has. DeckTalk does not pass `PLAYWRIGHT_DOWNLOAD_HOST` to the installer."
 
 [[download]]
 host = "github.com"

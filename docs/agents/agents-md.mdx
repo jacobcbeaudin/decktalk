@@ -4,11 +4,11 @@ description: The short file decktalk init writes for a coding agent, and the fou
 ---
 
 `AGENTS.md` is a Markdown file that a coding agent loads at the start of every session. Codex,
-Cursor, Copilot, VS Code, Zed, Aider and many others read it. Its length costs context in every
-session, and the one DeckTalk writes is four short paragraphs.
+Cursor, Copilot, VS Code, Zed and many others read it. Its length costs context in every session,
+and the one DeckTalk writes is four short paragraphs.
 
-The file lists commands and copies no flag, default or code. A copy goes out of date, and
-`decktalk schema` prints the current ones.
+The file lists commands and names only the flags an agent needs first. It copies no default or
+code. A copy goes out of date, and `decktalk schema` prints the current flags, defaults and codes.
 
 ## What `decktalk init` writes
 
@@ -44,7 +44,8 @@ reads the rule nowhere else.
 ## The four calls that tell an agent everything
 
 These calls print the command line, the settings, the state of a project and the state of the
-machine. `decktalk --help` prints text. The others print JSON.
+machine. `decktalk --help` prints text. `decktalk config explain KEY` prints text too, and JSON with
+`--json`. The others print JSON.
 
 | Call | What it prints |
 |---|---|
@@ -79,13 +80,15 @@ the published range and gives the file and the line.
 ## Adding DeckTalk to an `AGENTS.md` you already have
 
 `init` leaves an existing `AGENTS.md` as it is. Add a heading of your own and put the four
-paragraphs above under it. List the calls, and do not copy a flag, a default or a finding code.
+paragraphs above under it. List the calls, and do not copy a default or a finding code.
 
 ## Harnesses that read a different file
 
-Claude Code reads `CLAUDE.md`. Write a `CLAUDE.md` with one line that points at `AGENTS.md`.
+Claude Code reads `AGENTS.md` when the project has no `CLAUDE.md`. A Claude Code before 2.1.277
+reads `CLAUDE.md` only. For one of those, write a `CLAUDE.md` whose one line is `@AGENTS.md`.
+
 Gemini CLI reads `GEMINI.md` by default, and reads `AGENTS.md` when its context file setting lists
-it.
+it. Aider reads `AGENTS.md` when the `read` key of `.aider.conf.yml` lists it.
 
 ## The repository's own `AGENTS.md`
 

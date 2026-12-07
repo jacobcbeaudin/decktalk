@@ -92,7 +92,7 @@ section's start and takes its brightest luma. At or under `verify.black_max_luma
 black, and the section raises `RECORD_BLACK`.
 
 The probe sits that far past the start whatever the dip is. Raise `after_dip_seconds` when
-`[transition] dip_seconds` is longer than it.
+the cut fades a section in over a `[transition] dip_seconds` longer than it.
 
 ## Cuts
 
@@ -251,8 +251,8 @@ CUE_OFF when |Offset| > verify.cue_offset_max_ms / 1000 + half a frame
 CUE_OFF when the click sits further than verify.av_offset_max_ms from the second the cue was promised
 ```
 
-The sound has the wider limit because an mp3 frame smears a transient across about 26
-milliseconds. Each `CUE_OFF` message says which of the two limits it is.
+The sound has the wider limit because mp3 encoding smears a click in time. Each `CUE_OFF` message
+says which of the two limits it is.
 
 A whole run that lands a frame or two late is usually a slow machine.
 [Build in CI and offline](/guides/ci-and-offline) shows how to widen a limit on one runner.

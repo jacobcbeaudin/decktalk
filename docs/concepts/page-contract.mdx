@@ -145,7 +145,8 @@ child that declares `data-in` raises [`PAGE_SPOTLIGHT_EMPTY`](/reference/finding
 `motion.scale` multiplies every span in the deck, and a scale above 1 slows motion down. The runtime
 never plays a scaled span for longer than 0.46 seconds. `check` judges the scaled span before that
 limit is applied. A span at or past the ceiling raises
-[`PAGE_MOTION_OVERRUN`](/reference/findings#PAGE_MOTION_OVERRUN).
+[`PAGE_MOTION_OVERRUN`](/reference/findings#PAGE_MOTION_OVERRUN). A staggered container's total
+raises [`PAGE_STAGGER_OVERRUN`](/reference/findings#PAGE_STAGGER_OVERRUN).
 
 The length of a `data-class` change comes from your own stylesheet, and the runtime measures it on a
 laid-out element. [Reduced motion](/reference/runtime#reduced-motion) says what that stylesheet has
@@ -338,9 +339,9 @@ The last call reads the page's report, and the recording log stores it.
 ended on. The page has to make that true itself, because a scene always starts on its own first
 slide. `decktalk.toml` refuses the key on the first section.
 
-A cut that shows raises [`CUT_POP`](/reference/findings#CUT_POP). [Verify](/reference/verify)
-describes how the two frames are compared. `check` makes the same comparison on two frozen frames
-before anything is recorded.
+A cut that changes more than `verify.cut_change_max_percent` of the frame, 0.1 by default, raises
+[`CUT_POP`](/reference/findings#CUT_POP). [Verify](/reference/verify) describes how the two frames
+are compared. `check` makes the same comparison on two frozen frames before anything is recorded.
 
 To make a scene open on the previous scene's last picture:
 

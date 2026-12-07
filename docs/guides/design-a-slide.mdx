@@ -37,7 +37,7 @@ under a `:root:not([data-dt-shape="wide"])` rule.
 | Headline | 64 px or more | 96 px for the titles |
 | Eyebrow or label | 22 px or more, in the mono face and the muted colour | 24 px mono, in `--mute` |
 
-Keep every cued element out of the bottom 192 px of the canvas. A player draws captions there, and
+Keep every cued element out of the bottom 192 px of the canvas. Captions are drawn there, and
 they can cover an element as it arrives. The starter's lowest band starts at `top: 720px`.
 
 Keep a slide to about four reveals, and start a second slide for more.
@@ -82,13 +82,16 @@ those pixels cover. [Verify](/reference/verify) describes the whole measurement.
 | Under that floor times `verify.thin_change_factor`, which is 0.3 percent | [`CUE_THIN_CHANGE`](/reference/findings#CUE_THIN_CHANGE), a warning. |
 | 0.3 percent or more | Clean. |
 
+These percentages are the defaults. `check` uses `verify.margin_min_points` as the floor when it is
+the larger of the two.
+
 On a 1920 by 1080 frame, 0.3 percent is about 6,220 pixels, roughly an 80 by 80 solid block. 0.1
-percent is about 2,073 pixels, roughly 46 by 46. Design for the larger number, because encoding can
-reduce the change a frozen frame shows.
+percent is about 2,073 pixels, roughly 46 by 46. Design for the larger number, because a change
+under it raises the warning.
 
 - **A colour swap of the same lightness changes nothing.** Change the lightness as well as the hue.
   A viewer with low vision needs that too.
-- **A line of text is too thin.** A line of 44 px type is a few hundred pixels of ink. Put a small
+- **A short label is too thin.** One word of 44 px type is under the 0.1 percent floor. Put a small
   reveal in a filled container that arrives with it, as both packaged decks do.
 - **An outline is too thin.** Fill the shape.
 

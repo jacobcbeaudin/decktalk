@@ -9,17 +9,18 @@ reported as a finding.
 
 ## What every build writes
 
-A build writes the captions, the words file, the chapter markers, the transcript page and the
-poster into `build/final/`. [`build/final/`](/reference/artifacts#build-final) lists every file.
-The chapters are also in the mp4 itself.
+A build writes the captions, the words file, the chapter markers and the transcript page into
+`build/final/`. It writes the poster too when a section plays a page.
+[`build/final/`](/reference/artifacts#build-final) lists every file. The chapters are also in the
+mp4 itself.
 
 `[project] language` is the language tag of the narration, and `en` is the default. The transcript
 page uses it as its `lang` attribute, and the mp4's streams are tagged with its three-letter form.
 
 ## Captions carry the whole soundtrack
 
-Captions cover every sound in the film as well as the speech. Give each cued sound a `caption`
-string. The build writes it into the caption files as a cue of its own, in square brackets.
+Captions carry the speech and each cued sound that has a `caption` string. The build writes that
+string into the caption files in square brackets.
 
 ```toml decktalk.toml
 [[mix.effect]]
@@ -120,7 +121,7 @@ The starter describes every cued element. `decktalk schema page` prints every at
 |---|---|---|---|
 | An element changes the picture and describes nothing | [`PAGE_NO_DESCRIPTION`](/reference/findings#PAGE_NO_DESCRIPTION) | error | `decktalk check` |
 | `data-class` names a class with no description in `data-describe-class` | [`PAGE_CLASS_UNDESCRIBED`](/reference/findings#PAGE_CLASS_UNDESCRIBED) | error | `decktalk check` and `decktalk record`, and `decktalk verify` repeats it |
-| A class change still animates in a reduced-motion render | [`PAGE_CLASS_NOT_REDUCED`](/reference/findings#PAGE_CLASS_NOT_REDUCED) | error | `decktalk check` |
+| A class change still animates in a reduced-motion render | [`PAGE_CLASS_NOT_REDUCED`](/reference/findings#PAGE_CLASS_NOT_REDUCED) | error | `decktalk check --set motion.reduce=true` |
 | The mix misses its loudness target | [`MIX_LOUDNESS`](/reference/findings#MIX_LOUDNESS) | warning | `decktalk assemble` |
 | A reveal did not land on its word | [`CUE_OFF`](/reference/findings#CUE_OFF) | error | `decktalk verify` |
 | A reveal does not change the picture | [`CUE_NO_CHANGE`](/reference/findings#CUE_NO_CHANGE) | error | `decktalk verify` and `decktalk check` |
@@ -163,8 +164,8 @@ own `[project] build` directory.
     decktalk check --fail-on warning
     ```
 
-    `check` reports a missing description, an undescribed class change and a class that animates
-    under reduced motion.
+    `check` reports a missing description and an undescribed class change. Run it again with
+    `--set motion.reduce=true` to report a class that animates under reduced motion.
   </Step>
   <Step title="Measure the finished film">
     ```console

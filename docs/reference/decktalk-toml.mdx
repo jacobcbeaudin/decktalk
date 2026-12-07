@@ -138,7 +138,7 @@ the file. One key sets the kind of section.
 
 The load accepts any `params` key. A command that opens the page, or checks whether its recording
 is current, refuses an unknown key with an `INPUT` error. Those commands are `check` with pages,
-`storyboard`, `status`, `record` and `build`.
+`storyboard`, `status`, `cue`, `record`, `assemble` and `build`.
 
 `record` sets `t0` itself. It also fills `cues`, `words` and `turns` from what `cue` and `narrate`
 wrote, unless the section sets them. For a frozen frame, which `storyboard` and `check` draw,
@@ -258,8 +258,8 @@ similarity_boost = 0.75
 | `speed` | number | `1.0` | How fast the voice speaks, as a multiple of its natural pace. |
 
 Any other key of a voice table is a key of its provider's table, such as `model`, `stability` or
-`output_format`. Its value overrides that table's value for this voice. The load refuses these
-keys in a voice table.
+`output_format`. Its value overrides that table's value for this voice. The load refuses the
+keys listed below in a voice table.
 
 - A key of another provider's table.
 - The rate a provider charges.

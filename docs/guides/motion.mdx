@@ -151,7 +151,8 @@ and `to` are cue ids. This is the bar in the example's second section.
 
 No attribute in the markup mentions "fill" or "finish", and the slide lists them in `data-owns`.
 
-`draw` is called on every frame between the two cues and not after the arrival.
+`draw` is called on every frame between the two cues and not after the arrival. One extra call
+before the last passes a later second, to test that the picture has finished.
 [The `DeckTalk` object](/reference/runtime#the-decktalk-object) describes the call in full.
 
 - A `draw` that still changes the element after the arrival raises

@@ -33,15 +33,15 @@ either.
 
 | Key | Type | Which results have it |
 |---|---|---|
-| `run` | string | Every command that opens a run, which is every command except those under `config`. It is the run id, and the run's events file is named after it. |
+| `run` | string | Every command that opens a run, which is every command except `schema` and those under `config`. It is the run id, and the run's events file is named after it. |
 | `written` | array of strings | Every command that writes a file. The paths are project-relative, with forward slashes, in the order they were written. A `config set` or `config unset` with `--scope machine` gives the machine file as an absolute path. |
 
-An error result has neither field. If the run opened before it failed, the `run.done` line of its
-events file has the error.
+A command that could not run prints an error result with neither field. If the run opened before
+it failed, the `run.done` line of its events file has the error.
 
 `narrate`, `score` and `build` can stop after they paid for something. Each then prints its own
-result with `ok` false, `error` filled and `cost` set to what the run spent. This includes a run
-stopped by Ctrl-C.
+result with `run`, `written`, `ok` false, `error` filled and `cost` set to what the run spent. This
+includes a run stopped by Ctrl-C. A `narrate` stopped while it makes takes prints one too.
 
 ## The one exemption
 
@@ -376,7 +376,7 @@ every code with its sentence and its severity.
 |---|---|---|
 | `code` | string | The stable code to branch on, such as `CUE_OFF`. [Finding codes](/reference/findings) lists every one. |
 | `message` | string | One sentence, with every measured number and its limit written into it. |
-| `severity` | `error` or `warning` | An `error` fails a run by default. A `warning` is reported and the run passes. |
+| `severity` | `error` or `warning` | An `error` fails a run by default. A `warning` is reported and the run passes, unless `--fail-on warning` is set. |
 | `location` | object | Where the finding is. |
 | `stage` | stage name or null | The stage that raised it, or null when no stage did. |
 | `fix` | object or null | A change that resolves it, or null when none is known. |
@@ -492,8 +492,8 @@ A refusal is one line with the whole error result,
 `{"schema": 1, "ok": false, "findings": [], "error": {...}}`. A refusal before the run opens is that
 line alone.
 
-Every line has `event`, `time`, `seq` and `run`. `event` is the discriminator. `seq` counts from
-zero within its run.
+Every event line has `event`, `time`, `seq` and `run`. A refusal line has none of them. `event` is
+the discriminator. `seq` counts from zero within its run.
 
 Sections that run at the same time write their lines in the order the workers reach them. The
 lines of one section stay in order, from its `section.start` to its `section.done`. Filter on the

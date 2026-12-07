@@ -23,7 +23,8 @@ Inside `<template data-slide="4.1">`, `data-in="title"` is the
 starter's custom properties, such as `--ink` and `--accent`, and its `.eyebrow` class.
 
 The recipes are sized for the wide canvas, 1920 by 1080. For a square or vertical project, replace
-`1680px` with `var(--span)` and `120px` with `var(--margin)`, as the starter does.
+`1680px` with `var(--span)` and `120px` with `var(--margin)`, as the starter does. Change every
+other fixed width and position that passes 1080 px too, such as `left: 1120px` on `.r-guess`.
 
 ## A title that arrives on its word
 
@@ -52,9 +53,9 @@ The heading and the bar under it are one element with one cue.
 ] }
 ```
 
-**What it costs to measure.** A line of type is a few hundred pixels of ink, which is under the 0.1
-percent floor. The 1000 by 12 accent bar that arrives with it is 12,000 pixels, about 0.6 percent of
-the frame. With the bar, the cue clears `CUE_THIN_CHANGE`.
+**What it costs to measure.** A 96 px title clears `CUE_THIN_CHANGE` on its own. One word of 44 px
+type does not reach the 0.1 percent floor. The 1000 by 12 accent bar that arrives with the title is
+12,000 pixels, about 0.6 percent of the frame. A bar that size clears the warning for any heading.
 
 ## A list that staggers
 
@@ -127,10 +128,7 @@ in place until its replacement has arrived.
 ```
 
 **What it costs to measure.** Exactly one element must leave on the arrival cue. None, or more than
-one, raises [`PAGE_SWAP_AMBIGUOUS`](/reference/findings#PAGE_SWAP_AMBIGUOUS), an error. Two halves
-that land far enough apart for a viewer to see the gap raise
-[`PAGE_SWAP_APART`](/reference/findings#PAGE_SWAP_APART), a warning. Both cards here are in the same
-box.
+one, raises [`PAGE_SWAP_AMBIGUOUS`](/reference/findings#PAGE_SWAP_AMBIGUOUS), an error.
 
 ## An element that steps back while a second comes to the front
 
@@ -309,7 +307,7 @@ has no attribute for.
 the slide out, adds each class and reads the longest transition or animation on the element. Keep
 it under half a second. Each class needs a description in `data-describe-class`, or the change
 raises [`PAGE_CLASS_UNDESCRIBED`](/reference/findings#PAGE_CLASS_UNDESCRIBED). The stylesheet must
-turn the transition off under `.dt-reduced`, or a reduced build raises
+turn the transition or animation off under `.dt-reduced`, or a reduced build raises
 [`PAGE_CLASS_NOT_REDUCED`](/reference/findings#PAGE_CLASS_NOT_REDUCED).
 
 ## A cue only a handler serves

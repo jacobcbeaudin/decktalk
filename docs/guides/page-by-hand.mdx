@@ -225,7 +225,9 @@ Open the page by its path under that origin, such as `http://127.0.0.1:56257/dec
 - With no query, the page lists every scene and slide, with a link to play each scene and a link to
   freeze each slide.
 - `deck/mine.html?scene=1` previews that scene. After `decktalk cue` has run, the preview uses the
-  film's cue times. Before that, it fires the cues one second apart.
+  film's cue times. Before that, it fires the cues one second apart. It also does so for a scene
+  that two sections play, and raises
+  [`PAGE_PREVIEW_AMBIGUOUS`](/reference/findings#PAGE_PREVIEW_AMBIGUOUS).
 - `deck/mine.html?scene=1&speed=4&hud=1` plays a long scene four times faster with a clock on
   screen.
 - `deck/mine.html?freeze=1.1` freezes one slide with its cues fired.

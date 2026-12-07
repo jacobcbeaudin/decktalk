@@ -59,11 +59,11 @@ And when the sentence changes?
 Only that part is made again.
 ```
 
-Each part one voice reads is a **turn**, and each turn is voiced as its own take. Where the voice
-changes, the turns are joined across `[narration] turn_gap_seconds`. A `[pause N]` written there
-replaces the gap, as the one second above does. The next section starts with the default voice
-again. [Voice directions and turns](/reference/script-md#voice-directions-and-turns) has every
-rule.
+Each part one voice reads is a **turn**, and each turn is voiced as its own take. Two turns with
+the same text and the same voice share one take. Where the voice changes, the turns are joined
+across `[narration] turn_gap_seconds`. A `[pause N]` written there replaces the gap, as the one
+second above does. The next section starts with the default voice again.
+[Voice directions and turns](/reference/script-md#voice-directions-and-turns) has every rule.
 
 Turns are counted from one within their section. The guest's last turn above is turn 4 of section
 2, and `decktalk narrate --turn 2.4 --spend` buys that one take again.
@@ -94,14 +94,15 @@ covers the captioned copy.
 ## Check it before you build
 
 `decktalk check --no-pages` reads the directions against the voices you declared. It prints how
-many characters each voice reads and what that costs. It reports a wrong direction as one of
-`SCRIPT_VOICE_UNKNOWN`, `SCRIPT_VOICE_UNMARKED`, `SCRIPT_VOICE_BARE` or `VOICE_UNUSED`.
+many characters each voice reads and what that costs. It reports a wrong direction as the error
+`SCRIPT_VOICE_UNKNOWN` or `SCRIPT_VOICE_UNMARKED`. `SCRIPT_VOICE_BARE` is a warning for a note that
+is only a voice's name. `VOICE_UNUSED` is a warning for a declared voice that reads no turn.
 [Voice directions and turns](/reference/script-md#voice-directions-and-turns) says what each one
 means.
 
 `decktalk status` lists the voices of every section. `decktalk --json status` has the take state of
 every turn under each section's `turns`. After `decktalk narrate` has run, `decktalk words` prints
-each turn's words under a heading with its voice.
+each turn of a dialogue section under a heading with its voice.
 
 ## Build it
 

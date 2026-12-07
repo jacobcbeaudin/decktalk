@@ -231,7 +231,8 @@ The words a provider sends with a voiced take are a paid record, written in one 
 truncated or swapped take.
 
 - A copy whose words file does not read, or does not match its audio, is skipped. When a good copy
-  replaces it, it is renamed `<name>.unreadable`. It is not deleted.
+  replaces it, it is renamed `<name>.unreadable`, or `<name>.<n>.unreadable` when that name is
+  taken. It is not deleted.
 - When no copy is good and a damaged one has its audio, the run is refused, because the next step
   would buy the take again.
 - A words file that records no `audio` cannot be checked, and its take counts as absent. A run
@@ -404,13 +405,13 @@ again buys nothing.
 {
   "items": [
     {
-      "name": "music",
-      "kind": "music",
-      "digest": "7c04a1ee39b2d5f8",
-      "file": "build/score/music.mp3",
-      "seconds": 96.0,
-      "parts": ["3ab1d0f27c845e69", "9de2b61840cf37a5"],
-      "request": "{\"chunks\":[{\"prompt\":\"a slow warm pad\"}],\"crossfade_seconds\":1.5}"
+      "name": "tick",
+      "kind": "effect",
+      "digest": "63c65ecc91c0e246",
+      "file": "score/tick.mp3",
+      "seconds": 0.5,
+      "parts": [],
+      "request": "{\"duration_seconds\": 0.5, \"model_id\": \"eleven_text_to_sound_v2\", \"prompt_influence\": 0.5, \"text\": \"a soft wooden tick\"}"
     }
   ]
 }
@@ -424,15 +425,16 @@ again buys nothing.
 | `items[].file` | The audio this request produced, project-relative. |
 | `items[].seconds` | How long that audio runs, or null when unmeasured. |
 | `items[].parts` | The digest of each music part, in the order they are joined. It is empty for a single request, and a part not bought yet is an empty string. |
-| `items[].request` | The request body as compact JSON with sorted keys. |
+| `items[].request` | The request body as JSON with sorted keys. A music row has a list with one body per part. |
 
 `score` keeps a sound whose row has the digest of the request the project makes now. A ledger that
 does not parse is refused with an error and left on disk.
 
 ## `build/sections/`
 
-One video per section, encoded to the section's span in the take index. `assemble` concatenates
-them into the film, and it reports a section video that belongs to no section after a renumbering.
+One video per section. A page section is encoded to its span in the take index. A clip section
+keeps the length of its clip, or of its slate. `assemble` concatenates them into the film, and it
+reports a section video that belongs to no section after a renumbering.
 
 `NN.json` has the key the section video was encoded from.
 
@@ -560,6 +562,7 @@ the same lines on stderr as they happen.
 [The event stream](/agents/json#the-event-stream) lists every event and every field.
 
 When a run opens, it deletes the oldest files beyond `events.keep_runs`, which is 20 by default.
+The file of a run that has not ended stays until it is a day old.
 
 ## `build/frames/` and `build/storyboard.html`
 

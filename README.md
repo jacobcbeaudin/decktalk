@@ -15,7 +15,7 @@ DeckTalk turns a Markdown script and plain HTML slides into one narrated mp4. El
 
 <!-- x-release-please-end -->
 
-DeckTalk built the film [Follows](https://decktalk.ai/films/follows) from text files. It has two voices in conversation, a demo that clicks on the word it hears, and a rebuild that voices only the one changed word. Watch it with the sound on, then build your own below.
+DeckTalk built the film [Follows](https://decktalk.ai/films/follows) from text files. It has two voices in conversation, a demo whose button lights on its word, and a rebuild that voices only the changed line. Watch it with the sound on, then build your own below.
 
 ## Make your first video
 
@@ -169,8 +169,8 @@ Measured on macOS 26.6.2 arm64 (Apple M5 Pro) with DeckTalk 0.6.0rc1 and placeho
 ## Requirements and costs
 
 - **Software.** DeckTalk runs on Linux, macOS and Windows with Python 3.12 or later. The first build downloads Chromium and ffmpeg.
-- **Accounts.** A build with `--no-spend` needs no account. A voiced build needs an ElevenLabs API key and a voice id. DeckTalk never prints the key.
-- **Cost.** Voiced narration costs your ElevenLabs rate per character, and a generated score is priced per minute of audio. Nothing else costs money. A turn whose text and voice have not changed is not voiced again.
+- **Accounts.** A build with `--no-spend` needs no account. A build voiced by ElevenLabs needs an API key and a voice id. DeckTalk never prints the key.
+- **Cost.** ElevenLabs narration costs your plan's rate per character, and a generated score is priced per minute of audio. Nothing else costs money. A turn whose text and voice have not changed is not voiced again.
 
 [Requirements and costs](https://docs.decktalk.ai/requirements) lists every download and every command that costs money.
 

@@ -82,10 +82,10 @@ a cue name that is local to its slide. `cues.json` refers to the same moment by 
 
     - `data-name` is the name the scene index shows.
     - `data-preview-seconds` is how long the preview stays on the slide.
-    - An element with `data-in` stays hidden until its cue fires. A cue name must be unique within
-      its slide.
+    - An element with `data-in` stays hidden until its cue fires. Elements on one slide that share a
+      cue name arrive together.
     - `data-describe` is one sentence about what the moment shows. The transcript prints it, and
-      `check` reports a moment that has none.
+      `check` reports a moment that has no text and no description.
 
     [The page contract](/concepts/page-contract) explains the model, and `decktalk schema page`
     prints every attribute.
@@ -210,7 +210,7 @@ script.md: TAKE_MISSING Section 4 plays a placeholder, because it has no voiced 
 Found 4 findings, 0 errors.
 ```
 
-`--no-spend` plays a placeholder for each section and costs nothing. Each placeholder is reported as
+`--no-spend` plays a placeholder for each section that has no take and costs nothing. Each placeholder is reported as
 [TAKE_MISSING](/reference/findings#TAKE_MISSING), which is a warning, and the build exits 0.
 [The build that does not spend](/concepts/how-it-works#the-build-that-does-not-spend) describes the
 placeholder.

@@ -276,10 +276,11 @@ print(result.file, result.words_file, result.seconds, result.estimated)
 
 ## `spend`, `max_cost` and `ApprovalRequired`
 
-A call buys only with `spend=True`. With the default, `narrate` plays the takes on disk and a
-placeholder for each missing one, and it reads no API key.
-[What spends and what does not](/requirements#what-spends-and-what-does-not) gives the whole rule.
-It covers a provider that bills nothing and the prompt that the command line adds.
+A call buys only with `spend=True`. With the default, `narrate` plays the takes on disk and reads
+no API key. It plays a placeholder for each missing take that a billing provider would voice. A
+provider that bills nothing still voices its missing takes.
+[What spends and what does not](/requirements#what-spends-and-what-does-not) gives the whole rule,
+and the prompt that the command line adds.
 
 `max_cost` is the `--max-cost` ceiling in US dollars on the whole run. It is compared against
 `cost.ceiling_dollars`. [The ceiling](/requirements#the-ceiling) says when it is checked.
@@ -330,8 +331,9 @@ A provider that declares it bills nothing passes any ceiling.
 ## `Cancel`
 
 Each of the twelve calls takes `cancel`. A `Cancel` is a token a host uses to stop a run from
-another thread. A stage checks it between sections. A cancelled run raises `Cancelled` and leaves
-no half-written artifact.
+another thread. A stage checks it between sections, and a running ffmpeg call stops when it is set.
+A cancelled run raises `Cancelled`. It can leave a half-written section video in `build/sections/`,
+which the next run encodes again.
 
 | Method | What it does |
 |---|---|

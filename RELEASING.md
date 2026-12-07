@@ -28,7 +28,7 @@ the time budgets.
 
 Coverage has one floor, measured on Linux. `uv run python scripts/check_coverage.py --write` writes
 it, and nobody edits it by hand. The floor only rises, and a run fails when it measures more than
-one point below it. A leg that left no coverage data fails by name.
+one point below it. A suite that left no coverage data fails by name.
 
 ## One-time setup
 
@@ -107,7 +107,6 @@ cancelled and no run tags the release. Run the cancelled `ci` run of the release
 release follows when it is green.
 
 If a job fails after the tag exists, fix the cause and use **Re-run failed jobs** on the release
-run. It runs the failed job and every job after it again, with the files the run already built,
-and asks for the approval again. Never use **Re-run all jobs**. It starts again at release-please,
-which finds the release it already made. Every later job is then skipped, the run is green and
-nothing is uploaded.
+run. It runs the failed job and every job that depends on it again. Never use **Re-run all jobs**.
+It starts again at release-please, which finds the release it already made. Every later job is
+then skipped, the run is green and nothing is uploaded.

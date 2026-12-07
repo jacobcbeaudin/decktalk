@@ -109,6 +109,9 @@ reasons for the design.
 ## The build that does not spend
 
 `--no-spend` plays every take already on disk and gives each turn that has no take a placeholder.
+A provider that bills nothing is the exception. Once its voice is named, it makes each missing take.
+[What a voiced run needs](/requirements#what-a-voiced-run-needs) lists the providers.
+
 The run needs no API key and buys nothing. Each turn that plays a placeholder is reported once as
 [`TAKE_MISSING`](/reference/findings#TAKE_MISSING), with the command that buys its take. That is a
 warning, and the default `--fail-on error` does not fail on it.
@@ -123,9 +126,6 @@ warning, and the default `--fail-on error` does not fail on it.
 - A sound that `[score]` describes and the project has not bought plays as silence. It is reported
   once as [`SOUND_MISSING`](/reference/findings#SOUND_MISSING), which is also a warning.
 - `assemble` skips the loudness pass, because it would move the clicks that `verify` listens for.
-
-A provider that bills nothing makes each missing take under `--no-spend` too, once a voice is named.
-[What a voiced run needs](/requirements#what-a-voiced-run-needs) lists the providers.
 
 A project that commits its takes builds its real film with `--no-spend` and no key.
 [Build with the takes you committed](/guides/ci-and-offline#build-with-the-takes-you-committed) has

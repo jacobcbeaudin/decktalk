@@ -8,7 +8,7 @@ description: The closed set of voices, what each one declares, and where word ti
 The voices DeckTalk can call are a closed set of adapters inside the engine. Each turn ends as
 audio plus a start and an end time for every word. The words come from the voice, or from an
 aligner when the voice sends none. Each adapter declares everything specific to its vendor, and no
-module above `speech/` names a vendor.
+module above `speech/` names the cloud vendor.
 
 ### The closed set
 
@@ -97,7 +97,7 @@ whose voice sent no word times is timed by the aligner on the local server `[dts
 
 - **When it runs.** After every take is made, on the caller's thread, one take at a time.
 - **The request.** The aligner is sent the take decoded to a mono WAV and the words it should
-  contain. It returns one time per word.
+  contain. It returns a start and an end time for each word.
 - **Where the words are kept.** Aligned words are kept in `takes/aligned/` and committed with the
   takes. Their key is the take's audio print, its words, and the aligner with its revision and
   model digest.

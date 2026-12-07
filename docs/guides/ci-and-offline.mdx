@@ -24,7 +24,7 @@ cache paths.
 - `decktalk doctor` reports what this machine has. Without a terminal, or under `--json` or
   `--no-input`, it fetches nothing unless `--fix` is passed.
 
-After `install`, DeckTalk uses the network only to buy speech or sound. A page that loads a font or
+After `install`, DeckTalk uses the network only to ask a provider for speech or sound. A page that loads a font or
 a library from another host still requests it.
 [What leaves your machine](/reference/what-leaves-your-machine#requests-a-page-makes) lists those
 requests.
@@ -263,8 +263,8 @@ id = "<your voice id>"
 A project with a score does the same with `decktalk score --spend` and `score/`.
 
 `--no-spend` plays every take on disk and reads no key. A turn whose take is missing plays a
-placeholder and is reported as [`TAKE_MISSING`](/reference/findings#TAKE_MISSING). That is a
-warning, and the job still exits 0. To fail on a missing take, pass `--fail-on warning`.
+placeholder, unless its voice bills nothing. Each placeholder is reported as
+[`TAKE_MISSING`](/reference/findings#TAKE_MISSING). That is a warning, and the job still exits 0. To fail on a missing take, pass `--fail-on warning`.
 [The build that does not spend](/concepts/how-it-works#the-build-that-does-not-spend) describes the
 placeholder.
 
@@ -279,8 +279,7 @@ score/**/*.mp3 filter=lfs diff=lfs merge=lfs -text
 
 ### Cue timing on a hosted runner
 
-A hosted runner draws every frame in software, and a recording takes longer. The reveals land on
-the same frames, because
+A recording can take longer on a hosted runner. The reveals land on the same frames, because
 [the recorder steps the clock](/concepts/how-it-works#why-the-cuts-are-exact).
 [`CUE_OFF`](/reference/findings#CUE_OFF) fails the job as it fails a build on your own machine.
 

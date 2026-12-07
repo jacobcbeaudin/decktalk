@@ -56,8 +56,8 @@ Run them all, or cut one piece out:
 - **Tests mirror the source.** `tests/decktalk/media/test_audio.py` tests
   `src/decktalk/media/audio.py`. A test that belongs to no module goes in `tests/contract/`.
 - **uv runs every command**, as `uv run python scripts/check.py`, `uv run pytest` or
-  `uv run decktalk`. uv.lock pins every Python tool. The machine provides Node, at the release in
-  `.node-version`.
+  `uv run decktalk`. uv.lock pins every Python tool outside the `floors` group. The machine provides
+  Node, at the release in `.node-version`.
 - **Setup.** A new clone runs `uv run python scripts/check.py --setup` once. On Linux it runs
   `decktalk install`, which asks for a password, so a person runs it.
 - **One home per command.** Each command is defined once, in `scripts/check.py`,

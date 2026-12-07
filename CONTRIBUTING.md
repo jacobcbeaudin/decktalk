@@ -55,8 +55,8 @@ The `lint` group runs every hook in `.pre-commit-config.yaml` over every file. A
 file still fails the group and prints the change.
 
 A plain `uv run` updates a stale uv.lock before it starts. `uv run --locked` refuses one, and every
-hook and every CI step uses it. The `uv-lock` hook refuses a commit whose pyproject.toml and
-uv.lock disagree.
+hook and CI step that calls `uv run` passes `--locked`. The `uv-lock` hook refuses a commit whose
+pyproject.toml and uv.lock disagree.
 
 A run of only some groups prints the rows it did not run. Each group's log opens with its name and
 the local command that reproduces it.

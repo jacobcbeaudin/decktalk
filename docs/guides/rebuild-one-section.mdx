@@ -3,8 +3,8 @@ title: Rebuild one section
 description: What an edit makes a build do again, how to name the sections yourself, and how to watch the project while you write.
 ---
 
-Change one sentence and build again. The build voices and records the section you changed. Every
-other section keeps its take and its recording.
+Change one sentence and build again. The build makes a new take for the section you changed and
+records that section again. Every other section keeps its take and its recording.
 
 <Frame caption="An edit to one sentence of section 2: a plain build voices and records section 2, keeps the take and the recording of sections 1 and 3, and joins every section into one mp4.">
   <img className="block dark:hidden" src="/images/edit-cycle-light.svg" alt="Three section columns of one project. In script.md, the word &quot;numbers&quot; in section 2 becomes &quot;values&quot;, which edits one sentence, and sections 1 and 3 are unchanged. A plain build then runs three lanes. In the narrate lane, section 2 is voiced and sections 1 and 3 are cached. In the record lane, section 2 is recorded and sections 1 and 3 keep their recordings. In the assemble lane, one bar spans every section, which is cut and joined into one mp4." />
@@ -209,7 +209,7 @@ Next   decktalk narrate --no-spend
 ```
 
 - `take_state` is the state of the section's take, and `take_reason` is the reason. The next voiced
-  run buys a take that is `stale` or `missing`. [Build artifacts](/reference/artifacts) lists the
+  run buys a take that is `stale`, `placeholder` or `missing`. [Build artifacts](/reference/artifacts) lists the
   states.
 - `recording_stale` is true when the recording no longer matches the project.
 - `next` is the command to run next. When a stage has written nothing yet, it is that stage's
@@ -325,7 +325,7 @@ Watching for saves. Nothing here spends: a free provider reads each change once 
 The server listens on this machine only, on a free port that changes from run to run.
 
 - It buys nothing, whatever the settings say. When you change the words of a section whose voice
-  bills, the section plays a placeholder and `decktalk status` shows its take as `stale`.
+  bills, the section plays a placeholder and `decktalk status` shows its take as `placeholder`.
   `decktalk narrate --section N --spend` voices it.
 - It rebuilds the sections that the saved file belongs to. A page belongs to the sections that
   play it, and a clip to the section that plays it. A save to any other file, such as `script.md`
