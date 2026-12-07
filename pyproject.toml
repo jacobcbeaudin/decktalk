@@ -46,7 +46,7 @@ classifiers = [
 ]
 dependencies = [
     # Every floor below is a release at which the floors row runs the whole suite and passes, and a
-    # test holds pixi.lock's floors environment to each floor. A comment gives a floor its reason
+    # test in that row holds each installed version to its floor. A comment gives a floor its reason
     # only when it has a reason more than that one.
 
     # File fingerprints hash a large recording or film on every core. 1.0 is the first stable release.
@@ -77,8 +77,8 @@ Changelog = "https://github.com/jacobcbeaudin/decktalk/blob/main/CHANGELOG.md"
 decktalk = "decktalk.cli:main"
 
 [build-system]
-# Hatchling is the backend Pixi documents for a Python project. 1.27 is the first release that
-# writes the `license-files` of `[project]` as PEP 639 was accepted.
+# 1.27 is the first hatchling release that writes the `license-files` of `[project]` as PEP 639 was
+# accepted.
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
@@ -100,7 +100,7 @@ exclude = ["**/.DS_Store"]
 [dependency-groups]
 dev = [
     # Every floor below is a release at which the floors row runs the whole suite and passes, and a
-    # test holds pixi.lock's floors environment to each floor. A comment gives a floor its reason
+    # test in that row holds each installed version to its floor. A comment gives a floor its reason
     # only when it has a reason more than that one.
 
     # Property tests draw the cases a hand-written list would miss.
@@ -115,13 +115,18 @@ dev = [
     # renovate.json5 is read as Renovate reads it, comments and all, so its test judges the parsed
     # rules rather than the text. 0.17.3 is the release the test was written against.
     "json5>=0.17.3",
-    # The wheel row and the release build with the hatchling pixi.lock pins, without network, rather
+    # The wheel row and the release build with the hatchling uv.lock pins, without network, rather
     # than with one fetched into an isolated environment. Its floor has one home, `[build-system]`, and
     # `python -m build --no-isolation` refuses a hatchling below it.
     "build>=1.2.1",
     "hatchling",
     # check_wheel.py compares the tag with the wheel as two PEP 440 versions, never as two strings.
     "packaging>=24",
+    # Runs .pre-commit-config.yaml, as the git hooks and as the lint row. `check.py --setup` installs
+    # the hooks from this copy, so the hook a commit runs and the lint row CI runs are one version.
+    # The hooks config states the floor as its minimum. prek is below 1.0, so a new minor may change
+    # what the hooks config means, and the cap holds the line the config is written for.
+    "prek>=0.5.9,<0.6",
     # 9.1 is the first release under which tests/decktalk/test_logs.py reads a record the package
     # logs at INFO through `caplog`, which the floors row runs.
     "pytest>=9.1",
@@ -132,8 +137,8 @@ dev = [
     # The unit row runs under `-n auto`, which halves the time every push waits on.
     "pytest-xdist>=3.6.1",
     # Page front matter and `ci.yml` are read as YAML rather than searched as text. 6.0.2 is the
-    # first release whose source builds with the Cython conda-forge and PyPI ship, so the floors
-    # environment can install it.
+    # first release whose source builds with Cython 3, so a Python with no wheel of it still
+    # installs it.
     "pyyaml>=6.0.2",
     # 0.17 changed the default rule set and the rules for trailing pragma comments, and
     # `[tool.ruff]` below is written against it.
@@ -141,88 +146,21 @@ dev = [
     # The import-layer test asks the import graph for its cycles rather than walking edges by hand.
     "rustworkx>=0.17.1",
     "ty>=0.0.83",
+    # The workflow auditor the `zizmor` hook runs. 2.0 may rename the audits the workflows suppress by
+    # name, so the cap holds the names the suppressions are written against.
+    "zizmor>=1.32,<2",
 ]
 
-# Pixi owns the environment and the wheel is the product. `[project]` and the dev group above say
-# what DeckTalk needs. The tables below say what a contributor's machine and every CI leg need
-# beside it, and pixi.lock pins all of it for four platforms: the Python, Node, the git hook runner,
-# the workflow auditor and every Python package. Two things a check runs come from elsewhere, each
-# with one pin: the hooks config names the two hooks prek fetches for itself, and `decktalk install`
-# fetches Chromium and ffmpeg as a user's machine fetches them.
-[tool.pixi.workspace]
-# One conda channel, so every conda package comes from one community build and one solver judges
-# them together. The Python packages `[project.dependencies]` and the dev group name come from PyPI.
-channels = ["conda-forge"]
-# The three platforms CI runs, and the Intel Mac a contributor may still have.
-platforms = ["linux-64", "osx-arm64", "osx-64", "win-64"]
-# Pixi 0.84.0 changed how pixi.lock hashes a package, so an older Pixi reads this lock as stale. This
-# is also the one home of the Pixi version CI runs: every workflow reads it with
-# `scripts/check.py --pixi-version`.
-requires-pixi = ">=0.84.1"
-
-# What every environment installs beside its Python.
-[tool.pixi.dependencies]
-# Node 24 is the active LTS line, and conda-forge builds it for all four platforms. Node 26 has no
-# osx-64 build, so the cap holds the line every platform can install. The floor is the one
-# package.json sets in `engines`. Node runs esbuild, TypeScript, Biome and release-please, and
-# package-lock.json pins those.
-nodejs = ">=24.22,<25"
-# Runs .pre-commit-config.yaml, as the git hooks and as the lint row. `pixi run setup` installs the
-# hooks from this copy, so the hook a commit runs and the lint row CI runs are one version.
-# 0.5.9 is the newest release conda-forge builds, and the hooks config states it as its minimum.
-# prek is below 1.0, so a new minor may change what the hooks config means, and the cap holds the
-# line the config is written for.
-prek = ">=0.5.9,<0.6"
-# The workflow auditor the `zizmor` hook runs. 2.0 may rename the audits the workflows suppress by
-# name, so the cap holds the names the suppressions are written against.
-zizmor = ">=1.32,<2"
-
-# The package itself, installed from this checkout in editable mode, so every command imports the
-# working tree. Pixi reads `[project.dependencies]` for what it needs and pins those in pixi.lock.
-[tool.pixi.pypi-dependencies]
-decktalk = { path = ".", editable = true }
-
-# One Python per environment, because the unit row runs on every Python `requires-python` admits and
-# the classifiers list. scripts/check.py names each environment from its Python: `py313` for 3.13.
-[tool.pixi.feature.py312.dependencies]
-python = "3.12.*"
-
-[tool.pixi.feature.py313.dependencies]
-python = "3.13.*"
-
-[tool.pixi.feature.py314.dependencies]
-python = "3.14.*"
-
-# `dev` is the dependency group above, which Pixi turns into a feature of the same name. The three
-# Pythons never share a solve-group, because one solve cannot hold two Python lines. This table is
-# the one list of the Pythons DeckTalk supports: scripts/check.py runs the unit row in every
-# environment here that carries `dev` at the newest versions, and a test holds the classifiers to
-# it.
-[tool.pixi.environments]
-# The floor is the default, so a bare `pixi install` gives a contributor the oldest Python a user may
-# have.
-default = ["py312", "dev"]
-py313 = ["py313", "dev"]
-py314 = ["py314", "dev"]
-# The floor Python with every direct dependency, runtime and dev group, at the lowest version its
-# range admits, which the floors row runs the suite in. A lock keeps a version it already holds when
-# a floor moves down, so tests/scripts/test_check.py holds each locked version to its floor, and
-# `pixi update -e floors` solves the environment again.
-floors = { features = ["py312", "dev"], solve-strategy = "lowest-direct" }
-
-# Each task is a short name for a command whose home is elsewhere, and adds nothing of its own.
-# Arguments pass through, so `pixi run check --fast` is `python scripts/check.py --fast`. A task
-# cannot make its own `pixi run` refuse a stale lock, because Pixi solves the lock before the task
-# starts and has no manifest key that asks for `--locked`. `pixi run --locked check` refuses one,
-# CI's setup-pixi refuses one, and the `pixi-lock` hook refuses a commit whose manifest and lock
-# disagree.
-[tool.pixi.tasks]
-check = { cmd = "python scripts/check.py", description = "Run the check table in scripts/check.py, with every argument passed through" }
-# Once per clone. `check --setup` runs every preparation the table names, which is `npm ci` and
-# `decktalk install`, and installs every environment a row enters, which is `floors`. Then prek
-# writes the git hooks and fetches the hook repositories. `npm ci` comes first, because the Biome
-# hook runs from node_modules.
-setup = { cmd = "prek install --prepare-hooks", depends-on = [{ task = "check", args = ["--setup"] }], description = "Once per clone: the Node packages, Chromium, ffmpeg, the floors environment and the git hooks" }
+# uv owns the environment and the wheel is the product. `[project]` and the dev group above say what
+# DeckTalk needs, and uv.lock pins every Python package for every platform and every Python
+# `requires-python` admits. Three things a check runs come from elsewhere, each with one pin:
+# `.node-version` names the Node line, the hooks config names the hook prek fetches for itself, and
+# `decktalk install` fetches Chromium and ffmpeg as a user's machine fetches them.
+[tool.uv]
+# This is the one home of the uv version CI runs: every workflow reads the floor with
+# `scripts/check.py --uv-version`, and a uv below it refuses the project. 0.13.7 is the release
+# uv.lock was first written by.
+required-version = ">=0.13.7"
 
 [tool.ruff]
 line-length = 120

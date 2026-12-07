@@ -32,7 +32,7 @@ that already arrived. The files are attached to the GitHub release after the upl
   and approve pull requests.
 
 Every action is pinned to a commit SHA with its version in a comment, every workflow grants
-`contents: read` at the top and more only per job, and the `zizmor` hook, at the version pixi.lock
+`contents: read` at the top and more only per job, and the `zizmor` hook, at the version uv.lock
 pins, audits every workflow and the local action at every commit and in the `lint` group. The name
 `release.yml` and the environment name `pypi` are registered with the trusted publisher, so neither
 may be renamed.
@@ -41,7 +41,7 @@ Every leg holds a reveal to its own frame, the hosted macOS and Windows rows and
 `scaffold` row as much as the Linux ones, because the recorder steps the section clock and a slower
 runner records the same frames. `tests/support/timing_policy.py` holds that rule and the time budgets.
 
-Coverage has one floor, measured on Linux and written by `pixi run python scripts/check_coverage.py --write`
+Coverage has one floor, measured on Linux and written by `uv run python scripts/check_coverage.py --write`
 rather than typed. The record only rises, and a run is held to it less a point of margin. Every
 suite that measures has to leave a data file with something in it, so a leg that never ran fails by
 name.
@@ -91,8 +91,9 @@ merge, the release workflow marks it the latest release and replaces its notes w
 whole series from `scripts/release_notes.py`.
 
 The tag is semver and the package is PEP 440, so the tag is `v0.5.0-rc2`, the wheel is
-`decktalk-0.5.0rc2-py3-none-any.whl` and its metadata says `0.5.0rc2`. pixi.lock holds no version
-of the package itself, so a bump leaves it as it is.
+`decktalk-0.5.0rc2-py3-none-any.whl` and its metadata says `0.5.0rc2`. uv.lock records the version
+of the package itself, so it is one of the `extra-files` the bump writes, and uv reads either
+spelling there.
 `tests/contract/test_release_versions.py` accepts both spellings as long as every file names one
 version. uv and pip pass over a candidate unless it is named, so to install one, name it:
 `uv tool install decktalk==0.5.0rc2`.

@@ -18,5 +18,7 @@ coverage.xml
 
 # Scratch folders a local tool or test run may leave in a checkout.
 .tmp/
-# The environments `pixi install` builds from pixi.lock, which every clone builds for itself.
-.pixi/
+# The environment `uv run` builds from uv.lock and the one the floors row builds beside it, which
+# every clone builds for itself.
+.venv/
+.venv-floors/

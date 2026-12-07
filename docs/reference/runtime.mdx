@@ -85,15 +85,15 @@ without a project.
 
 ```bash
 decktalk schema page
-pixi run python -c "from decktalk import page; print(sorted(a.value for a in page.ATTRS))"
+uv run python -c "from decktalk import page; print(sorted(a.value for a in page.ATTRS))"
 ```
 
 ### Building the bundle
 
 ```bash
 npm ci                                   # once, for the pinned esbuild, tsc and Biome
-pixi run python scripts/build_runtime.py --write  # type check, bundle, and write every artifact
-pixi run python scripts/build_runtime.py --check  # exit 1 if any committed artifact would change
+uv run python scripts/build_runtime.py --write  # type check, bundle, and write every artifact
+uv run python scripts/build_runtime.py --check  # exit 1 if any committed artifact would change
 ```
 
 The script is the only thing that reads the contract. esbuild builds `contract.ts` as a CommonJS
@@ -177,7 +177,7 @@ Every key a DeckTalk page reads is published by the contract, and each is read o
 so no other module ever touches the URL.
 
 ```bash
-pixi run python -c "from decktalk import page; print(page.QUERY)"
+uv run python -c "from decktalk import page; print(page.QUERY)"
 ```
 
 | Key | What it does |
@@ -293,7 +293,7 @@ handful of evaluations, so what a command knows about a page is one snapshot tak
 Its fields are exactly `page.REPORT`.
 
 ```bash
-pixi run python -c "from decktalk import page; print(page.REPORT)"
+uv run python -c "from decktalk import page; print(page.REPORT)"
 ```
 
 | Field | What it carries |

@@ -1,14 +1,14 @@
 """Rehearse the version bump release-please makes, then prove every generated file survives it.
 
-    pixi run python scripts/rehearse_release.py    # bump a scratch copy of this checkout, regenerate, check
+    uv run python scripts/rehearse_release.py    # bump a scratch copy of this checkout, regenerate, check
 
 The release path runs for real only on release-please's own pull request, so a generator that cannot
 write, or a file the bump makes stale that nothing regenerates, would surface on the release and
 nowhere earlier. This script makes the same bump on every pull request instead. It copies the
 checkout into a temporary directory, so the checkout itself is never touched and nothing is ever
 committed or pushed. In the copy it writes the version release-please would propose next everywhere
-release-please would write one and runs `pixi lock --check`, because pixi.lock holds no version of
-the package itself and a bump must leave it true. Then, in the copy's own Pixi environment, it runs
+release-please would write one and runs `uv lock --check`, because uv.lock records the version of
+the package itself and the bump must leave it true. Then, in the copy's own environment, it runs
 `scripts/check.py --group generated --write`, `scripts/check.py --group generated` and
 `scripts/check.py --group wheel`, with `RELEASE_TAG` naming the tag release-please would cut, because
 a candidate is spelled `0.6.0-rc1` in the tree and `0.6.0rc1` in the wheel's name and only a bumped
@@ -35,10 +35,9 @@ ci.yml writes that branch for real.
 The bump itself is `node scripts/next_version.mjs --bump`, which runs release-please's own updaters
 over every file its config names, so a new extra file is rehearsed on the pull request that adds it.
 
-The copy is a Pixi workspace of its own, so the variables Pixi's activation sets for this checkout
-are taken out of each command's environment, and every other variable, such as where Pixi keeps
-its cache, is kept. Pixi itself names the variables, through `pixi shell-hook --json`, so the list
-moves with each Pixi release rather than with a copy of it here.
+The copy is a uv project of its own, so the variables that name this checkout's environment are
+taken out of each command's environment, and every other variable, such as the Python uv builds on
+and where it keeps its cache, is kept.
 """
 
 from __future__ import annotations
@@ -57,14 +56,14 @@ import check_wheel
 
 ROOT = Path(__file__).resolve().parent.parent
 
-IN_COPY = ("pixi", "run", "--locked")
-"""How a command runs in the copy: in the copy's own default environment, which Pixi builds from the copy's pixi.lock.
+IN_COPY = ("uv", "run", "--locked")
+"""How a command runs in the copy: in the copy's own environment, which uv builds from the copy's uv.lock.
 
 The package is installed there from the copy, so every generator and the wheel read the bumped
 version. `--locked` refuses a lock the bump made stale rather than solving a new one.
 """
 
-LOCK_CHECK = ("pixi", "lock", "--check")
+LOCK_CHECK = ("uv", "lock", "--check")
 GENERATED = (*IN_COPY, "python", "scripts/check.py", "--group", "generated")
 WHEEL = (*IN_COPY, "python", "scripts/check.py", "--group", "wheel")
 NEXT_VERSION = ("node", "scripts/next_version.mjs")
@@ -160,40 +159,19 @@ def copy_checkout(source: Path, target: Path) -> None:
         shutil.copy2(origin, destination, follow_symlinks=False)
 
 
-SHELL_HOOK = ("pixi", "shell-hook", "--json", "--frozen")
-"""The command that prints, as JSON, every variable Pixi's activation sets for this checkout.
+ACTIVATION = frozenset({"VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT"})
+"""The variables that name the environment of this checkout, which a command in the copy must not read.
 
-It reads the environment as pixi.lock has it, because the names do not depend on whether the lock
-is current, and the rehearsal's own lock check is the one that judges that.
+`uv run` sets the first for the script it starts, and a nested `uv run` that read it would warn that
+it names another project. A person may set the second to keep the environment somewhere else, and
+the copy's `uv run` would then install the bumped package into that one. PATH is kept, because the
+copy's own `uv run` puts its environment first on it.
 """
 
-KEPT = ("PATH",)
-"""The one variable the activation sets that the copy keeps, because the copy's own `pixi run` puts its
-environment first on PATH."""
 
-
-ACTIVATED_BY = ("PIXI_", "CONDA_")
-"""The prefixes of the variables an activation sets, which Pixi reads to tell a nested activation from a first one."""
-
-
-def activation() -> frozenset[str]:
-    """The variables Pixi's activation sets to name the workspace and the environment this script runs in.
-
-    A nested `pixi run` in the copy that read them would act on this checkout's environment. Every other
-    `PIXI_` or `CONDA_` variable is a person's own configuration, such as `PIXI_CACHE_DIR`, and is kept.
-
-    Pixi is asked from a shell with no `PIXI_` or `CONDA_` variable, because in a shell that is already
-    activated it prints only what a nested activation would change. The question reads no person's
-    configuration, so leaving it out changes no name in the answer.
-    """
-    fresh = {key: value for key, value in os.environ.items() if not key.startswith(ACTIVATED_BY)}
-    done = subprocess.run(SHELL_HOOK, cwd=ROOT, env=fresh, capture_output=True, text=True, check=True)
-    return frozenset(json.loads(done.stdout)["environment_variables"]) - set(KEPT)
-
-
-def scrubbed(environ: dict[str, str], tag: str, activated: frozenset[str]) -> dict[str, str]:
+def scrubbed(environ: dict[str, str], tag: str) -> dict[str, str]:
     """The environment a command in the copy runs with: `environ` without the activation, and the tag to judge."""
-    return {key: value for key, value in environ.items() if key not in activated} | {check_wheel.TAG: tag}
+    return {key: value for key, value in environ.items() if key not in ACTIVATION} | {check_wheel.TAG: tag}
 
 
 def run(command: tuple[str, ...], tree: Path, environ: dict[str, str]) -> None:
@@ -219,7 +197,7 @@ def main() -> int:
         if not versions:
             print("\nthe release pull request's version keeps the rules of the candidate cycle")
             return 0
-        environ = scrubbed(dict(os.environ), f"{TAG_PREFIX}{versions[RELEASED_PACKAGE]}", activation())
+        environ = scrubbed(dict(os.environ), f"{TAG_PREFIX}{versions[RELEASED_PACKAGE]}")
         for command in REHEARSED:
             run(command, tree, environ)
     print(

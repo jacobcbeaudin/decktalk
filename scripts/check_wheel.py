@@ -1,7 +1,7 @@
 """Open the built wheel on a machine that has only the wheel, and hold the tag to the version in it.
 
-    pixi run python scripts/check_wheel.py                          # the smoke, with no tag to judge
-    RELEASE_TAG=v0.5.0-rc1 pixi run python scripts/check_wheel.py   # the smoke and the tag check
+    uv run python scripts/check_wheel.py                          # the smoke, with no tag to judge
+    RELEASE_TAG=v0.5.0-rc1 uv run python scripts/check_wheel.py   # the smoke and the tag check
 
 `tests/contract/test_wheel.py` reads what is inside the wheel. This reads what the wheel does, which
 is the other half of the same question and the half a file list cannot answer: a wheel whose entry

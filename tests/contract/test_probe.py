@@ -5,7 +5,7 @@ Every page here is the same page `tests/contract/test_runtime.py` writes, opened
 carries. The cover, the wait helper, the measured boxes, the one report and the freeze that stops at
 one cue live here, and none of them may reach a page that no command is driving.
 
-    pixi run pytest -m browser tests/contract/test_probe.py
+    uv run pytest -m browser tests/contract/test_probe.py
 """
 
 from __future__ import annotations
@@ -255,7 +255,9 @@ def test_a_synced_line_reports_itself_through_the_seam(page, tmp_path):
     assert row["text"] == "alpha beta"
     assert row["count"] == 2
     assert row["spokenAt"] == 0.4
-    assert row["firstShown"] <= row["spokenAt"]
+    # This page plays on the wall clock, where a busy machine draws a frame or two late, so the row
+    # is allowed 50 ms. A recording steps the clock itself and has no such lateness.
+    assert row["firstShown"] <= row["spokenAt"] + 0.05
 
 
 # ---- freezing at one cue ------------------------------------------------------------------

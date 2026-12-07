@@ -55,13 +55,13 @@ jobs:
     outputs:
       groups: ${{ steps.table.outputs.groups }}
       coverage: ${{ steps.table.outputs.coverage }}
-      pixi: ${{ steps.table.outputs.pixi }}
+      uv: ${{ steps.table.outputs.uv }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # The plan reads the table with the runner's own Python, because check.py imports nothing
-      # outside the standard library and no Pixi is installed yet.
+      # outside the standard library and no uv is installed yet.
       - id: table
         name: Read the check table
         env:
@@ -78,7 +78,7 @@ jobs:
           rows="$(python3 scripts/check.py --json --when "$MOMENT")"
           echo "groups=$(printf '%s' "$rows" | jq -c '[.[] | select(.group != "coverage")]')" >> "$GITHUB_OUTPUT"
           echo "coverage=$(printf '%s' "$rows" | jq -c '[.[] | select(.group == "coverage")]')" >> "$GITHUB_OUTPUT"
-          echo "pixi=$(python3 scripts/check.py --pixi-version)" >> "$GITHUB_OUTPUT"
+          echo "uv=$(python3 scripts/check.py --uv-version)" >> "$GITHUB_OUTPUT"
           python3 scripts/check.py --list
 
   run:
@@ -97,15 +97,16 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: ${{ contains(matrix.tools, 'history') && '0' || '1' }}
-      # The leg's Python, Node and every package come from the Pixi environment its row names, as
-      # pixi.lock pins them, at the Pixi the plan read from pyproject.toml.
+      # The leg's Node is the release `.node-version` names. Its Python is the line its row names, and
+      # every package is as uv.lock pins it, at the uv the plan read from pyproject.toml. Each step
+      # below enters that environment with `uv run --locked`, which never rewrites the lock.
       - uses: $/.github/actions/setup
         with:
-          pixi-version: ${{ needs.plan.outputs.pixi }}
-          environments: ${{ matrix.environment }}
+          uv-version: ${{ needs.plan.outputs.uv }}
+          python: ${{ matrix.python }}
           cache-write: ${{ env.SAVE_CACHES }}
       # npm's download cache is kept under a key the table writes from package-lock.json, because
-      # setup-pixi keeps the Pixi environment and nothing else. It is saved after the row ran.
+      # setup-uv keeps uv's own downloads and nothing else. It is saved after the row ran.
       - name: Point npm at the directory this job keeps
         if: matrix.npm != ''
         shell: bash
@@ -127,8 +128,8 @@ jobs:
         if: matrix.cache != ''
         shell: bash
         run: |
-          decktalk doctor --no-input --json > "$RUNNER_TEMP/doctor.json" || true
-          cache="$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["cache"])' "$RUNNER_TEMP/doctor.json")"
+          uv run --locked decktalk doctor --no-input --json > "$RUNNER_TEMP/doctor.json" || true
+          cache="$(uv run --locked python -c 'import json, sys; print(json.load(open(sys.argv[1]))["cache"])' "$RUNNER_TEMP/doctor.json")"
           echo "TOOLS_CACHE=$cache" >> "$GITHUB_ENV"
       - name: Restore Chromium and ffmpeg
         id: tools
@@ -142,7 +143,7 @@ jobs:
         shell: bash
         env:
           GROUP: ${{ matrix.group }}
-        run: python scripts/check.py --group "$GROUP" --prepare
+        run: uv run --locked python scripts/check.py --group "$GROUP" --prepare
       - name: Keep Chromium and ffmpeg
         # A condition that names no status function also requires every earlier step to have
         # succeeded, so a fetch that failed is never saved for the next run to trust. The paths are
@@ -170,9 +171,9 @@ jobs:
         shell: bash
         env:
           GROUP: ${{ matrix.group }}
-        run: python scripts/check.py --group "$GROUP"
+        run: uv run --locked python scripts/check.py --group "$GROUP"
       - name: Keep the Node packages
-        # Saved on `main` only and only after the row passed, as the Pixi environment is.
+        # Saved on `main` only and only after the row passed, as uv's download cache is.
         if: matrix.npm != '' && steps.npm.outputs.cache-hit != 'true' && env.SAVE_CACHES == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -184,7 +185,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-${{ matrix.group }}-${{ matrix['runs-on'] }}-${{ matrix.environment }}
+          name: coverage-${{ matrix.group }}-${{ matrix['runs-on'] }}-${{ matrix.python }}
           path: |
             .coverage*
             tests/out/junit/*.xml
@@ -209,8 +210,8 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup
         with:
-          pixi-version: ${{ needs.plan.outputs.pixi }}
-          environments: ${{ matrix.environment }}
+          uv-version: ${{ needs.plan.outputs.uv }}
+          python: ${{ matrix.python }}
           cache-write: ${{ env.SAVE_CACHES }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -219,7 +220,7 @@ jobs:
           merge-multiple: false
       - name: Gather what the Linux legs measured and ran
         # Each group names its own data file, so a whole run on one machine combines. Two legs of
-        # one group differ only by the environment they ran, and a suite that spawned subprocesses may
+        # one group differ only by the Python they ran on, and a suite that spawned subprocesses may
         # have left more than one file, so each is renamed after the leg it came from and counted.
         # A leg's one test report is renamed after the leg the same way, which is the name
         # check_coverage.py looks for beside the suite's own.
@@ -248,7 +249,7 @@ jobs:
       - name: Run the group
         env:
           GROUP: ${{ matrix.group }}
-        run: python scripts/check.py --group "$GROUP"
+        run: uv run --locked python scripts/check.py --group "$GROUP"
 
   regenerate:
     # Everything release-please's own bump makes stale is regenerated on its pull request branch, so
@@ -278,14 +279,14 @@ jobs:
           ref: ${{ github.head_ref }}
           token: ${{ steps.token.outputs.token }}
           persist-credentials: true
-      # The default environment is the one the `generated` row runs in, so a write uses the Python
-      # and Node of the check that judges it. pixi.lock holds no version of the package itself, so
-      # the bump leaves it true and `locked` holds.
+      # The job names no Python, so it runs on the floor `.python-version` names, which is the one
+      # the `generated` row runs on, and a write uses the Python and Node of the check that judges
+      # it. uv.lock records the version of the package itself, and release-please writes the bump
+      # into it as one of its extra files, so `--locked` holds on this branch.
       - uses: $/.github/actions/setup
         with:
-          pixi-version: ${{ needs.plan.outputs.pixi }}
-          environments: default
-      - run: python scripts/check.py --group generated --write
+          uv-version: ${{ needs.plan.outputs.uv }}
+      - run: uv run --locked python scripts/check.py --group generated --write
       - name: Commit what the bump made stale
         env:
           BRANCH: ${{ github.head_ref }}
@@ -300,7 +301,7 @@ jobs:
 
   ci:
     # A generated matrix cannot be a required check, because a ruleset names a check by literal
-    # string and a leg such as `browser (macos-26, default)` does not exist until the plan job has
+    # string and a leg such as `browser (macos-26, 3.12)` does not exist until the plan job has
     # run. This job is that literal string, and a `needs` on a matrix job aggregates every one of its legs, so
     # requiring `ci` on `main` requires all of them.
     name: ci

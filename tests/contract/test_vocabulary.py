@@ -1,6 +1,6 @@
 """No closed vocabulary is spelled as a string outside the enum that defines it.
 
-    pixi run python tests/contract/test_vocabulary.py --write   # lower a count the code has shrunk
+    uv run python tests/contract/test_vocabulary.py --write   # lower a count the code has shrunk
 
 A stage, an outcome, a finding code, an error code, a layer, a scope, a take outcome, a take
 state, a sound outcome, a section kind, a skip reason, a substitute, a spend state, a setting's
@@ -321,7 +321,7 @@ def test_the_baseline_only_shrinks(pytestconfig: pytest.Config):
         f"These files spell a closed vocabulary as a string and are not excused: {added}. Use the enum "
         f"member, and `.value` where the word is written into text. These files grew a literal: {grown}. "
         f"These files spell fewer words than the baseline excuses: {stale}. Run "
-        "`pixi run python tests/contract/test_vocabulary.py --write` to lower a beaten count."
+        "`uv run python tests/contract/test_vocabulary.py --write` to lower a beaten count."
     )
 
 

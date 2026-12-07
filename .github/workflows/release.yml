@@ -4,8 +4,8 @@
 # release. Merging that pull request creates the vX.Y.Z tag and the GitHub release, and this
 # workflow then builds the wheel and the sdist from that tag, publishes them to PyPI through trusted
 # publishing and attaches them to the release. PyPI is the one place DeckTalk is published. Config:
-# release-please-config.json and .release-please-manifest.json. pixi.lock holds no version of the
-# package itself, so the bump leaves it as it is.
+# release-please-config.json and .release-please-manifest.json. uv.lock records the version of the
+# package itself, so it is one of the extra files the bump writes.
 #
 # This workflow runs no check of its own. It starts from a completed run of `ci` and releases only
 # when that run was green, was a push and was on `main`, and only the commit that run judged, so
@@ -110,22 +110,22 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.tag_name }}
           persist-credentials: false
-      # The build is the `wheel` row of scripts/check.py, which every pull request runs, in the
-      # default environment with the hatchling pixi.lock pins at the tag. No cache is read, so
-      # nothing a cache could hold reaches the artifact PyPI publishes. The job
-      # reads the Pixi version from pyproject.toml at the tag, as the plan job of ci.yml does.
-      - id: pixi
-        name: Read the Pixi version pyproject.toml requires
-        run: echo "version=$(python3 scripts/check.py --pixi-version)" >> "$GITHUB_OUTPUT"
+      # The build is the `wheel` row of scripts/check.py, which every pull request runs, on the floor
+      # Python with the hatchling uv.lock pins at the tag. No cache is read, so nothing a cache could
+      # hold reaches the artifact PyPI publishes. The job reads the uv version from pyproject.toml
+      # at the tag, as the plan job of ci.yml does, and names no Python, so uv reads the floor from
+      # `.python-version` at the tag.
+      - id: uv
+        name: Read the uv version pyproject.toml requires
+        run: echo "version=$(python3 scripts/check.py --uv-version)" >> "$GITHUB_OUTPUT"
       - uses: $/.github/actions/setup
         with:
-          pixi-version: ${{ steps.pixi.outputs.version }}
-          environments: default
+          uv-version: ${{ steps.uv.outputs.version }}
           cache: false
       - name: Build the wheel, open it on its own and hold the tag to the version in it
         env:
           RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
-        run: python scripts/check.py --group wheel
+        run: uv run --locked python scripts/check.py --group wheel
       - id: tag
         name: A tag with a prerelease part is a candidate
         env:

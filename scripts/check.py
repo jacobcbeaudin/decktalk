@@ -1,20 +1,21 @@
 """Every check DeckTalk runs, in one table, spelled once.
 
-    pixi run check                           # every group a pull request runs, in order
-    pixi run check --fast                    # lint and unit alone, the two a change most often fails
-    pixi run check --group browser           # one group, by name, repeatable and comma-separated
-    pixi run check --list                    # the table, for a person
-    pixi run check --group generated --write # every generator in the group, writing
-    pixi run check --group e2e --prepare     # only what fetches the group's cached tools
-    pixi run check --setup                   # every row's preparation, once, for a new clone
-    pixi run -e py313 check --group unit     # one group on another Python
-    pixi run check --json --when pr          # the matrix, for a workflow
-    python3 scripts/check.py --pixi-version  # the Pixi a workflow installs before any environment
+    uv run python scripts/check.py                           # every group a pull request runs, in order
+    uv run python scripts/check.py --fast                    # lint and unit alone, the two a change most often fails
+    uv run python scripts/check.py --group browser           # one group, by name, repeatable and comma-separated
+    uv run python scripts/check.py --list                    # the table, for a person
+    uv run python scripts/check.py --group generated --write # every generator in the group, writing
+    uv run python scripts/check.py --group e2e --prepare     # only what fetches the group's cached tools
+    uv run python scripts/check.py --setup                   # once per clone: every preparation and the git hooks
+    UV_PYTHON=3.13 uv run python scripts/check.py --group unit  # one group on another Python
+    uv run python scripts/check.py --json --when pr          # the matrix, for a workflow
+    python3 scripts/check.py --uv-version                    # the uv a workflow installs before any environment
 
-`pixi run check` is `python scripts/check.py` in a Pixi environment, and every command a row runs
-runs in that same environment, so pixi.lock decides every tool and every package a check sees. The
-script imports nothing outside the standard library, so a workflow reads the table with the
-runner's own Python before Pixi is there.
+`uv run` builds the project environment from uv.lock and runs this script in it, and every command a
+row runs is found in that same environment, so uv.lock decides every Python tool and every package a
+check sees. The floors row is the one exception: it runs in an environment of its own, solved at the
+lowest versions without uv.lock. The script imports nothing outside the standard library, so a workflow reads the table
+with the runner's own Python before uv is there.
 
 `GROUPS` below is the only place any check is written down. A workflow reads this table at runtime and
 names no command of its own, so a workflow cannot disagree with it. There is no switch that skips a
@@ -30,13 +31,13 @@ command that regenerates what a release made stale cannot forget a generator the
 `--prepare` runs only the commands at the head of a row that fetch what the tools cache keeps. CI
 runs it before it saves that cache, so a cache is only ever saved from a fetch that finished.
 
-`--setup` runs every row's preparation once and installs every Pixi environment a local run of a
-row enters, which is what `pixi run setup` does before it installs the git hooks, so a new clone is
-ready for every row and no task spells a command this table owns.
+`--setup` is what a new clone runs once. It holds this machine's Node to the line `.node-version`
+names, runs every row's preparation once and installs the git hooks, so the clone is ready for every
+row and no second place spells a command this table owns.
 
 The first run may download headless Chromium and ffmpeg through `decktalk install`, once per machine.
-No check needs an ElevenLabs key. After `pixi run setup`, a row needs the network only when it
-names the `network` need, and the table prints that need beside the row.
+No check needs an ElevenLabs key. After `--setup`, a row needs the network only when it names the
+`network` need, and the table prints that need beside the row.
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ import functools
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -60,7 +62,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / "pyproject.toml"
 
 PYTHON = ("python",)
-"""Every Python command runs on the interpreter of the Pixi environment the run is in, so pixi.lock decides
+"""Every Python command runs on the interpreter of the environment the run is in, so uv.lock decides
 what it imports."""
 
 PYTEST = (*PYTHON, "-m", "pytest", "-q", "-rs")
@@ -153,52 +155,61 @@ EVERY_PLATFORM = (LINUX, MACOS, WINDOWS)
 
 @functools.cache
 def manifest() -> dict[str, Any]:
-    """pyproject.toml as data, which holds every Pixi environment and the Python each one pins."""
+    """pyproject.toml as data, which names the Pythons DeckTalk supports and the uv that CI installs."""
     return tomllib.loads(MANIFEST.read_text(encoding="utf-8"))
 
 
-def environments() -> dict[str, list[str]]:
-    """Every Pixi environment pyproject.toml declares, with the features it is made of."""
-    declared = manifest()["tool"]["pixi"]["environments"]
-    return {name: spec if isinstance(spec, list) else spec["features"] for name, spec in declared.items()}
-
-
-def python_of(environment: str) -> str:
-    """The Python line one environment pins, such as `3.13`, read from the one feature of it that pins a Python."""
-    features = manifest()["tool"]["pixi"]["feature"]
-    pins = [
-        pin.removesuffix(".*")
-        for feature in environments()[environment]
-        if (pin := features.get(feature, {}).get("dependencies", {}).get("python")) is not None
-    ]
-    if len(pins) != 1:
-        raise SystemExit(f"the Pixi environment {environment} pins {len(pins)} Pythons, and a leg runs on one.")
-    return pins[0]
-
-
-DEFAULT_ENVIRONMENT = "default"
-"""The Pixi environment a bare `pixi install` builds and a bare `pixi run` enters, which holds the floor."""
-
-DEVELOPING = "dev"
-"""The feature that carries the dependency group, which every environment that runs the suite holds."""
-
-SOLVED = "solve-strategy"
-"""The key of an environment that pyproject.toml solves another way than at the newest versions."""
+PYTHON_LINE = re.compile(r"Programming Language :: Python :: (3\.\d+)")
+"""A classifier that names one Python line, such as 3.13, and not the language or the major version alone."""
 
 
 def supported() -> tuple[str, ...]:
-    """Every environment that holds one Python line DeckTalk supports, the default first.
+    """Every Python line DeckTalk supports, the floor first, read from the classifiers of pyproject.toml.
 
-    Such an environment carries the dependency group and is solved at the newest versions. The
-    `floors` environment carries the group too, and is solved at the lowest, so it is not a Python
-    line of its own.
+    `requires-python` names the floor and no ceiling, so the classifiers are the one list of the
+    lines. The unit row runs on each of them, and a test holds the first to the floor
+    `requires-python` and `.python-version` name.
     """
-    declared = manifest()["tool"]["pixi"]["environments"]
-    return tuple(
-        name
-        for name, features in environments().items()
-        if DEVELOPING in features and not (isinstance(declared[name], dict) and SOLVED in declared[name])
-    )
+    lines = [found[1] for name in manifest()["project"]["classifiers"] if (found := PYTHON_LINE.fullmatch(name))]
+    if not lines:
+        raise SystemExit("pyproject.toml lists no Python line among its classifiers, so no leg has a Python to run on.")
+    return tuple(sorted(lines, key=lambda line: tuple(int(part) for part in line.split("."))))
+
+
+FLOOR = supported()[0]
+"""The lowest Python DeckTalk supports. `.python-version` names it, so a bare `uv run` builds the environment on it."""
+
+FLOORS_ENVIRONMENT = ".venv-floors"
+"""The directory of the environment the floors row runs in, beside the `.venv` that uv.lock decides."""
+
+BUILD_FLOORS = (
+    ("uv", "venv", "--clear", "--python", FLOOR, FLOORS_ENVIRONMENT),
+    (
+        "uv",
+        "pip",
+        "install",
+        "--python",
+        FLOORS_ENVIRONMENT,
+        "--resolution",
+        "lowest-direct",
+        "--editable",
+        ".",
+        "--group",
+        "dev",
+    ),
+)
+"""How the floors environment is built: the floor Python, with every direct dependency at its lowest version.
+
+uv.lock holds one resolution, the newest, and `uv sync --resolution lowest-direct` would write the
+lowest one over it. So this environment is solved by `uv pip install`, which reads pyproject.toml and
+never reads or writes uv.lock. Nothing pins it, so each build solves it again from the package
+index: the direct dependencies land on their floors and what they depend on lands on its newest
+release. The directory is cleared first, because an install into an environment that already holds
+a newer release keeps it when a floor moves down.
+"""
+
+IN_FLOORS = ("uv", "run", "--no-project", "--python", FLOORS_ENVIRONMENT)
+"""How a command runs in the floors environment. `--no-project` keeps uv from syncing it to uv.lock."""
 
 
 PLATFORM_HEADROOM = 15
@@ -225,18 +236,18 @@ INSTALL = Run(("decktalk", "install"))
 class Need:
     """One thing a group needs on its runner, and what provides it.
 
-    `prepare` is the command at the head of the row that provides it, or None when the workflow
+    `prepare` is the commands at the head of the row that provide it, or empty when the workflow
     provides it before the row starts, which ci.yml does by reading the need's name from the matrix.
     A need that neither a command nor the workflow provides is a promise nothing keeps, and a row
     whose tools are missing passes in CI with every test skipped.
     """
 
     def __post_init__(self) -> None:
-        if self.prepare is None and not self.workflow and not self.runner:
+        if not self.prepare and not self.workflow and not self.runner:
             raise ValueError(f"nothing provides the need described as: {self.why}")
 
     why: str
-    prepare: Run | None = None
+    prepare: tuple[Run, ...] = ()
     cached: bool = False  # whether the workflow keeps what `prepare` downloaded, keyed by `tools_key`
     workflow: bool = False  # whether ci.yml acts on this need before the row starts
     runner: bool = False  # whether every runner and a contributor's machine has it before anything runs
@@ -244,29 +255,33 @@ class Need:
 
 NEEDS: dict[str, Need] = {
     "npm": Need(
-        why="Node, which every Pixi environment provides, and the pinned packages, which the row installs.",
-        prepare=NPM_CI,
+        why="Node, on the line `.node-version` names, and the pinned packages, which the row installs.",
+        prepare=(NPM_CI,),
     ),
     "chromium": Need(
         why="The headless Chromium the recorder drives.",
-        prepare=INSTALL,
+        prepare=(INSTALL,),
         cached=True,
     ),
     "ffmpeg": Need(
         why="The pinned ffmpeg and ffprobe every media measurement runs through.",
-        prepare=INSTALL,
+        prepare=(INSTALL,),
         cached=True,
+    ),
+    "floors": Need(
+        why="The environment that holds every direct dependency at its lowest version, solved apart from uv.lock.",
+        prepare=tuple(Run(command) for command in BUILD_FLOORS),
     ),
     "history": Need(
         why="Every commit and tag since the last release, which the workflow's checkout fetches in full.",
         workflow=True,
     ),
     "network": Need(
-        why="The network, for a row that reads a package index or a channel each time it runs.",
+        why="The network, for a row that reads a package index each time it runs.",
         runner=True,
     ),
 }
-"""Every need a row may declare. The Pixi environment is not one of them, because every row runs in one."""
+"""Every need a row may declare. The project environment is not one of them, because every run starts in it."""
 
 MOMENTS = ("pr", "main", "schedule")
 """The moments a row can gate at, which are the three ci.yml computes from the event that started it.
@@ -328,7 +343,7 @@ def npm_key(group: Group, runner: str) -> str:
     """The cache key of the packages `npm ci` downloads on one leg, or an empty string when the leg runs no npm.
 
     Every leg on one runner installs the same package-lock.json, so the legs share one key, and the
-    key changes only when the lockfile does. setup-pixi keeps the Pixi environment and nothing else,
+    key changes only when the lockfile does. setup-uv keeps uv's own download cache and nothing else,
     so npm's download cache needs a key of its own.
     """
     if "npm" not in group.tools:
@@ -347,7 +362,7 @@ class Generator:
     """A generated file held to its source. Every generator takes `--check` and `--write` alike.
 
     The script runs on the environment's interpreter, where the package it generates from is
-    installed from this checkout, so pixi.lock decides what a generator sees, the same way it decides
+    installed from this checkout, so uv.lock decides what a generator sees, the same way it decides
     what a test sees.
     """
 
@@ -419,7 +434,8 @@ class Group:
     tools: tuple[str, ...]  # names in NEEDS, each provided by a command at the head of the row or by the workflow
     timeout: int  # minutes, which is the CI job's timeout-minutes
     when: tuple[str, ...]
-    environments: tuple[str, ...] = (DEFAULT_ENVIRONMENT,)  # the Pixi environments, each a leg on every runner
+    pythons: tuple[str, ...] = (FLOOR,)  # the Python lines, each a leg on every runner
+    inside: tuple[str, ...] = ()  # what puts each check in an environment other than the one the run is in
     env: tuple[tuple[str, str], ...] = ()  # what this group's commands need in the environment
 
     def __post_init__(self) -> None:
@@ -429,21 +445,16 @@ class Group:
         never = [moment for moment in self.when if moment not in MOMENTS]
         if never:
             raise ValueError(f"the group {self.name} gates at {', '.join(never)}, which no run of ci.yml is.")
-        missing = [name for name in self.environments if name not in environments()]
+        missing = [line for line in self.pythons if line not in supported()]
         if missing:
             raise ValueError(
-                f"the group {self.name} runs in {', '.join(missing)}, which pyproject.toml does not declare."
+                f"the group {self.name} runs on Python {', '.join(missing)}, which pyproject.toml does not list."
             )
 
     @property
     def preparations(self) -> tuple[Run, ...]:
         """The commands that provide what this row needs, once each, in the order the row names them."""
-        commands: list[Run] = []
-        for tool in self.tools:
-            prepare = NEEDS[tool].prepare
-            if prepare is not None and prepare not in commands:
-                commands.append(prepare)
-        return tuple(commands)
+        return tuple(dict.fromkeys(command for tool in self.tools for command in NEEDS[tool].prepare))
 
     @property
     def steps(self) -> tuple[Command, ...]:
@@ -530,7 +541,7 @@ GROUPS: tuple[Group, ...] = (
         # pytest-cov combines what each worker measured into the one data file the floor reads.
         commands=(Suite(parallel=True, measured="unit"),),
         runners=(LINUX,),
-        environments=supported(),
+        pythons=supported(),
         tools=(),
         timeout=15,
         when=("pr", "main"),
@@ -541,14 +552,14 @@ GROUPS: tuple[Group, ...] = (
     Group(
         name="floors",
         why="The suite that needs no tool, with every direct dependency at the lowest version pyproject.toml allows.",
-        # pixi.lock solves the `floors` environment at the lowest version each direct dependency
-        # admits, so every other row passes whatever a floor says and this one judges the floors. A
-        # test holds each locked version to its floor, because a lock keeps a version it already
-        # holds when a floor moves down.
+        # Every other row runs the newest versions uv.lock holds and passes whatever a floor says, so
+        # this one judges the floors. Its preparation builds the floors environment and its suite runs
+        # there, where one test holds each installed version to its floor. The build reads the
+        # package index, so the row names the network.
         commands=(Suite(parallel=True),),
         runners=(LINUX,),
-        environments=("floors",),
-        tools=(),
+        inside=IN_FLOORS,
+        tools=("floors", "network"),
         timeout=15,
         when=("pr", "main"),
     ),
@@ -624,7 +635,7 @@ GROUPS: tuple[Group, ...] = (
     Group(
         name="wheel",
         why="What `python -m build` writes, installed from PyPI on a machine that has only the wheel and the tag.",
-        # The build uses the hatchling pixi.lock pins rather than one it fetches. `--no-isolation`
+        # The build uses the hatchling uv.lock pins rather than one it fetches. `--no-isolation`
         # still refuses a hatchling below the floor `[build-system]` names. check_wheel.py installs
         # the wheel as a user's installer does, with its dependencies from PyPI, so the row reads
         # the network.
@@ -679,34 +690,35 @@ def shell(argv: tuple[str, ...]) -> str:
 
 
 def legs(groups: tuple[Group, ...]) -> list[dict[str, Any]]:
-    """One matrix row per group, runner and Pixi environment, which is what a workflow consumes."""
+    """One matrix row per group, runner and Python, which is what a workflow consumes."""
     return [
         {
             "group": group.name,
             "runs-on": runner,
-            "environment": environment,
+            "python": python,
             "timeout-minutes": group.timeout,
             "tools": list(group.tools),
             "cache": tools_key(group, runner),
             "npm": npm_key(group, runner),
-            "leg": f"{group.name} ({runner}, {environment})",
+            "leg": f"{group.name} ({runner}, {python})",
         }
         for group in groups
         for runner in group.runners
-        for environment in group.environments
+        for python in group.pythons
     ]
 
 
-def pixi_version() -> str:
-    """The Pixi every leg and every release job installs, which is the `requires-pixi` floor of pyproject.toml.
+def uv_version() -> str:
+    """The uv every leg and every release job installs, which is the `required-version` floor of pyproject.toml.
 
-    setup-pixi reads no version from the manifest, and a workflow needs the version before any Pixi
-    environment exists, so the workflow asks this script with the runner's own Python.
+    A workflow needs the version before any environment exists, so it asks this script with the
+    runner's own Python and hands the answer to setup-uv. A uv below the floor refuses the project,
+    so the floor is also the oldest uv a contributor can use.
     """
-    required = manifest()["tool"]["pixi"]["workspace"]["requires-pixi"]
+    required = manifest()["tool"]["uv"]["required-version"]
     floor = required.removeprefix(">=")
     if floor == required or not floor.replace(".", "").isdigit():
-        raise SystemExit(f"requires-pixi is {required!r}, and setup-pixi takes one floor, as >=X.Y.Z.")
+        raise SystemExit(f"required-version is {required!r}, and setup-uv is handed one floor, as >=X.Y.Z.")
     return floor
 
 
@@ -718,25 +730,6 @@ def selected(names: list[str], when: str | None) -> tuple[Group, ...]:
             raise SystemExit(f"no such group: {', '.join(unknown)}. The groups are {', '.join(BY_NAME)}.")
         return tuple(BY_NAME[name] for name in names)
     return tuple(group for group in GROUPS if (when or DEFAULT_WHEN) in group.when)
-
-
-IN_ENVIRONMENT = ("pixi", "run", "--locked", "-e")
-"""How a row's command enters one of the row's own environments when the run is in another."""
-
-INSTALL_ENVIRONMENT = ("pixi", "install", "--locked", "-e")
-"""How `--setup` installs an environment a row enters, so the row's first run downloads nothing."""
-
-
-def entered(group: Group) -> tuple[str, ...]:
-    """What a row's commands are prefixed with so that they run in an environment the row names.
-
-    A run in one of the row's environments runs its commands as they are, which is every CI leg,
-    because setup-pixi activates the leg's environment. A local run from another environment, such
-    as `pixi run check` reaching the floors row from the default environment, enters the row's
-    first environment, so the row judges what it says it judges wherever it is started.
-    """
-    current = os.environ.get("PIXI_ENVIRONMENT_NAME", DEFAULT_ENVIRONMENT)
-    return () if current in group.environments else (*IN_ENVIRONMENT, group.environments[0])
 
 
 def run(command: Command, extra: tuple[tuple[str, str], ...] = (), inside: tuple[str, ...] = ()) -> bool:
@@ -758,28 +751,48 @@ def run(command: Command, extra: tuple[tuple[str, str], ...] = (), inside: tuple
     return code == 0
 
 
-def reproduce(group: Group, mode: str = "") -> str:
-    """The one local command that runs `group` again, in the Pixi environment this run is in.
+COMMAND = "uv run python scripts/check.py"
+"""How a person starts this script, which every line that names a command to run again begins with."""
 
-    Pixi names the environment it entered in `PIXI_ENVIRONMENT_NAME`, and setup-pixi's activation
-    sets the same variable on a CI leg, so a py313 leg prints the command that picks py313.
+CHOOSES_PYTHON = "UV_PYTHON"
+"""The variable that names the Python uv builds the environment on, which every uv a row starts reads too.
+
+`uv run --python` chooses for one command only. A hook the lint row starts would then build the
+environment again on the floor, under the run that is still using it.
+"""
+
+
+def running() -> str:
+    """The Python line this run is on, such as 3.13."""
+    return f"{sys.version_info.major}.{sys.version_info.minor}"
+
+
+def reproduce(group: Group, mode: str = "") -> str:
+    """The one local command that runs `group` again, on the Python this run is on.
+
+    A leg on a later Python than the floor prints the command that picks that Python.
     """
-    name = os.environ.get("PIXI_ENVIRONMENT_NAME", DEFAULT_ENVIRONMENT)
-    chosen = "" if name == DEFAULT_ENVIRONMENT else f" -e {name}"
-    return f"pixi run{chosen} check --group {group.name}{mode}"
+    line = running()
+    chosen = f"{CHOOSES_PYTHON}={line} " if line in supported() and line != FLOOR else ""
+    return f"{chosen}{COMMAND} --group {group.name}{mode}"
 
 
 def run_group(group: Group, mode: str = "") -> bool:
-    """Run one group, opening with the name and the one local command that reproduces it."""
+    """Run one group, opening with the name and the one local command that reproduces it.
+
+    A preparation runs as it is written, and a check runs with what the row names in `inside`
+    before it, so the floors row builds its environment from this one and then judges in its own.
+    """
     print(f"\n== {group.name}: {reproduce(group, mode)}", flush=True)
     print(f"   {group.why}", flush=True)
     for name, value in group.env:
         print(f"   {name}={bare(value)}", flush=True)
-    inside = entered(group)
-    return all(run(command, group.env, inside) for command in group.steps)
+    return all(run(command, group.env) for command in group.preparations) and all(
+        run(command, group.env, group.inside) for command in group.commands
+    )
 
 
-NO_TOOLS = "nothing beyond Pixi"
+NO_TOOLS = "nothing beyond uv"
 """What a row that fetches nothing says it needs, because an empty cell reads as a gap."""
 
 PLATFORM_NAMES = {LINUX: "Linux", MACOS: "macOS", WINDOWS: "Windows"}
@@ -810,7 +823,7 @@ def table() -> str:
     rows = []
     for group in GROUPS:
         runs, needs, where, when = summary(group)
-        leg = f", run in ci as {group.name} (runner, environment)" if group.when else ""
+        leg = f", run in ci as {group.name} (runner, python)" if group.when else ""
         rows.append(
             f"  {group.name}\n      {runs}\n      needs {needs} on {where}, gates on {when}{leg}\n      {group.why}"
         )
@@ -855,12 +868,12 @@ def arguments() -> argparse.ArgumentParser:
     mode.add_argument(
         SETUP,
         action="store_true",
-        help="run every preparation any row names, once each, which readies a new clone for every row",
+        help="hold Node to .node-version, run every preparation any row names once and install the git hooks",
     )
     parser.add_argument("--list", action="store_true", help="print the table and run nothing")
     parser.add_argument("--json", action="store_true", help="print the matrix a workflow consumes, and run nothing")
     parser.add_argument(
-        "--pixi-version", action="store_true", help="print the Pixi version a workflow installs, and run nothing"
+        "--uv-version", action="store_true", help="print the uv version a workflow installs, and run nothing"
     )
     parser.add_argument(
         "--when",
@@ -897,25 +910,57 @@ def run_preparations(groups: tuple[Group, ...]) -> int:
     return 0 if all(run_group(group, f" {PREPARE}") for group in preparing) else 1
 
 
-def setup_commands() -> tuple[Run, ...]:
-    """Every preparation any row names, once each, in the order the table first names them.
+NODE_VERSION = ROOT / ".node-version"
+"""The one home of the Node release. CI's setup action installs exactly it, and Renovate moves it inside its line."""
 
-    Then an install of every environment a run from the default environment enters, which is the
-    first environment of a row that does not run in the default one, such as `floors`.
+INSTALL_HOOKS = Run(("prek", "install", "--prepare-hooks"))
+"""Writes the pre-commit and commit-msg hooks into the clone and fetches the hook repository, so a commit needs no
+network. It runs after `npm ci`, because the Biome hook runs from node_modules."""
+
+
+def node_line() -> str:
+    """The major version `.node-version` names, which is the Node line every platform runs."""
+    return NODE_VERSION.read_text(encoding="utf-8").strip().split(".")[0]
+
+
+def node_problem() -> str | None:
+    """Why this machine's Node cannot stand in for the one CI installs, or None when it can.
+
+    uv installs no Node, so a person installs it, and a clone set up on another line would compile
+    the runtime and run its tests on a Node no leg of CI runs. The line is held, and so is the minor
+    as a floor, because package.json asks for it. The patch is not held, because a person's installer
+    and CI's rarely land on the same one.
     """
+    line = node_line()
+    engines = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["engines"]["node"]
+    floor = int(engines.removeprefix(">=").split(".")[1])
+    install = f"Install Node {line}.{floor} or a later release of that line, and run this again."
+    program = shutil.which("node")
+    if program is None:
+        return f"node is not on this machine's PATH. {install}"
+    answered = subprocess.run((program, "--version"), capture_output=True, text=True, check=False)
+    found = answered.stdout.strip().removeprefix("v")
+    parts = found.split(".")
+    if answered.returncode != 0 or parts[0] != line:
+        return f"{program} is Node {found or 'of no version it will name'}, which is not on that line. {install}"
+    if len(parts) < 2 or not parts[1].isdigit() or int(parts[1]) < floor:
+        return f"{program} is Node {found}, which is older than package.json allows. {install}"
+    return None
+
+
+def setup_commands() -> tuple[Run, ...]:
+    """Every preparation any row names, once each, in the order the table first names them, and then the git hooks."""
     preparations = (command for group in GROUPS for command in group.preparations)
-    entered = (
-        Run((*INSTALL_ENVIRONMENT, group.environments[0]))
-        for group in GROUPS
-        if DEFAULT_ENVIRONMENT not in group.environments
-    )
-    return tuple(dict.fromkeys((*preparations, *entered)))
+    return (*dict.fromkeys(preparations), INSTALL_HOOKS)
 
 
 def run_setup() -> int:
-    """Run every row's preparation once, which is what `pixi run setup` runs before it installs the git hooks."""
-    print(f"\n== setup: pixi run check {SETUP}", flush=True)
-    print("   Every preparation the table names and every environment a row enters, so a clone is ready.", flush=True)
+    """Ready a new clone for every row: the Node line, every row's preparation once, and the git hooks."""
+    print(f"\n== setup: {COMMAND} {SETUP}", flush=True)
+    print("   Every preparation the table names and the git hooks, so a clone is ready for every row.", flush=True)
+    if (problem := node_problem()) is not None:
+        print(f"\n{problem}", flush=True)
+        return 1
     return 0 if all(run(command) for command in setup_commands()) else 1
 
 
@@ -936,8 +981,8 @@ def main() -> int:
     parser = arguments()
     args = parser.parse_args()
 
-    if args.pixi_version:
-        print(pixi_version())
+    if args.uv_version:
+        print(uv_version())
         return 0
     names = [name for value in args.group for name in value.split(",") if name]
     if args.fast:

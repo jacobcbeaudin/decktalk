@@ -1,5 +1,5 @@
-// Renovate keeps every pinned version in DeckTalk current: the locked Python, conda and Node packages,
-// the SHA-pinned actions and hook repositories, and the Pixi version.
+// Renovate keeps every pinned version in DeckTalk current: the locked Python and Node packages, the
+// Node release, the SHA-pinned actions and hook repositories, and the uv version.
 // Updates arrive once a week as one pull request per ecosystem. Nothing merges on its own: a person
 // reads each pull request and its CI run before it merges.
 {
@@ -10,7 +10,7 @@
     // move to other code after review, and a SHA cannot.
     'helpers:pinGitHubActionDigests',
     // The ecosystem pull requests move a range only when a release falls outside it. This weekly
-    // refresh solves pixi.lock again and refreshes package-lock.json, so every locked package, direct
+    // refresh solves uv.lock again and refreshes package-lock.json, so every locked package, direct
     // or transitive, moves inside its range.
     ':maintainLockFilesWeekly',
   ],
@@ -40,7 +40,7 @@
     // A release younger than three days can still be yanked or unpublished, and most bad releases are
     // found in that time.
     {
-      matchDatasources: ['pypi', 'npm', 'conda'],
+      matchDatasources: ['pypi', 'npm', 'node-version'],
       minimumReleaseAge: '3 days',
     },
 
@@ -49,42 +49,32 @@
       matchManagers: ['github-actions'],
       groupName: 'actions',
     },
-    // The pep621 manager reads [project] and [dependency-groups] in pyproject.toml. Renovate reads no
-    // locked version from pixi.lock, so the weekly lock refresh above moves each package inside its
-    // range, and this group opens only for a release outside a range. update-lockfile keeps each floor
-    // where it is: a floor rises only when DeckTalk needs a newer release, and its comment says why.
+    // The pep621 manager reads [project] and [dependency-groups] in pyproject.toml and the versions
+    // uv.lock holds for them, and runs `uv lock`, so pyproject.toml and uv.lock change in one pull
+    // request. The weekly lock refresh above moves each package inside its range, and this group opens
+    // only for a release outside a range. update-lockfile keeps each floor where it is: a floor rises
+    // only when DeckTalk needs a newer release, and its comment says why.
     {
       matchManagers: ['pep621'],
       groupName: 'python',
       rangeStrategy: 'update-lockfile',
     },
-    // The pixi manager reads the [tool.pixi.*] tables in pyproject.toml: the conda-forge packages beside
-    // each Python. It runs `pixi lock`, so pyproject.toml and pixi.lock change in one pull request. It
-    // has no update-lockfile strategy, so it moves a range only when a release falls outside it.
-    {
-      matchManagers: ['pixi'],
-      groupName: 'conda',
-    },
     // esbuild and Biome are pinned by package-lock.json, because a lockfile is the only way to make the
-    // byte-for-byte bundle check mean anything.
+    // byte-for-byte bundle check mean anything. The nodenv manager reads `.node-version`, the one home
+    // of the Node release CI installs, and the Node that compiles the bundle moves with the packages.
     {
-      matchManagers: ['npm'],
+      matchManagers: ['npm', 'nodenv'],
       groupName: 'node',
     },
     {
       matchManagers: ['pre-commit'],
       groupName: 'pre-commit hooks',
     },
-    // The weekly lock refresh is one pull request for both lock files. The pep621 and pixi managers
-    // both read pyproject.toml and would each solve pixi.lock again, so only the pixi manager does it.
+    // The weekly lock refresh is one pull request for both lock files: the pep621 manager solves
+    // uv.lock again and the npm manager refreshes package-lock.json.
     {
       matchUpdateTypes: ['lockFileMaintenance'],
       groupName: 'lock files',
-    },
-    {
-      matchManagers: ['pep621'],
-      matchUpdateTypes: ['lockFileMaintenance'],
-      enabled: false,
     },
 
     // Playwright is pinned to one minor in [project], and its own pull request shows what the minor moved.
@@ -94,19 +84,20 @@
       groupName: 'playwright',
     },
 
-    // The Pixi version has one home, `requires-pixi` in pyproject.toml, moved by the custom manager
+    // The uv version has one home, `required-version` in pyproject.toml, moved by the custom manager
     // below.
     {
-      matchPackageNames: ['prefix-dev/pixi'],
-      groupName: 'pixi',
+      matchPackageNames: ['astral-sh/uv'],
+      groupName: 'uv',
     },
-    // The github-actions manager reads the `pixi-version` that the setup action hands to setup-pixi,
-    // `v${{ inputs.pixi-version }}`, as a dependency. That is an input and not a pin, because every job
-    // passes the version `requires-pixi` names, so the manager leaves it alone. The manager still reads
-    // the setup action's file, because the setup-pixi SHA pin has its one home there.
+    // The github-actions manager reads the `version` that the setup action hands to setup-uv,
+    // `${{ inputs.uv-version }}`, as a dependency. That is an input and not a pin, because every job
+    // passes the version `required-version` names, so the manager leaves it alone. The manager still
+    // reads the setup action's file, because the setup-uv and setup-node SHA pins have their one home
+    // there.
     {
       matchManagers: ['github-actions'],
-      matchPackageNames: ['prefix-dev/pixi'],
+      matchPackageNames: ['astral-sh/uv'],
       enabled: false,
     },
 
@@ -125,18 +116,18 @@
       matchPackageNames: ['release-please'],
       enabled: false,
     },
-    // Each Pixi environment pins one Python line, and CI runs one leg per line. A new line is a new
-    // environment and a new leg, which a person adds by hand, so Renovate never moves a line.
+    // `.python-version` names the floor Python, the lowest line `requires-python` admits, and CI runs
+    // one leg per line the classifiers list. A new line is a new classifier and a new leg, and a floor
+    // that rises drops a line users still have, so a person moves both by hand and the pyenv manager,
+    // which reads the file, never does.
     {
-      matchManagers: ['pixi'],
-      matchPackageNames: ['python'],
+      matchManagers: ['pyenv'],
       enabled: false,
     },
-    // nodejs is capped below 25 because the next line conda-forge builds has no osx-64 build, and the
-    // floor is the one package.json sets in `engines`. A new major line moves by hand with both.
+    // `.node-version` stays on Node 24, the line whose floor package.json sets in `engines`. A new
+    // major line moves by hand with that floor.
     {
-      matchManagers: ['pixi'],
-      matchPackageNames: ['nodejs'],
+      matchManagers: ['nodenv'],
       matchUpdateTypes: ['major'],
       enabled: false,
     },
@@ -153,16 +144,15 @@
   ],
   customManagers: [
     {
-      // `requires-pixi`, the one home of the Pixi version CI runs. The pixi manager reads it as a
-      // constraint only and never moves it.
+      // `required-version`, the one home of the uv version CI runs. The pep621 manager reads it as a
+      // constraint on the uv it runs and never moves it. uv tags a release with its bare version.
       customType: 'regex',
-      description: 'requires-pixi in pyproject.toml',
+      description: 'required-version in pyproject.toml',
       managerFilePatterns: ['/^pyproject\\.toml$/'],
-      matchStrings: ['requires-pixi\\s*=\\s*">=(?<currentValue>[^"]+)"'],
-      depNameTemplate: 'pixi',
-      packageNameTemplate: 'prefix-dev/pixi',
+      matchStrings: ['required-version\\s*=\\s*">=(?<currentValue>[^"]+)"'],
+      depNameTemplate: 'uv',
+      packageNameTemplate: 'astral-sh/uv',
       datasourceTemplate: 'github-releases',
-      extractVersionTemplate: '^v(?<version>.+)$',
       versioningTemplate: 'semver',
     },
     {

@@ -1,7 +1,7 @@
 """The one `--write` and `--check` every generator runs, so every generator fails with one sentence.
 
-    pixi run python scripts/build_<name>.py --write    # write every file the generator owns that is stale
-    pixi run python scripts/build_<name>.py --check    # exit 1 if a committed file would change
+    uv run python scripts/build_<name>.py --write    # write every file the generator owns that is stale
+    uv run python scripts/build_<name>.py --check    # exit 1 if a committed file would change
 
 A generator is a function from its sources to every file it owns, by path. `run` turns that function
 into the command line, holds each file to what it returns, and writes only the files it calls stale,
@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-STALE = "stale: {path}, because {reason}. Run `pixi run python scripts/{script} --write` to bring it up to date."
+STALE = "stale: {path}, because {reason}. Run `uv run python scripts/{script} --write` to bring it up to date."
 """The one sentence every generator fails with, naming the file, why, and the command that fixes it."""
 
 MISSING = "it is not committed"
