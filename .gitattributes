@@ -1,3 +1,9 @@
 # uv.lock is written by `uv lock` and never merged by hand, so git keeps one side whole on a
 # conflict, and GitHub folds it in a diff.
 uv.lock merge=binary linguist-language=TOML linguist-generated=true -diff
+
+# The recorded replies under tests/data/elevenlabs are kept byte for byte as the service sent them,
+# and each is mostly base64 audio, so git never rewrites a line ending in one or prints one as a
+# text diff, and GitHub folds them in a pull request.
+tests/data/elevenlabs/*.reply.json binary linguist-generated=true
+tests/data/elevenlabs/*.reply.mp3 binary linguist-generated=true

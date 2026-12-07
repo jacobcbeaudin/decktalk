@@ -62,6 +62,25 @@ def test_sound_end_finds_the_last_sound_whether_or_not_the_container_counts_the_
 
 
 @pytest.mark.media
+def test_a_level_is_read_from_the_whole_window_asked_for(tmp_path):
+    """The last 40 ms of the tone is tone. A seek ahead of an mp3 input opens on silence about that long."""
+    take = write_tone_with_tail(tmp_path / "take.mp3", tail=1.0)
+    assert audio.rms_db(take, 0.95, 0.04) > NOISE_DBFS
+    assert audio.rms_db(take, 1.05, 0.1) == audio.RMS_SILENCE_DBFS
+
+
+@pytest.mark.media
+def test_a_span_of_samples_opens_on_the_sample_asked_for(tmp_path):
+    """A span cut from inside the tone is tone from its first millisecond to its last."""
+    rate = 48000
+    take = write_tone_with_tail(tmp_path / "take.mp3", tail=1.0)
+    samples = audio.pcm_span(take, 0.5, 0.2, sample_rate=rate)
+    assert len(samples) == pytest.approx(0.2 * rate, abs=2)
+    loud = [at for at, sample in enumerate(samples) if abs(sample) > 1000]
+    assert loud[0] / rate < 0.002 and loud[-1] / rate > 0.198
+
+
+@pytest.mark.media
 def test_a_span_of_samples_is_read_at_the_rate_the_project_renders_at(tmp_path):
     """`pcm_span` takes its rate from `[audio] sample_rate`, so nothing below the mix defaults one."""
     take = write_tone_with_tail(tmp_path / "tone.mp3", tail=0.2)

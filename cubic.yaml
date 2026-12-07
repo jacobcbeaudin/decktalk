@@ -82,6 +82,8 @@ reviews:
       - src/decktalk/runtime/contract.json
       - src/decktalk/runtime/decktalk-runtime.js
       - src/decktalk/runtime/decktalk-probe.js
+      # Reply bodies recorded from ElevenLabs, kept byte for byte. Their README says how to refresh them.
+      - tests/data/elevenlabs/*.reply.*
       # Images, fonts and vendored code.
       - assets/**
       - docs/images/**
@@ -140,7 +142,10 @@ reviews:
         after a later step that can fail, a retry that repeats a call that already succeeded, two
         runs of the same project paying for the same take, a spend that skips the cost estimate or
         the approval the other spends go through, or a command described as buying nothing that can
-        now reach the API. Also flag a test or a check that could call a speech API.
+        now reach the API. Also flag a test or a check that could call a speech API. The one
+        exception is the test under the `live` marker and its row in scripts/check.py, which buys
+        one sentence, runs only weekly or by hand and never on a pull request. Flag any change that
+        lets that test run in another row, or hands the key to another step.
 
         Do not flag a case that cannot happen, a call the user asked for by changing the text, the
         voice or a setting that shapes the sound, or code that was only moved or renamed.

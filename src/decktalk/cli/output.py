@@ -53,6 +53,7 @@ from decktalk.results import (
     DoctorResult,
     InitResult,
     InstallResult,
+    KeySource,
     NarrateResult,
     RecordResult,
     Result,
@@ -426,12 +427,17 @@ def _install(result: InstallResult) -> Iterable[RenderableType]:
     yield Text(f"Cache  {result.cache.as_posix()}", style=QUIET_STYLE)
 
 
+SOURCE_WORDS = {KeySource.ENVIRONMENT: "the environment", KeySource.DOTENV: "the project's .env"}
+"""Where a run would read a key from, as a reader of `doctor` meets it."""
+
+
 def _doctor(result: DoctorResult) -> Iterable[RenderableType]:
     yield _tools(result.tools)
     yield Text(f"Python    {result.python}")
     yield Text(f"Platform  {result.platform}")
     for key in result.api_keys:
-        yield Text(f"API key   {key.provider} {key.variable} {key.state.value}")
+        source = f", read from {SOURCE_WORDS[key.source]}" if key.source is not None else ""
+        yield Text(f"API key   {key.provider} {key.variable} {key.state.value}{source}")
 
 
 def _status(result: StatusResult) -> Iterable[RenderableType]:

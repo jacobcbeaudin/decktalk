@@ -52,7 +52,7 @@ exits 1.
 
 | Command | What it answers |
 |---|---|
-| `decktalk doctor` | Whether this machine has Chromium, ffmpeg, ffprobe and KaTeX, and whether the key of each provider bought with one is set. |
+| `decktalk doctor` | Whether this machine has Chromium, ffmpeg, ffprobe and KaTeX, and whether a run here would find the key of each provider bought with one, in the environment or in the project's `.env`. |
 | `decktalk status` | What is written, what is built and what is stale in this project. |
 | `decktalk check` | Whether `script.md`, `cues.json` and the pages hold together, and what the narration of a voiced run would cost. |
 
@@ -495,7 +495,7 @@ picture did not.
 |---|---|---|
 | [CUE_OFF](/reference/findings#CUE_OFF) | error | The picture arrives on the wrong word, or visibly after the right one. |
 | [CUE_NO_ONSET](/reference/findings#CUE_NO_ONSET) | warning | Nothing, yet. The measurement had no onset to work from, so the number is not trustworthy. |
-| [CUT_SPEECH](/reference/findings#CUT_SPEECH) | error | A word is cut in half where its take ends. |
+| [CUT_SPEECH](/reference/findings#CUT_SPEECH) | warning | A word may be cut in half where its take ends. |
 | [CUT_POP](/reference/findings#CUT_POP) | error | The picture jumps at a boundary that promised to be seamless. |
 
 **What to do about `CUE_OFF`.**
@@ -534,9 +534,10 @@ are the codes it raises, and [the findings](/guides/motion#the-findings) gives t
 every attribute with its range. `motion.scale` multiplies every declared length, so a value above one
 is what pushes a deck that was fine over the ceiling.
 
-**`CUT_SPEECH` and `CUT_POP`** are about the cuts rather than the reveals. A cut that slices a word
-means a take's sound end was measured before its last sound, so the narration cut the take while it
-was still sounding. Lower `narration.sound_end_noise_dbfs` and run `decktalk narrate` again.
+**`CUT_SPEECH` and `CUT_POP`** are about the cuts rather than the reveals. `CUT_SPEECH` is a warning:
+a take was still sounding just past its sound end, and only a listener can say whether that was a
+word or its quiet release. If the cut slices a word, the take's sound end was measured before its
+last sound. Lower `narration.sound_end_noise_dbfs` and run `decktalk narrate` again.
 `verify.cut_max_dbfs` and `verify.cut_window_seconds` are how quiet, and for how long, a take has to
 be past its sound end to pass.
 
@@ -774,18 +775,28 @@ and the takes on disk play again.
 
 ## A take that plays silence or cuts a word
 
-These three come from `narrate`, on the run that makes the take, and each names the turn.
+These three come from `narrate`, and each names the turn.
 
 | Code | Severity | The change that clears it |
 |---|---|---|
 | [TAKE_SILENT](/reference/findings#TAKE_SILENT) | error | Run `decktalk narrate --turn N.T --spend` to buy that turn again, or lower `narration.sound_end_noise_dbfs` if the take holds quiet speech. |
-| [TAKE_WORD_CUT](/reference/findings#TAKE_WORD_CUT) | error | Lower `narration.sound_end_noise_dbfs` so the take's sound end is measured after its last word, then run `decktalk narrate` again. |
+| [TAKE_WORD_CUT](/reference/findings#TAKE_WORD_CUT) | warning | Listen to the end of the take. If a word is cut, lower `narration.sound_end_noise_dbfs` and run `decktalk narrate` again, or run `decktalk narrate --turn N.T --spend` to buy that turn again. |
 | [TAKE_UNALIGNED](/reference/findings#TAKE_UNALIGNED) | warning | Start the aligner the voice uses, then run `decktalk narrate` again. |
 
 A take is cut at its sound end, the point after which it stays under
 `narration.sound_end_noise_dbfs` for at least `narration.sound_end_min_run_seconds`. A take with
-no sound above that level plays its turn as silence, and a word placed after it is never heard. A
-take whose voice sent no word times is timed by the aligner, and one no aligner timed plays
+no sound above that level plays its turn as silence, and a word placed after it is never heard.
+
+`TAKE_WORD_CUT` compares two measurements, the time the voice gave a word and the point where the
+take's sound was measured to end, and it warns when a word runs more than 0.15 seconds past that
+point. It is a warning because only a listener can say whether the word sounds whole, so a build
+that raises it still passes. Play the take and listen to its last word. If the word is cut,
+lowering `narration.sound_end_noise_dbfs` moves the cut later for nothing, and `decktalk narrate`
+measures every kept take again. A take voiced by an older DeckTalk keeps the word times it was sent,
+which run to the end of the file, so it can raise the warning on a word that sounds whole, and
+buying that turn again clears it.
+
+A take whose voice sent no word times is timed by the aligner, and one no aligner timed plays
 estimated words. [Voice one turn again](/guides/rebuild-one-section#voice-one-turn-again) buys a
 single turn.
 

@@ -200,8 +200,9 @@ account is usable only with that account's key. A film may mix voices and provid
 
 DeckTalk never prints the key. No value read from `.env` or from the environment reaches a `--json`
 payload, a log line or an error message, and an error that quotes a reply from the service has every
-credential in it replaced before the quote is cut to length. `decktalk doctor` reports whether the
-key is set and never what it is.
+credential in it replaced before the quote is cut to length. `decktalk doctor` reports whether a
+run would find the key and where, in the environment or in the project's `.env`, and never what it
+is.
 
 ## What spends and what does not
 

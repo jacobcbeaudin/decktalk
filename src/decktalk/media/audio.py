@@ -69,16 +69,27 @@ def gain(level_db: float) -> float:
     return DECIBEL_BASE ** (level_db / DECIBEL_DECADE)
 
 
+def span(start: float, seconds: float) -> str:
+    """The filter that keeps the audio between start and start + seconds, cut on the decoded samples.
+
+    A measurement trims after decoding and never seeks the input. A seek ahead of an mp3 input opens
+    the span on some 30 to 50 ms of silence, as measured on the pinned ffmpeg, and a cut is measured
+    in a window about that long, so the level read there was far under the level the take holds.
+    """
+    return f"atrim=start={start:.3f}:duration={seconds:.3f}"
+
+
 def rms_db(path: Path, start: float, seconds: float) -> float:
-    """The RMS level in dBFS of the audio between start and start + seconds."""
+    """The RMS level in dBFS of the audio between start and start + seconds, never under `RMS_SILENCE_DBFS`."""
     err = ffmpeg.stderr(
-        "-ss", f"{start:.3f}", "-t", f"{seconds:.3f}", *ffmpeg.source(path), "-vn",
-        "-af", "astats=measure_perchannel=none:measure_overall=RMS_level", "-f", "null", "-",
+        *ffmpeg.source(path), "-vn",
+        "-af", f"{span(start, seconds)},astats=measure_perchannel=none:measure_overall=RMS_level", "-f", "null", "-",
     )  # fmt: skip
     m = re.findall(r"RMS level dB: (-?[0-9.]+|-inf)", err)
-    if not m:
+    if not m or m[-1] == "-inf":
         return RMS_SILENCE_DBFS
-    return RMS_SILENCE_DBFS if m[-1] == "-inf" else float(m[-1])
+    # A decoder leaves dither far under any sound in a span that holds none, which reads as silence.
+    return max(RMS_SILENCE_DBFS, float(m[-1]))
 
 
 def sound_end(path: Path, *, noise_dbfs: float, min_run_seconds: float) -> float:
@@ -150,7 +161,7 @@ def write_clicks(path: Path, duration: float, times: list[float], *, sample_rate
 def pcm_span(path: Path, start: float, seconds: float, *, sample_rate: int) -> list[int]:
     """Mono 16-bit samples of the audio between start and start + seconds, at `[audio] sample_rate`."""
     out = ffmpeg.raw(
-        "-ss", f"{start:.3f}", "-t", f"{seconds:.3f}", *ffmpeg.source(path), "-vn",
+        *ffmpeg.source(path), "-vn", "-af", span(start, seconds),
         "-ac", "1", "-ar", str(sample_rate), "-f", "s16le", "-",
     )  # fmt: skip
     samples = array.array("h")

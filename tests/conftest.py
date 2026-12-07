@@ -2,9 +2,10 @@
 
 Location answers what a test is about and the marker answers what it needs, so the marker decides
 selection and nothing else does. A bare `pytest` runs everything that needs no tool, and each of the
-seven suite markers is reached by naming it: `pytest -m browser`, `pytest -m media`, `pytest -m e2e`,
-`pytest -m scaffold`, `pytest -m platform`, `pytest -m wheel`, `pytest -m lint`. A file that carries no marker of its
-own and still needs something beyond Python is marked by its path as it is collected. The rule
+eight suite markers is reached by naming it: `pytest -m browser`, `pytest -m media`, `pytest -m e2e`,
+`pytest -m scaffold`, `pytest -m platform`, `pytest -m wheel`, `pytest -m lint`, `pytest -m live`. A file
+that carries no marker of its own and still needs something beyond Python is marked by its path as it is collected.
+The rule
 lives in a hook rather than in `addopts`, because an `-m` written in `addopts` is replaced whole by
 the `-m` a person types, and `-m "not e2e"` would then admit the five-minute scaffold build.
 """
@@ -112,7 +113,9 @@ def only_loopback(monkeypatch: pytest.MonkeyPatch) -> None:
     `getaddrinfo`, and a socket handed an address directly, an IP literal or a name the C library
     resolves, is held at `connect`, `connect_ex` and `sendto`. No suite fetches in this process: one
     that needs a tool fails with the command that fetches it, and a subprocess the e2e suite starts
-    carries a guard of its own.
+    carries a guard of its own, which is an environment with no key in it. The one test that may
+    reach the service is the `live` one. It hands its subprocess a key on purpose, and it is
+    collected only when a run names its marker.
     """
     resolve = socket.getaddrinfo
 

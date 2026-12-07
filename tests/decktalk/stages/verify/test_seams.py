@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 import pytest
 
-from decktalk.findings import Code
+from decktalk.findings import ERRORS_FAIL, Code, Severity
 from decktalk.inputs import Inputs
 from decktalk.machine.run import Run
 from decktalk.media import audio, frames
@@ -103,7 +103,7 @@ def cut_early(inputs: Inputs) -> None:
     )  # fmt: skip
 
 
-def test_a_take_still_sounding_past_its_sound_end_is_an_error(
+def test_a_take_still_sounding_past_its_sound_end_is_a_warning_that_passes(
     assembled: Callable[..., Inputs], measured: Measurements
 ) -> None:
     inputs = assembled()
@@ -114,6 +114,8 @@ def test_a_take_still_sounding_past_its_sound_end_is_an_error(
         found = [row for row in run.findings if row.code is Code.CUT_SPEECH]
     assert rows and rows[0].speech_dbfs == pytest.approx(-10.0)
     assert found and "-10.0 dBFS" in found[0].message
+    assert found[0].severity is Severity.WARNING
+    assert not ERRORS_FAIL.fails(found), "the level sits within a few decibels of the floor the cut was found at"
     assert f"{inputs.settings.verify.cut_max_dbfs:.1f} dBFS" in found[0].message
 
 

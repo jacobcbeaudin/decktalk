@@ -1,0 +1,22 @@
+{
+ "kind": "sound-sound-generation",
+ "method": "POST",
+ "endpoint": "/v1/sound-generation",
+ "query": "output_format=mp3_44100_128",
+ "request_body": {
+  "text": "one soft interface click, short, dry, no reverb",
+  "duration_seconds": 0.5,
+  "prompt_influence": 0.5,
+  "model_id": "eleven_text_to_sound_v2"
+ },
+ "request_headers_sent": [
+  "xi-api-key (value not saved)",
+  "Content-Type",
+  "Accept"
+ ],
+ "response_headers": "not captured",
+ "voice": null,
+ "reply_file": "sound-sound-generation-94560-02.reply.mp3",
+ "reply_bytes": 8820,
+ "tag": "score"
+}

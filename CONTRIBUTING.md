@@ -42,7 +42,10 @@ before a `uv run` runs it on a later one: uv builds `.venv` again on that Python
 group needs the network only when its row names the `network` need, which the table below prints in
 its Needs column.
 
-You need no ElevenLabs key. No check calls a paid API, and no key is a CI secret.
+You need no ElevenLabs key. No check a pull request or a push gates on calls a paid API. The one
+exception is the `live` row, which buys one sentence from the real service to prove a voiced build
+still works. It runs weekly and when a maintainer starts it, never on a pull request, and it is the
+only step CI hands the key. Its test skips on a machine that holds no key.
 
 ## Checks
 
@@ -89,12 +92,14 @@ group's log opens with its name and the one local command that reproduces it.
 | `coverage` | `python -m coverage combine --keep`, and 2 more | nothing beyond uv | Linux | pr, main |
 | `wheel` | `python -m build --no-isolation`, and 2 more | network | Linux, macOS, Windows | pr, main |
 | `scaffold` | `python -m pytest -q -rs -n auto -m scaffold` | chromium, ffmpeg | Linux | schedule |
+| `live` | `python -m pytest -q -rs -m live` | chromium, ffmpeg, elevenlabs, network | Linux | schedule |
 <!-- checks:end -->
 
 A bare `uv run pytest -q` runs every test that needs no tool. A marker reaches the rest:
 `browser`, `media`, `e2e` and `scaffold` each name a tool, `platform` names the machine and its
-fetched toolchain, and `wheel` names the wheel `python -m build` writes. `uv run pytest --markers`
-says what each one needs, and an empty selection is an error rather than a pass.
+fetched toolchain, `wheel` names the wheel `python -m build` writes, and `live` names the one test
+that buys real speech. `uv run pytest --markers` says what each one needs, and an empty selection
+is an error rather than a pass.
 
 ```console
 uv run pytest -q
@@ -262,9 +267,10 @@ src/decktalk/
 The test for `src/decktalk/stages/verify/plan.py` is `tests/decktalk/stages/verify/test_plan.py`,
 and `tests/contract/test_layout.py` fails on a module that has no mirrored file. A test that belongs
 to no module goes in `tests/contract/`, which is a closed list. `tests/platform/` holds what exists
-only because there are three platforms, `tests/e2e/` the suites that build a whole project, and
-`tests/support/` what several tests share. [ARCHITECTURE.md](ARCHITECTURE.md) says why the package
-has this shape, and [RELEASING.md](RELEASING.md) says how CI judges a change and how a release ships.
+only because there are three platforms, `tests/e2e/` the suites that build a whole project,
+`tests/data/` the data a test reads, and `tests/support/` what several tests share.
+[ARCHITECTURE.md](ARCHITECTURE.md) says why the package has this shape, and
+[RELEASING.md](RELEASING.md) says how CI judges a change and how a release ships.
 
 ## Commit rules
 

@@ -45,7 +45,7 @@ from decktalk.media.pagereport import MeasuredScene, PageReport
 from decktalk.pagescan import Slides, asset_findings, page_findings, scene_entry, slide_cues
 from decktalk.pictures import ProjectPage, pictures
 from decktalk.pictures.sheet import Sheet, section_voices, write_page
-from decktalk.results import BillingBasis, CheckResult, Panel, SectionCues, counted
+from decktalk.results import BillingBasis, CheckResult, Layer, Panel, SectionCues, counted
 from decktalk.settings import PROJECT_FILE, VOICES_TABLE
 from decktalk.speech import VoiceInForce, canonical_text
 from decktalk.stages import selects
@@ -278,7 +278,12 @@ def _reads(inputs: Inputs, voice: VoiceInForce, turns: Sequence[Turn]) -> str:
         bill = "which declares no bill"
     else:
         priced = cost_of(inputs, [Buy(characters=characters, sections=(), voice=voice)])
-        bill = f"at {priced.rate}"
+        # A rate nobody stated is the default of zero, and printing it as a price would contradict the
+        # sentence after it, which says the run cannot be priced.
+        if priced.price_layer is Layer.DEFAULT:
+            bill = f"at a rate {priced.price_key or 'its provider table'} does not state"
+        else:
+            bill = f"at {priced.rate}"
     return (
         f"The voice {voice.name} reads {counted(len(turns), 'turn')} of {counted(characters, 'character')} on "
         f"{voice.provider}, {bill}."

@@ -12,6 +12,8 @@ tests/out/
 *.mp3
 *.webm
 *.wav
+# The one audio file that is tracked: a reply body recorded from the sound service, which a test reads.
+!tests/data/elevenlabs/*.reply.mp3
 .claude/
 .coverage*
 coverage.xml

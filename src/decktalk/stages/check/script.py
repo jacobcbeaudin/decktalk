@@ -31,6 +31,7 @@ from decktalk.results import counted
 from decktalk.settings import PROJECT_FILE
 from decktalk.stages.narrate.plan import DROPPED_PAUSE_HINT, Dropped
 from decktalk.stages.narrate.script_rules import (
+    SHOWN_TOKENS,
     Misread,
     VoiceLine,
     ascending,
@@ -108,11 +109,13 @@ def symbol_findings(sections: Iterable[ScriptSection], *, script: Path) -> list[
         tokens = symbol_tokens(section)
         if not tokens:
             continue
+        # The sentence names five words at most, so a longer list says it is the first of them.
+        listed = "which are" if len(tokens) <= SHOWN_TOKENS else f"the first {SHOWN_TOKENS} of which are"
         found.append(
             judge(
                 Code.SCRIPT_SPOKEN_SYMBOL,
-                f"section {section.number} speaks {counted(len(tokens), 'word')} holding a digit or a symbol, which "
-                f"are {shown(tokens)}. Write them the way the voice should say them.",
+                f"section {section.number} speaks {counted(len(tokens), 'word')} holding a digit or a symbol, "
+                f"{listed} {shown(tokens)}. Write them the way the voice should say them.",
                 Location(where=where, file=script, section=section.number),
             )
         )

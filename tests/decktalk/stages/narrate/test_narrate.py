@@ -2674,9 +2674,10 @@ def test_a_word_its_voice_placed_after_the_take_sound_ends_is_a_finding_and_play
     fake_voice.words = [Word(word="hello", start=0.0, end=0.5), Word(word="there", start=SOUND_END, end=1.0)]
     result = narrate(inputs, make_run(inputs, spend=True).run, only=[1])
     (cut,) = [found for found in result.findings if found.code is Code.TAKE_WORD_CUT]
-    assert cut.severity is Severity.ERROR and cut.location.section == 1
+    assert cut.severity is Severity.WARNING and cut.location.section == 1
+    assert result.ok, "a word timed past the cut is for a listener to judge, so it does not stop a paid build"
     assert '"there" after its sound ends at 0.8 s' in cut.message
-    assert "decktalk narrate --section 1" in cut.message
+    assert "decktalk narrate --section 1" in cut.message and "decktalk narrate --turn 1.1 --spend" in cut.message
     heard = inputs.words(1).words
     lead = inputs.lead_seconds(1)
     assert heard[-1] == Word(word="there", start=round(lead + SOUND_END, 3), end=round(lead + SOUND_END, 3))
@@ -2698,10 +2699,11 @@ def test_a_word_that_runs_well_past_the_take_sound_end_is_a_finding_on_every_run
 
 
 @pytest.mark.usefixtures("fake_ffmpeg", "quiet_sound_end")
-def test_a_word_that_ends_a_few_hundredths_past_the_take_sound_end_is_not_a_cut_word(
+def test_a_word_that_ends_within_the_allowance_past_the_take_sound_end_is_not_a_cut_word(
     inputs: Inputs, make_run: Callable[..., Watched], fake_voice: FakeVoice
 ) -> None:
-    fake_voice.words = [Word(word="hello", start=0.0, end=0.5), Word(word="there", start=0.5, end=SOUND_END + 0.04)]
+    """The largest overrun measured on a real take is 0.126 s, the quiet tail of its last sound, which is no cut."""
+    fake_voice.words = [Word(word="hello", start=0.0, end=0.5), Word(word="there", start=0.5, end=SOUND_END + 0.13)]
     result = narrate(inputs, make_run(inputs, spend=True).run, only=[1])
     assert not [found for found in result.findings if found.code is Code.TAKE_WORD_CUT]
 

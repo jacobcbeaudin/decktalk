@@ -97,7 +97,8 @@ def cut_checks(
                     Code.CUT_SPEECH,
                     f"section {section.number}'s take is still sounding at {speech:.1f} dBFS in the "
                     f"{verify.cut_window_seconds:.2f}s after its sound end, where the narration cuts it, which is "
-                    f"over the {verify.cut_max_dbfs:.1f} dBFS a silent cut must be under, so a word is sliced in two.",
+                    f"over the {verify.cut_max_dbfs:.1f} dBFS a silent cut must be under, so a word may be sliced in "
+                    "two.",
                     Location(where=f"section {section.number}", file=inputs.relative(film), section=section.number),
                     stage=Stage.VERIFY,
                 )

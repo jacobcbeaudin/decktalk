@@ -278,14 +278,17 @@ moves the old pair aside when it writes the new one. Words
 DeckTalk estimated for a placeholder take are a cache under `build/narrate/`, like the rest of
 `build/`.
 
-A provider or an aligner can give a take's last word to the take's trailing silence, so the word runs
-on to the end of the file. The join cuts every take at its sound end, so every reader of a take's
-words, from cue times and captions to the word lanes and `decktalk words`, reads them cut there: a word
-that ends past the sound end ends at it, and `speech_end_seconds` in the take index is where that cut
-last word ends. The words file itself keeps what its voice sent. A word that starts at or past the sound
-end is never heard, so it plays with no length at the sound end, and a word that runs more than a
-twentieth of a second past it loses its end. `narrate` reports either as
-[`TAKE_WORD_CUT`](/reference/findings#TAKE_WORD_CUT) on every run that joins the take. A voiced take with no sound at all, whose sound
+A word from ElevenLabs ends where its last letter or digit does. The service stretches the
+punctuation after a word over the silence that follows it, to the end of the file for the last word
+of a take, and that silence is no part of the word. An aligner, or a take voiced before this rule,
+can still give a take's last word to its trailing silence. The join cuts every take at its sound
+end, so every reader of a take's words, from cue times and captions to the word lanes and
+`decktalk words`, reads them cut there: a word that ends past the sound end ends at it, and
+`speech_end_seconds` in the take index is where that cut last word ends. The words file itself keeps
+what its voice sent. A word that starts at or past the sound end is never heard, so it plays with no
+length at the sound end, and a word that runs more than 0.15 seconds past it may lose its end.
+`narrate` reports either as the warning [`TAKE_WORD_CUT`](/reference/findings#TAKE_WORD_CUT) on
+every run that joins the take, because only a listener can say whether the word sounds whole. A voiced take with no sound at all, whose sound
 end is 0, plays silence of its placed length, and the run that makes it reports it as
 [`TAKE_SILENT`](/reference/findings#TAKE_SILENT), naming the turn to buy again.
 

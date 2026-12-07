@@ -696,12 +696,12 @@ strings, spelled as `--set` spells them.
 | `toolchain` | A `Toolchain`, with `tools`, `ffmpeg`, `ffprobe`, `cache_dir`, `complete`, `paths()` and `fetch()`. |
 | `events` | The stream every run on this machine writes to. |
 | `cache_dir` | Where this machine keeps the browser and the encoder it fetches. |
-| `api_keys` | One `ProviderKey` per shipped provider that is bought with a key, each with its `provider`, the `variable` it is read from and a `state` of `ApiKeyState.SET` or `MISSING`, asked and never revealed. `doctor` reports them as `api_keys`. |
+| `api_keys` | One `ProviderKey` per shipped provider that is bought with a key, each with its `provider`, the `variable` it is read from, a `state` of `ApiKeyState.SET` or `MISSING` and the `source` it was found in, asked and never revealed. A machine has no project, so this reads the environment alone. `doctor` reports them as `api_keys` for the project it is run in, counting that project's `.env`. |
 | `speech_providers` | The voices this machine answers with by name, as `decktalk.speech.SpeechFactory` values, or None for the closed set DeckTalk ships. A host's table replaces the shipped one rather than sitting over it. |
 | `aligners` | The aligners it answers with by name, each a function from a `decktalk.speech.AlignerContext` to a `decktalk.speech.Aligner`, which time a take whose voice sent no word times. |
 | `dotenv` | Whether a project's `.env` is read. True from the environment, false from `Machine.of` unless the host says otherwise. |
 | `install(*, cancel=None)` | Fetch the browser and the encoder, before a build asks for them. |
-| `doctor(*, threshold=Threshold(), cancel=None)` | Report what this machine holds and what a run on it would use, fetching nothing. `threshold` is which of its findings make `ok` false. |
+| `doctor(*, threshold=Threshold(), cancel=None, project=None)` | Report what this machine holds and what a run on it would use, fetching nothing. `threshold` is which of its findings make `ok` false. `project` names the project directory the report is for, found as `decktalk.open` finds it, so a key that project's `.env` holds is reported with a `source` of `KeySource.DOTENV`, and one in the environment with `KeySource.ENVIRONMENT`. |
 
 ```python
 import decktalk

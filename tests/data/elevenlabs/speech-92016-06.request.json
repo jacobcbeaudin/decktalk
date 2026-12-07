@@ -1,0 +1,28 @@
+{
+ "kind": "speech",
+ "method": "POST",
+ "endpoint": "/v1/text-to-speech/VOICE_ID/with-timestamps",
+ "query": "output_format=mp3_44100_128",
+ "request_body": {
+  "text": "One thing first. <break time=\"1.5s\" />\n\nThen the other thing.",
+  "model_id": "eleven_multilingual_v2",
+  "voice_settings": {
+   "stability": 0.55,
+   "similarity_boost": 0.75,
+   "style": 0.0,
+   "use_speaker_boost": true,
+   "speed": 1.0
+  },
+  "previous_text": "Then we begin again."
+ },
+ "request_headers_sent": [
+  "xi-api-key (value not saved)",
+  "Content-Type",
+  "Accept"
+ ],
+ "response_headers": "not captured",
+ "voice": "account voice (placeholder VOICE_ID)",
+ "reply_file": "speech-92016-06.reply.json",
+ "reply_bytes": 79161,
+ "tag": "fixtures"
+}

@@ -69,7 +69,9 @@ def test_doctor_names_each_api_key_as_set_or_missing_and_never_its_value() -> No
     key = results.ProviderKey(provider="elevenlabs", variable="ELEVENLABS_API_KEY", state=results.ApiKeyState.SET)
     doctor = sample(results.DoctorResult).model_copy(update={"api_keys": (key,)})
     written = json.loads(doctor.model_dump_json())
-    assert written["api_keys"] == [{"provider": "elevenlabs", "variable": "ELEVENLABS_API_KEY", "state": "set"}]
+    assert written["api_keys"] == [
+        {"provider": "elevenlabs", "variable": "ELEVENLABS_API_KEY", "state": "set", "source": None}
+    ]
 
 
 def test_every_result_that_spends_also_reports_what_it_judged() -> None:

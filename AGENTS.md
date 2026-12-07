@@ -81,6 +81,8 @@ registry the generators read.
 Comments and docstrings are complete declarative sentences with no semicolons and no em dashes, and
 they say why rather than narrating what.
 
-No check needs an ElevenLabs key, and no test may call a speech API.
+No check a pull request or a push gates on needs an ElevenLabs key, and no test may call a speech
+API. The one exception is the `live` row, which buys one sentence from the real service. It runs
+only weekly or when a person starts it, never on a pull request, and its test skips without a key.
 
 Commit messages follow Conventional Commits, and the commit hook checks each one.

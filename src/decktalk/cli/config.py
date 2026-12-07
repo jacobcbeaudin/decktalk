@@ -21,7 +21,7 @@ from typer import Context
 
 from decktalk import settings
 from decktalk.cli import session as sessions
-from decktalk.cli.app import CONTEXT, DeckTalkGroup, app, command
+from decktalk.cli.app import CONTEXT, DeckTalkGroup, TakesNegativeNumbers, app, command
 from decktalk.cli.options import Group, answering
 from decktalk.errors import InputError
 from decktalk.events import Level
@@ -98,7 +98,7 @@ def get_key(ctx: Context, key: Named) -> ConfigGetResult:
     return ConfigGetResult(ok=True, setting=edit.setting_value(here, known))
 
 
-@command("set", group=Group.CONTRACTS, to=config)
+@command("set", group=Group.CONTRACTS, to=config, cls=TakesNegativeNumbers)
 def set_key(
     ctx: Context,
     key: Named,

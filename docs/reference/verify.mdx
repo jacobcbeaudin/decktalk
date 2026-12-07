@@ -114,7 +114,9 @@ sliced. For each section that has a take, `verify` reads every one of its takes 
 and measures the level in the window just after that take's sound end, which is the sound the cut
 throws away. The window is `verify.cut_window_seconds` or what is left of the file, whichever is
 shorter, and the level is an RMS. The row carries the loudest of the section's takes. Above
-`verify.cut_max_dbfs` a take was still sounding where it was cut, which is `CUT_SPEECH`.
+`verify.cut_max_dbfs` a take was still sounding where it was cut, which is `CUT_SPEECH`. It is a
+warning, because the cut is found at `narration.sound_end_noise_dbfs`, only a few decibels above
+this limit, so the level alone cannot tell a sliced word from the quiet end of one.
 
 Each take is read alone on purpose, so music or a sound effect at a boundary is never taken for
 speech, and the silence DeckTalk places after a take is never measured in place of the take. A clip
@@ -396,7 +398,7 @@ its stream that it measured none of them. Such a cue is never passed.
 | Code | Severity | What it means | Keys that move it |
 |---|---|---|---|
 | `RECORD_BLACK` | error | A section opens on a frame with nothing visible in it. | `verify.after_dip_seconds`, `verify.black_max_luma` |
-| `CUT_SPEECH` | error | A take is still sounding past its sound end, where the narration cuts it, so the film slices a word in two. | `verify.cut_window_seconds`, `verify.cut_max_dbfs`, `narration.sound_end_noise_dbfs`, `narration.sound_end_min_run_seconds` |
+| `CUT_SPEECH` | warning | A take is still sounding past its sound end, where the narration cuts it, so the film may slice a word in two. | `verify.cut_window_seconds`, `verify.cut_max_dbfs`, `narration.sound_end_noise_dbfs`, `narration.sound_end_min_run_seconds` |
 | `CUT_POP` | error | A seamless section's cut shows, because too much of the picture changes across it. | `verify.cut_change_max_percent` |
 | `CUE_NO_CHANGE` | error | Nothing measurable happened at the cue's second. | `verify.changed_share_min_percent`, `verify.margin_min_points`, `verify.probe_delays_seconds`, `verify.probe_diff_luma`, `video.crf` |
 | `CUE_THIN_CHANGE` | warning | The cue passed the change test by less than the thin factor. | `verify.thin_change_factor`, `verify.changed_share_min_percent`, `verify.margin_min_points`, `verify.probe_diff_luma`, `video.crf` |
