@@ -8,224 +8,204 @@ build.
 
 ## Platforms
 
-DeckTalk runs on Linux, macOS and Windows, and records with headless Chromium on all three.
+DeckTalk runs on Linux, macOS and Windows.
 
 | Platform | Supported | Notes |
 |---|---|---|
 | macOS | Yes | |
 | Linux with glibc | Yes | Run `decktalk install` once. It adds Chromium's system libraries and may ask for a password. |
 | Windows | Yes | |
-| Linux with musl | No | Playwright publishes no wheel for musl, and the install finds nothing to fetch. |
+| Linux with musl | No | Playwright publishes no wheel for musl. Alpine is a musl system. |
 
+In a container, use a Debian-based image such as `debian`, `ubuntu` or `python:3.13-slim`.
+Playwright installs Chromium's system libraries with `apt-get`.
 [Quickstart](/quickstart#part-1-install) has the install commands for uv, pipx and pip.
-
-Alpine is a musl system. Build in a container from a Debian-based image, such as `debian`, `ubuntu`
-or `python:3.13-slim`. Playwright installs Chromium's system libraries with `apt-get`, and Debian has
-it.
 
 ## Python
 
 DeckTalk needs Python 3.12 or later. `uv tool install decktalk` fetches one if the machine has none
 that fits. pipx and pip use the Python they run under.
 
-Seven packages come with DeckTalk: blake3, filelock, Playwright, Pydantic, Rich, tomlkit and Typer.
-Playwright ships its own browser driver, and you install no Node yourself. KaTeX ships inside the
-wheel. [The runtime](/reference/runtime) says how a page loads it.
+DeckTalk depends on blake3, filelock, Playwright, Pydantic, Rich, tomlkit and Typer. You do not
+need Node. KaTeX is inside the wheel, and [the runtime](/reference/runtime) says how a page loads
+it.
 
 ## What DeckTalk downloads
 
-DeckTalk fetches two tools, one time per machine:
+DeckTalk downloads two tools, once per machine:
 
 - headless Chromium, to record the slides
-- ffmpeg with ffprobe, to cut, mix and encode them
+- ffmpeg with ffprobe, to cut, mix and encode the film
 
-The first command that opens a page fetches Chromium. The first command that encodes fetches ffmpeg.
-Each download is announced before it starts and reports its bytes as they arrive. Under `--events`
-it is one `tool.fetch` line per step on stderr.
+The first command that opens a page downloads Chromium, and the first command that encodes
+downloads ffmpeg. Each download prints its progress. Under `--events` the progress is `tool.fetch`
+lines on stderr.
 
-`decktalk doctor` reports on both tools. It fetches nothing unless it is on a terminal, where it
-offers once to fetch what is absent, or `--fix` is passed.
+`decktalk doctor` reports whether both tools are installed. With `--fix` it downloads what is
+missing, and on a terminal it offers to.
 
 | Download | Where it comes from | How it is checked |
 |---|---|---|
-| Chromium | Playwright's own download host, through `playwright install chromium`. The revision is the one this Playwright release expects. | Playwright's own check. |
-| ffmpeg and ffprobe | One pinned GPL build per platform, from a fixed URL. | Each archive is checked against a SHA-256 that DeckTalk records, before anything is unpacked. An archive that does not match is discarded. |
+| Chromium | Playwright's download host, through `playwright install chromium`. The revision is the one the pinned Playwright release expects. | Playwright checks it. |
+| ffmpeg and ffprobe | One pinned GPL build per platform, from a fixed URL. | DeckTalk checks each archive against a recorded SHA-256 before it unpacks anything. |
 
-DeckTalk does not pin an ffmpeg build for every platform. Where it pins none, it uses the `ffmpeg`
-and `ffprobe` on PATH. With nothing on PATH either, it refuses with a `TOOL` error that names both.
+On a platform with no pinned ffmpeg build, DeckTalk uses the `ffmpeg` and `ffprobe` on PATH. If
+PATH has neither, the command stops with a `TOOL` error.
 
 ### Roughly how large
 
-Chromium is the large download, at about 300 MB. With ffmpeg, a first run fetches about 350 MB on
-macOS on Apple silicon, 450 MB on Linux x86-64 and 500 MB on Windows. The figures move with each
-Playwright release, and the progress lines state the size of each download as it runs.
+Chromium is about 300 MB. With ffmpeg, a first run downloads about 350 MB on macOS on Apple
+silicon, 450 MB on Linux x86-64 and 500 MB on Windows. The sizes change with each Playwright
+release, and the progress lines give the size of each download.
 
-An ffmpeg download that stops partway keeps what arrived, and the next run asks the host for the
-rest. Budget a gigabyte of cache for a machine that records, and a few minutes on a home connection
-for the first run.
+An ffmpeg download that stops partway resumes on the next run. Allow a gigabyte of disk for the
+cache.
 
 ### Where they land
 
-Both tools land in the cache directory, Chromium in its `ms-playwright` folder and ffmpeg in its
-`ffmpeg` folder. The take store is a second copy of every take this machine buys, kept in the
-per-user data folder.
+Both tools are kept in the cache directory. The take store is a separate folder with a second copy
+of every take this machine buys.
 
 | | Linux | macOS | Windows | Moved by |
 |---|---|---|---|---|
 | Cache | `$XDG_CACHE_HOME/decktalk`, else `~/.cache/decktalk` | `~/Library/Caches/decktalk` | `%LOCALAPPDATA%\decktalk\cache` | `tools.cache_dir` |
 | Take store | `$XDG_DATA_HOME/decktalk/takes`, else `~/.local/share/decktalk/takes` | `~/Library/Application Support/decktalk/takes` | `%LOCALAPPDATA%\decktalk\takes` | `narration.store_dir` |
 
-The cache is per user, and a second project on the same machine downloads nothing. Anyone may empty
-it, and `decktalk doctor --json` names it as `cache`. A cleaner leaves the data folder alone and a
-backup includes it.
+Every project on the machine shares the cache. You can delete it, and the next build downloads the
+tools again. `decktalk doctor --json` gives its path as `cache`.
 
-Both keys take an absolute path or one that starts with `~`. A relative path is refused. A
-`PLAYWRIGHT_BROWSERS_PATH` set in the shell is not used, because DeckTalk tells Playwright where the
-browser folder is: set `tools.cache_dir` instead.
+Both keys take an absolute path or one that starts with `~`. DeckTalk ignores a
+`PLAYWRIGHT_BROWSERS_PATH` set in the shell. Set `tools.cache_dir` to move the browser.
 
 ### What `decktalk install` is for
 
-`decktalk install` makes both downloads up front and does nothing else. A second run names what was
-already there and fetches nothing.
+`decktalk install` downloads both tools before a build needs them. A second run downloads nothing.
 
 ```console
 decktalk install
 ```
 
-No command needs it to have been run. Run it when you want the download at a time you choose:
+You never have to run it, because a build downloads what it needs. Run it in these cases:
 
-- **A container image.** A `RUN decktalk install` layer is cached, and the download is not in every build.
-- **A CI job.** It is one step to cache, and one place to read when a download fails.
-- **A machine that will be offline.** Fetch everything while there is a network. After that, a build that does not spend needs no network.
-- **Linux.** It is the one command that installs Chromium's system libraries, and the one command that may ask for a password.
+- **A container image.** A `RUN decktalk install` layer is cached, so later image builds skip the download.
+- **A CI job.** The download is one step that the job can cache.
+- **A machine that will be offline.** After the download, a build with `--no-spend` needs no network.
+- **Linux.** It is the only command that installs Chromium's system libraries, and it may ask for a password.
 
 ### The sudo step on Linux
 
-On Linux, `decktalk install` passes `--with-deps` to Playwright. Playwright then installs Chromium's
-system libraries with `apt-get`. It runs `apt-get` through sudo, through `su root -c` when sudo is
-missing, or directly when `install` already runs as root. On a distribution with no `apt-get`, that
-step fails and `install` stops before it fetches ffmpeg.
+On Linux, `decktalk install` passes `--with-deps` to Playwright, which installs Chromium's system
+libraries with `apt-get` through sudo. On a terminal, `install` first asks whether to carry on.
 
-Nothing else passes `--with-deps`. A build fetches Chromium without sudo, because a build runs
-unattended and a password prompt there is a hang. On a Linux machine whose libraries are missing,
-the browser downloads and then does not start. The error says to run `decktalk install`.
+A build downloads Chromium without sudo, because a build often runs with nobody to type a password.
+If the system libraries are missing, the browser downloads and then does not start, and the error
+says to run `decktalk install`.
 
 ### A machine that supplies its own tools
 
-A machine with no admin rights, an index mirror or an intercepting proxy can still record. Each case
-is one setting, and none of them changes the project.
+A machine with no admin rights, an index mirror or an intercepting proxy can still record.
 
 | What the machine blocks | What to set |
 |---|---|
 | The package index | Point uv, pipx or pip at your PyPI mirror, the way you already do. |
 | The Chromium download host | `PLAYWRIGHT_DOWNLOAD_HOST`, as Playwright documents it. |
-| The ffmpeg download | `[tools] ffmpeg` and `[tools] ffprobe`, naming two executables from one build. They override every other source, and nothing is downloaded. |
+| The ffmpeg download | `[tools] ffmpeg` and `[tools] ffprobe`, set to the two executables of one build. DeckTalk then downloads no ffmpeg. |
 | A write to the per-user cache | `[tools] cache_dir`, which moves Chromium and ffmpeg together. |
 
 The `[tools]` keys are [machine keys](/reference/configuration#keys-only-a-machine-may-set). Set one
 with `decktalk config set KEY VALUE --scope machine` or with its environment variable, such as
-`DECKTALK_TOOLS_FFMPEG`. [Which value wins](/reference/configuration#which-value-wins) gives the
-order of the layers.
+`DECKTALK_TOOLS_FFMPEG`.
 
-If the machine already has an approved Chrome or Chromium, record with that one.
+If the machine already has an approved Chrome or Chromium, record with it.
 
 ```console
 decktalk config set tools.chromium "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --scope machine
 ```
 
-The pinned Playwright build is the reference build, and DeckTalk's timing limits are measured against
-it. A browser of your own is supported and unverified. Measure a first film with `decktalk verify`
-before you trust those limits on it.
+DeckTalk's timing limits are measured on the Chromium that Playwright downloads. With a browser of
+your own, run `decktalk verify` on a first film before you rely on those limits.
 
-`decktalk doctor` prints the Chromium revision and the ffmpeg build a run would use. [What leaves
-your machine](/reference/what-leaves-your-machine) lists every host DeckTalk contacts.
+`decktalk doctor` prints the version of each tool a run would use.
+[What leaves your machine](/reference/what-leaves-your-machine) lists every host DeckTalk contacts.
 
 ## Pages and programs
 
-A deck is a web page and a render section is a program. Both run with your rights when you build.
-[Pages and programs you did not write](/reference/trust) says how far each is trusted, and how to
-build a project someone else wrote.
+A deck is a web page and a render section is a program, and both run on your machine when you
+build. [Pages and programs you did not write](/reference/trust) says how to build a project someone
+else wrote.
 
 ## What a voiced run needs
 
-A build that does not spend needs no account and no API key. Once the tools are on the machine, it
-needs no network.
+A build with `--no-spend` needs no account and no API key. Once the tools are downloaded, it needs
+no network.
 
 A build voiced by ElevenLabs needs two values from your ElevenLabs account.
 
 | Value | What it is | Read by |
 |---|---|---|
-| `ELEVENLABS_API_KEY` | Your API key. This is the credential. | a voiced build, `decktalk narrate`, `decktalk score` |
-| `[voices.NAME] id` | The id of each voice, such as `[voices.narrator] id`. It is a published name and not a secret. | a voiced build, `decktalk narrate` |
+| `ELEVENLABS_API_KEY` | Your API key. It is a secret. | a voiced build, `decktalk narrate`, `decktalk score` |
+| `[voices.NAME] id` | The id of each voice, such as `[voices.narrator] id`. It is not a secret. | a voiced build, `decktalk narrate` |
 
-**The key.** Put it in `.env` beside `decktalk.toml`, or export it. A variable already in the
-environment wins over the file. A value that still starts with `<`, such as `<your-elevenlabs-key>`,
-counts as unset.
+**The key.** Put it in `.env` beside `decktalk.toml`, or export it. A variable in the environment
+wins over the file. A value that starts with `<`, such as `<your-elevenlabs-key>`, counts as unset.
 
-DeckTalk never prints the key. No value read from `.env` or from the environment reaches a `--json`
-payload, a log line or an error message. An error that quotes a reply from the service has every
-credential in it replaced first. `decktalk doctor` reports whether the key is set and never what it
-is.
+DeckTalk never prints the key. It does not appear in `--json` output, in a log line or in an error
+message. `decktalk doctor` reports whether the key is set, without its value.
 
-**The voice id.** It is committed with the project because it grants nothing: a cloned voice is
-usable only with its own account's key. `DECKTALK_VOICES_<NAME>_ID` in the environment, such as
-`DECKTALK_VOICES_NARRATOR_ID`, overrides the file. The id is part of what names a take, and a new id
-voices every turn that voice reads again.
+**The voice id.** Commit it with the project. `DECKTALK_VOICES_<NAME>_ID` in the environment, such
+as `DECKTALK_VOICES_NARRATOR_ID`, overrides the file. A take is named by its voice id among other
+things, so a new id voices that voice's turns again.
 
-A film may mix voices and providers. `decktalk check` prices each provider's turns on a row of its
-own.
+A film can use more than one voice and provider. `decktalk check` prices each provider on its own
+row.
 
-**The local voice.** DeckTalk also ships `dtsp`, a provider that speaks to `decktalk-voice`, a
-separate speech server on this machine. That server is in development and not yet public. Today
-every voiced build uses ElevenLabs. `dtsp` needs a voice id and no key, and it is free. The same
-server times the words of a take whose voice sent none. [The `[dtsp]`
-keys](/reference/configuration#dtsp) say where it listens.
+**The local voice.** DeckTalk also has a provider called `dtsp`, for a speech server that runs on
+your machine. That server is not yet public, so today every voiced build uses ElevenLabs. `dtsp`
+needs a voice id and no key, and it is free. [The `[dtsp]` keys](/reference/configuration#dtsp) say
+where the server listens.
 
 ## What spends and what does not
 
-Two things call ElevenLabs. The `narrate` stage sends each turn's text and gets speech back.
-`decktalk score` generates the music, the ambience bed and the effects.
+Two stages buy from ElevenLabs. `narrate` buys speech for each turn of the script. `score` buys the
+music, the ambience bed and the effects.
 
 | Command | When it spends |
 |---|---|
-| `decktalk build` | When the run is voiced. It voices each turn whose text or voice settings changed, and every turn when the cache is empty. |
-| `decktalk narrate` | The same turns as a build, for that stage alone. |
-| `decktalk score` | For each part whose request changed or whose file is missing. |
+| `decktalk build` | When it voices a turn or buys a sound. It voices each turn that has no voiced take of its current text and voice. |
+| `decktalk narrate` | For the same turns as a build. |
+| `decktalk score` | For each sound whose request changed or whose file is missing. |
 
-Every other command spends nothing, and neither does a `build` with `--no-spend`. No command and no
-library call spends without approval. These flags decide it:
+No other command spends, and no command or library call spends without approval. These flags
+control it:
 
 | Flag | What it does |
 |---|---|
-| `--no-spend` | Plays every take on disk, writes a placeholder where a take is missing, and buys nothing. |
-| `--spend` | Approves the spend. |
-| `--max-cost N` | Puts a ceiling on a spend that `--spend` or a prompt approved. It approves nothing itself. |
+| `--no-spend` | Buys nothing. The run plays the takes on disk and a placeholder where a take is missing. |
+| `--spend` | Approves the spend without asking. |
+| `--max-cost N` | Refuses a run that could cost more than N US dollars. It does not approve the spend. |
 
-With neither `--spend` nor `--no-spend`, a build with something to buy prices the run first:
+With neither `--spend` nor `--no-spend`, a build that has something to buy prices the run first:
 
-- On a terminal it asks once, about its takes and its sounds added together. Answer no and the run
-  goes on as `--no-spend` would, with a placeholder wherever a take is missing and silence where a
-  sound is unbought.
-- Without a terminal it refuses and names `--spend` and `--no-spend`. A script or a CI job cannot
-  spend by accident.
+- On a terminal it prints the price of its takes and sounds together and asks once. If you answer
+  no, the run continues as it would with `--no-spend`.
+- With no terminal it is refused with an `APPROVAL` error, so a script or a CI job cannot spend by
+  accident.
 
-A build whose takes are all on disk buys nothing, asks nothing and reads no key. A provider that
-declares itself free is never asked about, and makes its takes under either flag once a voice is
-named.
+A build that has nothing to buy does not ask. A free provider such as `dtsp` makes its takes with
+either flag, once a voice id is set.
 
-A voiced turn costs the characters of its whole text. An edit costs every changed turn in full, and
-a section read by one voice is one turn. The starter's three sections are 476 characters and make 50
-seconds of film. An unchanged turn is read from the cache.
+A voiced turn costs the characters of its whole text, so a one-word edit buys the whole turn again.
+A section read by one voice is one turn. The starter's three sections are 476 characters and make
+50 seconds of film.
 [What makes a take stale](/guides/rebuild-one-section#what-makes-a-take-stale) lists what voices a
 turn again.
 
-<Warning>`--replace-voiced` with `--spend` voices a section again and plays the new take in place of
-the one you already have. `--replace-score` with `--spend` buys every bought sound again. Both
-flags buy what you already own.</Warning>
+<Warning>`--replace-voiced` with `--spend` voices each section again, and `--replace-score` with
+`--spend` buys every sound again. Both buy what you already have.</Warning>
 
 ## How the price is worked out
 
-One key sets the rate, and one command reports the price.
+Set the rate in `decktalk.toml`.
 
 ```toml decktalk.toml
 [elevenlabs]
@@ -233,12 +213,11 @@ dollars_per_1000_characters = 0.30
 ```
 
 `elevenlabs.dollars_per_1000_characters` is what your plan charges per thousand characters. Its
-default is `0.0`, because DeckTalk does not know your plan. Each provider declares how it bills: per
-character, per second of audio, or free. The price is worked out the way it declares.
+default is `0.0`, because DeckTalk does not know your plan. A provider bills per character, per
+second of audio, or not at all.
 
-`decktalk check` prices the narration of a voiced run and calls nothing. `decktalk score --no-spend`
-prices the score. A build asks about both at once. The price it shows is its takes and its sounds
-added together, and its result reports the same total.
+`decktalk check` prices the narration and `decktalk score --no-spend` prices the score. Neither
+buys anything. A build prices both together.
 
 ```console
 decktalk check --json
@@ -282,56 +261,48 @@ decktalk check --json
 
 | Field | Meaning |
 |---|---|
-| `state` | `estimate` for what a run would cost, `charged` for what one did cost. |
+| `state` | `estimate` for what a run would cost, `charged` for what a run did cost. |
 | `sections` | The sections the price covers, in script order. |
-| `characters`, `seconds` | What would be sent, and how long the takes are expected to run. |
-| `billing` | How the provider declares it bills: `per_character`, `per_second`, `free`, or `undeclared` for a voice a host registered itself. A build's total is `mixed` when it adds characters of speech to seconds of sound. |
-| `dollars` | The characters or the seconds the bill counts, at the stated rate, rounded up to the cent. |
-| `ceiling_dollars` | The most the run can reach, rounded up to the cent for each stage. |
-| `dollars_per_1000_characters`, `dollars_per_minute` | The rate in US dollars, whichever the bill is counted in. |
-| `price_key` | The key that states the rate, or null for a voice with no rate to state. |
-| `averaged` | True when the price is several rates together, such as a score's music and effects. The rate is then their average, and `price_key` names the one least surely stated. |
-| `price_layer` | The settings layer that set the rate. `default` means nobody did. |
-| `stages` | One row per stage that buys, narration then score, with the same fields, its own `state` and the `stage` it prices. |
+| `characters`, `seconds` | How many characters of script and how many seconds of audio the price is for. |
+| `billing` | How the provider bills: `per_character`, `per_second`, `free`, or `undeclared` for a provider a host registered itself. A build's total is `mixed` when its stages bill in different ways. |
+| `dollars` | The price at the stated rate, rounded up to the cent. |
+| `ceiling_dollars` | The most the run can cost, rounded up to the cent for each stage. |
+| `dollars_per_1000_characters`, `dollars_per_minute` | The rate in US dollars. |
+| `price_key` | The setting that states the rate, or null when the provider has none. |
+| `averaged` | True when the price combines several rates, such as a score's music and effects. The rate shown is their average. |
+| `price_layer` | The settings layer that set the rate. `default` means nobody set it. |
+| `stages` | One row per stage that buys, narration then score, with the same fields and the `stage` it prices. |
 
-A stage is `charged` when the run had leave to buy from it. A charged cost counts only its charged
-rows, and a stage that only priced what it would buy is never shown as spent.
+`dollars` and `ceiling_dollars` differ when the project has no voice id. A take is named by its
+text and its voice. Without a voice id, DeckTalk cannot tell whether a voiced take on disk matches
+the current voice. The characters of each such turn count toward `ceiling_dollars` and not toward
+`dollars`. A turn whose text changed, or that has no take, counts toward both.
 
-`dollars` and `ceiling_dollars` differ when a take cannot be matched to a voice. A take is named by
-its text and its voice. With no voice id named, a voiced take of a turn's current text cannot be
-matched. Each such turn's characters go into the ceiling and none into the price. A turn whose text
-changed, or whose take is gone, needs a take whatever the voice is, and its characters go into the
-price. Pricing a run needs no key.
-
-Every surface that states a price states one of these sentences.
+DeckTalk states a price in one of these sentences.
 
 | When | The sentence |
 |---|---|
-| Every section is priced for certain | `This run costs $0.15 for 476 characters at $0.30 per 1,000 characters.` |
-| Some sections could not be matched | `This run costs $X for the sections that certainly need a take, and up to $Y if the takes that could not be matched to a voice need one too, at $0.30 per 1,000 characters.` |
-| No section could be matched | `The takes on disk could not be matched to a voice, so this run costs up to $0.15 at $0.30 per 1,000 characters.` |
+| Every turn that needs a take is known | `This run costs $0.15 for 476 characters at $0.30 per 1,000 characters.` |
+| Some takes could not be matched to a voice | `This run costs $X for the sections that certainly need a take, and up to $Y if the takes that could not be matched to a voice need one too, at $0.30 per 1,000 characters.` |
+| No take could be matched to a voice | `The takes on disk could not be matched to a voice, so this run costs up to $0.15 at $0.30 per 1,000 characters.` |
 | Nothing needs a take | `This run buys nothing.` |
-| The provider declares itself free | `This run voices 476 characters for nothing, because the provider is free.` |
+| The provider is free | `This run voices 476 characters for nothing, because the provider is free.` |
 | After a voiced run | `This run spent $0.15 on 476 characters at $0.30 per 1,000 characters.` |
 | After a voiced run that bought nothing | `This run bought nothing.` |
-| After a voiced run whose one reply broke | `This run spent $0.00, and up to $0.01 if the provider billed the requests it never answered, at $0.30 per 1,000 characters.` |
+| After a voiced run where a request got no reply | `This run spent $0.00, and up to $0.01 if the provider billed the requests it never answered, at $0.30 per 1,000 characters.` |
 | Two stages buy | `This run costs $0.14: $0.02 for the narration's 39 characters at $0.30 per 1,000 characters, and $0.12 for the score's about 60 seconds of audio at $0.12 per minute of audio.` |
-| A free provider and a paid score | `This run costs $0.12 for the score's about 60 seconds of audio at $0.12 per minute of audio, and voices 39 characters for nothing, because the provider is free.` |
-| Takes nobody could match and a score | `This run costs $0.12 for the score's about 60 seconds of audio at $0.12 per minute of audio, and up to $0.26 if the takes on disk that could not be matched to a voice need making again, at $0.30 per 1,000 characters.` |
 
-A `narrate` stopped or refused after its takes are under way still reports its cost. So does a
-`score` or a `build` stopped after it paid for something. The refusal carries the run's result, with
-what it spent. The `take.charged` and `sound.charged` event lines record each payment.
+A run that is stopped or refused after it paid for something still reports what it spent. The
+`take.charged` and `sound.charged` event lines record each payment.
 
 ### The ceiling
 
-`--max-cost N` is compared against `ceiling_dollars` and never against `dollars`. It is checked
-before the first paid call, against the whole run. A build adds its takes and its sounds together
-first, and a run it refuses has bought nothing.
+`--max-cost N` is compared with `ceiling_dollars`, not with `dollars`. DeckTalk checks it before the
+first paid call, against the takes and sounds of the whole run. A run refused there has bought
+nothing.
 
-Each request that buys is checked again as it is made, against what the run already approved. A
-stage that asks for more than the build was priced at is refused. That refusal says that what the
-run bought before it is kept.
+DeckTalk checks the ceiling again as each stage buys. If a stage would take the run over the
+ceiling, the stage is refused and the run keeps what it already bought.
 
 {/* sample: narrate-over-the-ceiling, decktalk narrate --spend --max-cost 0.05, on a fresh decktalk init my-lesson with [voices.narrator] id set and no API key, which refuses before any request */}
 ```text
@@ -340,7 +311,7 @@ error[APPROVAL]: This run costs $0.15 for 476 characters at $0.30 per 1,000 char
   docs: https://docs.decktalk.ai/reference/errors#APPROVAL
 ```
 
-`--max-cost` also refuses while the rate is still the default, before it compares anything.
+`--max-cost` also refuses a run while the rate is still the default.
 
 {/* sample: narrate-ceiling-with-no-rate, the same run with the dollars_per_1000_characters line deleted from decktalk.toml */}
 ```text
@@ -349,31 +320,28 @@ error[APPROVAL]: --max-cost was given and nothing states the rate this run buys 
   docs: https://docs.decktalk.ai/reference/errors#APPROVAL
 ```
 
-The default rate is zero. At that rate every run prices at zero, and a ceiling would refuse nothing.
-[Error codes](/reference/errors#APPROVAL) covers every refusal of this kind.
+The default rate is zero, and at that rate a ceiling would refuse nothing.
 
 ### ElevenLabs plans
 
-Every ElevenLabs plan can call the API, including the free one. What differs is what you may do with
-the audio. The free tier carries no commercial license, and it attaches attribution and
-voice-library conditions to anything you publish. Those are ElevenLabs' terms. Read the plan page
-before you publish a film.
+ElevenLabs sets the terms for what you may do with the audio, and they differ by plan. Read the
+terms of your plan before you publish a film.
 
 ## Time
 
-Most of a build is the recording. `record` steps each section one frame at a time and splits a long
-section into chunks that several recorders share.
-[Why the cuts are exact](/concepts/how-it-works#why-the-cuts-are-exact) explains the stepping, and
-[Size the machine](/guides/ci-and-offline#size-the-machine) lists the keys that set the recorders.
-[Build times](/reference/measured#build-times) gives the starter's times on a named machine.
+Recording takes most of a build's time, because `record` steps each section one frame at a time.
+[Why the cuts are exact](/concepts/how-it-works#why-the-cuts-are-exact) explains why.
+[Size the machine](/guides/ci-and-offline#size-the-machine) lists the settings that control the
+recorders, and [Build times](/reference/measured#build-times) gives the starter's times on a named
+machine.
 
 ## The ffmpeg license
 
 The ffmpeg builds DeckTalk downloads are GPL builds. DeckTalk runs ffmpeg as a separate process and
 does not link against it.
 [THIRD_PARTY_NOTICES.md](https://github.com/jacobcbeaudin/decktalk/blob/main/THIRD_PARTY_NOTICES.md)
-names each build and its license. To use a build of your own, set `[tools] ffmpeg` and
-`[tools] ffprobe` to its two executables.
+lists each build and its license. To use a build of your own, set `[tools] ffmpeg` and
+`[tools] ffprobe`.
 
 ## Next
 

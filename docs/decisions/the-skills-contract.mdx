@@ -1,60 +1,57 @@
 ---
 title: The skills are part of the product
-description: Why six skills ship in the wheel and a test holds them true.
+description: Why six skills ship in the wheel and a test checks them.
 ---
 
 ## Decision
 
-Six skills ship inside the wheel, under `src/decktalk/skills/`. `template.SKILL_NAMES` lists them
-in the order an author meets them. `decktalk init` copies them into the project, and
-`tests/decktalk/template/test_template.py` holds them true.
-[Agent skills](/agents/skills) lists the six and the folders they land in.
+Six skills ship inside the wheel, under `src/decktalk/skills/`. `decktalk init` copies them into the
+project, and `tests/decktalk/template/test_template.py` checks them.
+[Agent skills](/agents/skills) lists the six and the folders they are copied to.
 
 ## Why
 
-DeckTalk is built to be used by an agent as well as by a person. A video made from text files exists so that something
-other than a person can edit it. An agent that infers a command line from a help screen gets it
-wrong. That costs the author money, because `narrate` and `score` both spend.
+An agent that guesses a command line gets it wrong, and that can cost the author money, because
+`narrate` and `score` both spend.
 
-`decktalk --help` and `decktalk schema` print every command, flag and code. A skill that repeated it would be a second,
-staler copy. Each skill holds the judgement a help screen cannot carry. It points at
-`decktalk --help`, `decktalk schema` and `decktalk status` for everything a machine can answer.
-Every skill ends with a `Hand off` section naming the sibling that owns the next question.
+`decktalk --help` and `decktalk schema` already print every command, flag and code, and a skill
+that repeated them would go stale. A skill has the advice a help screen does not give. It points at
+`decktalk --help`, `decktalk schema` and `decktalk status` for the rest. Every skill ends with a
+`Hand off` section that names the sibling for the next question.
 
-The skills live in the wheel, and a project gets its own copy, because an agent reads the project
-it is working in. A generic folder with one harness-specific link to it leaves a single set of
-files to maintain.
+A project gets its own copy because an agent reads the project it is working in.
 
-## The test that holds them
+## The test
 
-`tests/decktalk/template/test_template.py` reads the skills out of the package and fails the build
-on any of the following.
+`tests/decktalk/template/test_template.py` reads the skills out of the package and fails on any of
+the following.
 
-- A skill names a command the CLI does not have, spells a whole command line, or spells a flag.
-- Frontmatter carries a key outside `name`, `description`, `license`, `compatibility` and
-  `metadata`, or a body runs past 200 lines.
+- A skill names a command the CLI does not have, writes a whole command line, or writes a flag.
+- Frontmatter has a key other than `name`, `description`, `license`, `compatibility` and
+  `metadata`, or a body is longer than 200 lines.
 - A skill has no `Hand off` section, or that section names no sibling.
-- A reference file two skills both ship differs by one byte between them.
+- A reference file that two skills ship differs between them.
 - A relative link leaves the skill's own folder, or points at a file that is not there.
 - A skill names a vendor, a model or a harness.
-- A skill writes a semicolon or a dash in its prose.
-- A skill carries a retired name.
+- A skill has a semicolon or a dash in its prose.
 
-The same file checks two more things. Every attribute `decktalk schema page` publishes is written
-by one of the packaged projects, so no attribute ships untested. The `AGENTS.md` that
-`decktalk init` writes names `decktalk --help` and `decktalk schema` and stays under 200 words.
+The same file checks two more things. One of the packaged projects uses every attribute
+`decktalk schema page` publishes. The `AGENTS.md` that `decktalk init` writes names
+`decktalk --help` and `decktalk schema` and is under 200 words.
+
+`tests/contract/test_retired_words.py` fails on a retired word in a skill.
 
 ## What it rules out
 
 - A skill may not name a tool that belongs to one harness.
-- No command installs skills separately. They arrive with `decktalk init`, and
+- No command installs skills separately. `decktalk init` copies them, and
   `decktalk init --no-skills` leaves them out.
-- Nothing upgrades a project's skills in place. The project is recreated or the folder is copied by
-  hand, as [the compatibility note](/decisions/no-compatibility-while-alpha) says.
-- A skill may not hold a table of flags, a list of settings keys or a copy of the page contract.
-  `decktalk schema` prints each of those, and a copy would drift.
+- Nothing upgrades a project's skills in place, as
+  [the compatibility note](/decisions/no-compatibility-while-alpha) says.
+- A skill may not contain a table of flags, a list of settings keys or a copy of the page contract.
+  `decktalk schema` prints each of those.
 
 ## What would change it
 
-A plugin marketplace entry would let a harness install the skills without a project. That is a
-packaging question, and the test would still hold.
+A plugin marketplace entry would let a harness install the skills without a project. The test would
+still apply.

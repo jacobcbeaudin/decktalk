@@ -3,19 +3,14 @@ title: Slide recipes
 description: Copy-and-paste patterns, each with its markup, its cue row and what it costs to measure.
 ---
 
-Each recipe is one thing an author wants a slide to do. Every one is adapted from the two decks
-`decktalk init` writes, and the runtime already accepts its markup.
-
-A recipe holds the markup for one slide, the `cues.json` rows that give its moments a second, and
-what the pattern costs to measure. A reveal DeckTalk cannot measure is usually a reveal a viewer
-cannot see either.
+Each recipe is the markup for one slide, its `cues.json` rows, and a note on how the pattern is
+measured. The recipes are adapted from the decks `decktalk init` writes.
 
 ## Before you start
 
-The recipes are slides of one scene numbered 4, which neither packaged deck uses. A project that
-followed [Your first deck](/guides/first-deck) already has a section 4. Give the recipe the next free
-number there, in the scene, the slide ids, the `cues.json` key and the section alike. To add one to a
-project:
+Every recipe is a slide of scene 4. If your project already has a section 4, as it does after
+[Your first deck](/guides/first-deck), use the next free number instead. Change it in the scene, the
+slide ids, the `cues.json` key and the section. To add a recipe to a project:
 
 1. Paste the `<template>` inside a `<div data-scene="4" data-name="…">` in the page's `<body>`.
 2. Paste the recipe's `<style>` rules into the page's own `<style>` block.
@@ -23,17 +18,16 @@ project:
 4. Add a `[[section]]` with `number = 4`, the page path and `scene = "4"` to `decktalk.toml`, and a
    `## 4. …` section to `script.md` that speaks each phrase.
 
-A moment inside `<template data-slide="4.1">` is qualified with that slide id. `data-in="title"` is
-the [cue id](/concepts/cues#the-cue-id) `4.1:title`, and `cues.json` carries that id. The recipes use
-the starter's own custom properties, such as `--ink` and `--accent`, and its `.eyebrow` class.
+Inside `<template data-slide="4.1">`, `data-in="title"` is the
+[cue id](/concepts/cues#the-cue-id) `4.1:title`, and `cues.json` uses that id. The recipes use the
+starter's custom properties, such as `--ink` and `--accent`, and its `.eyebrow` class.
 
-The recipes are laid out on the wide canvas, 1920 by 1080. For a square or vertical project, write
-their widths and left edges against `--dt-width`, as the starter does: `var(--span)` for `1680px` and
-`var(--margin)` for `120px`.
+The recipes are sized for the wide canvas, 1920 by 1080. For a square or vertical project, replace
+`1680px` with `var(--span)` and `120px` with `var(--margin)`, as the starter does.
 
 ## A title that arrives on its word
 
-The heading and the bar under it are one element with one cue, and the whole block lands together.
+The heading and the bar under it are one element with one cue.
 
 ```html deck/index.html
 <style>
@@ -58,13 +52,13 @@ The heading and the bar under it are one element with one cue, and the whole blo
 ] }
 ```
 
-**What it costs to measure.** A line of type is a few hundred pixels of ink, well under the 0.1
-percent floor on its own. The 1000 by 12 accent bar arriving with it is 12,000 pixels, about 0.6
-percent of the frame. The bar carries the cue past `CUE_THIN_CHANGE`.
+**What it costs to measure.** A line of type is a few hundred pixels of ink, which is under the 0.1
+percent floor. The 1000 by 12 accent bar that arrives with it is 12,000 pixels, about 0.6 percent of
+the frame. With the bar, the cue clears `CUE_THIN_CHANGE`.
 
 ## A list that staggers
 
-One cue, and the container's children arrive one step apart.
+The container has one cue, and its children arrive one step apart.
 
 ```html deck/index.html
 <style>
@@ -90,14 +84,14 @@ One cue, and the container's children arrive one step apart.
 ] }
 ```
 
-**What it costs to measure.** The whole spread is the step times the children after the first, plus
-the entrance. This one is 0.04 × 3 + 0.24, or 0.36 seconds. Anything at or above 0.5 seconds earns
+**What it costs to measure.** The total is the step times the children after the first, plus the
+entrance. This one is 0.04 × 3 + 0.24, or 0.36 seconds. A total of 0.5 seconds or more raises
 [`PAGE_STAGGER_OVERRUN`](/reference/findings#PAGE_STAGGER_OVERRUN), an error.
 
 ## A figure that swaps for another
 
-The card that leaves and the card that arrives share one cue. `data-swaps` holds the leaving card in
-place until its replacement has arrived, and the two read as one thing changing.
+The card that leaves and the card that arrives share one cue. `data-swaps` keeps the leaving card
+in place until its replacement has arrived.
 
 ```html deck/index.html
 <style>
@@ -132,16 +126,15 @@ place until its replacement has arrived, and the two read as one thing changing.
 ] }
 ```
 
-**What it costs to measure.** A swap is between one thing and one other thing. Zero elements leaving
-on the arrival cue, or two, earns [`PAGE_SWAP_AMBIGUOUS`](/reference/findings#PAGE_SWAP_AMBIGUOUS),
-an error. Two halves landing far enough apart to read as unrelated earn
-[`PAGE_SWAP_APART`](/reference/findings#PAGE_SWAP_APART), a warning. Both cards here share a box for
-that reason.
+**What it costs to measure.** Exactly one element must leave on the arrival cue. None, or more than
+one, raises [`PAGE_SWAP_AMBIGUOUS`](/reference/findings#PAGE_SWAP_AMBIGUOUS), an error. Two halves
+that land far enough apart for a viewer to see the gap raise
+[`PAGE_SWAP_APART`](/reference/findings#PAGE_SWAP_APART), a warning. Both cards here are in the same
+box.
 
 ## An element that steps back while a second comes to the front
 
-`data-back` dims an element to 45 percent and `data-front` brings it back. Neither is a second
-reveal, and neither needs a second element.
+`data-back` dims an element to 45 percent and `data-front` brings it back.
 
 ```html deck/index.html
 <style>
@@ -171,14 +164,14 @@ def average(xs):
 ] }
 ```
 
-**What it costs to measure.** The step back takes 0.28 seconds and the return 0.20 seconds, both well
-under the ceiling. Attention registers as a change only when the element is large. Dimming a label to
-45 percent moves too few pixels to clear the floor. Step back a whole panel, not a line.
+**What it costs to measure.** The step back takes 0.28 seconds and the return 0.20 seconds. Dimming
+counts as a change only when the element is large. A dimmed label changes too few pixels to clear
+the floor. Step back a whole panel.
 
 ## A line shown word by word on the voice
 
-`data-words` matches the element's own text against the section's spoken words and reveals it one
-word at a time, each word whole by the second the voice reaches it.
+`data-words` matches the element's text against the section's spoken words and reveals it one word
+at a time. Each word is fully shown by the second the voice reaches it.
 
 ```html deck/index.html
 <style>
@@ -202,18 +195,17 @@ word at a time, each word whole by the second the voice reaches it.
 ] }
 ```
 
-**What it costs to measure.** One word lighting up is far under the change floor. The runtime
-reports the line through its own telemetry instead of through pixels, and the frame comparison sees
-the band fading in on the cue. The text has to be the words the narration really says, or the line
-earns [`PAGE_WORDS_NOT_FOUND`](/reference/findings#PAGE_WORDS_NOT_FOUND). `data-words` defaults to
-`highlight`, which starts every word dim. `data-words="appear"` starts them absent and is limited to
-eight words. A longer line earns [`PAGE_APPEAR_TOO_LONG`](/reference/findings#PAGE_APPEAR_TOO_LONG).
+**What it costs to measure.** One word lighting up is far under the change floor. The cue is
+measured on the band fading in, and the runtime reports the timing of the words itself. The text has
+to be words the narration says, or the line raises
+[`PAGE_WORDS_NOT_FOUND`](/reference/findings#PAGE_WORDS_NOT_FOUND). `data-words` defaults to
+`highlight`, which starts every word dim. `data-words="appear"` starts them hidden and is limited to
+eight words. A longer line raises [`PAGE_APPEAR_TOO_LONG`](/reference/findings#PAGE_APPEAR_TOO_LONG).
 
 ## A number that counts up
 
-`data-count="last"` grows the last number in the text from zero when the element arrives, and
-`data-count="first"` grows the first one. The figure the voice says and the figure on screen land
-together.
+`data-count="last"` counts the last number in the text up from zero when the element arrives.
+`data-count="first"` counts the first one.
 
 ```html deck/index.html
 <style>
@@ -237,16 +229,15 @@ together.
 ] }
 ```
 
-**What it costs to measure.** The count runs 0.44 seconds. That ties with the `draw` entrance as the
-longest span the contract declares, and stays under the 0.5 second ceiling with a frame to spare.
-The digits alone are a slow, thin change, and the cue is measured on the filled band arriving
-underneath them. The script writes the figure in words, because a cue phrase is matched against
-spoken words.
+**What it costs to measure.** The count runs for 0.44 seconds, which is under the 0.5 second
+ceiling. The digits alone are a thin change, and the cue is measured on the filled band that arrives
+with them. The cue phrase spells the figure as a word, because a phrase is matched against spoken
+words.
 
 ## A formula typeset with KaTeX
 
-`data-tex` holds the TeX and the element's own text is the readable fallback. `data-tex-display`
-makes it a display equation on its own line.
+`data-tex` is the TeX, and the element's own text is the readable fallback. `data-tex-display` makes
+it a display equation on its own line.
 
 ```html deck/index.html
 <style>
@@ -273,17 +264,18 @@ makes it a display equation on its own line.
 ] }
 ```
 
-**What it costs to measure.** Typeset glyphs are thin. The equation sits in a filled panel that
-arrives with it and carries the change. Write the fallback text as correct, fully parenthesised
-mathematics that reads well out loud. It shows if KaTeX never loads, the transcript prints it, and a
-screen reader reads it. In markup a backslash is written once. KaTeX refusing the TeX earns
-[`PAGE_KATEX_ERROR`](/reference/findings#PAGE_KATEX_ERROR), and the element falls back to that text.
-A page with no KaTeX at all earns [`PAGE_KATEX_MISSING`](/reference/findings#PAGE_KATEX_MISSING).
+**What it costs to measure.** Typeset glyphs are thin, and the cue is measured on the filled panel
+that arrives with the equation. Write the fallback text as correct, fully parenthesised mathematics
+that can be read aloud. It is shown if KaTeX does not load, and the transcript prints it. In markup
+a backslash is written once. TeX that KaTeX refuses raises
+[`PAGE_KATEX_ERROR`](/reference/findings#PAGE_KATEX_ERROR), and the element shows the fallback text.
+A page that has not loaded KaTeX raises
+[`PAGE_KATEX_MISSING`](/reference/findings#PAGE_KATEX_MISSING).
 
 ## A class change the page's own stylesheet animates
 
-`data-class` adds a class at a cue, written as `cue:class` pairs. It is how a page makes a change
-the contract has no word for.
+`data-class` adds a class at a cue, written as `cue:class` pairs. Use it for a change the contract
+has no attribute for.
 
 ```html deck/index.html
 <style>
@@ -313,17 +305,16 @@ the contract has no word for.
 ] }
 ```
 
-**What it costs to measure.** This is the one span the contract cannot bound in advance. DeckTalk
-lays the slide out, adds each class and reads the longest transition the stylesheet gives it. Keep it
-under half a second. Each class needs its description in `data-describe-class`, or the change earns
-[`PAGE_CLASS_UNDESCRIBED`](/reference/findings#PAGE_CLASS_UNDESCRIBED). The stylesheet must drop the
-motion under `.dt-reduced`, or a reduced build earns
+**What it costs to measure.** The length of this change comes from your stylesheet. DeckTalk lays
+the slide out, adds each class and reads the longest transition or animation on the element. Keep
+it under half a second. Each class needs a description in `data-describe-class`, or the change
+raises [`PAGE_CLASS_UNDESCRIBED`](/reference/findings#PAGE_CLASS_UNDESCRIBED). The stylesheet must
+turn the transition off under `.dt-reduced`, or a reduced build raises
 [`PAGE_CLASS_NOT_REDUCED`](/reference/findings#PAGE_CLASS_NOT_REDUCED).
 
 ## A cue only a handler serves
 
-A cue that no moment attribute names has to be listed in `data-owns`. That is how a slide declares a
-cue it draws with script of its own.
+A cue that only a script uses has to be listed in the slide's `data-owns`.
 
 ```html deck/index.html
 <style>
@@ -357,16 +348,13 @@ DeckTalk.on("4.9:long", step("1500px")).on("4.9:short", step("90px"));
 ] }
 ```
 
-**What it costs to measure.** Nothing in the contract bounds a handler, and the length and the size
-of the change are yours to keep. Hold the motion under half a second and move something large enough
-to clear the change floor, or the cue reads as [`CUE_NO_CHANGE`](/reference/findings#CUE_NO_CHANGE).
-A cue named in `data-owns` that the deck never declares earns
-[`PAGE_CUE_UNKNOWN`](/reference/findings#PAGE_CUE_UNKNOWN). A handler that throws earns
-[`PAGE_HANDLER_THREW`](/reference/findings#PAGE_HANDLER_THREW), and that moment does nothing while
-the page carries on.
+**What it costs to measure.** The contract sets no limit on what a handler does. Keep the motion
+under half a second and move something large enough to clear the change floor, or the cue raises
+[`CUE_NO_CHANGE`](/reference/findings#CUE_NO_CHANGE). A handler that throws raises
+[`PAGE_HANDLER_THREW`](/reference/findings#PAGE_HANDLER_THREW), and the page goes on drawing.
 
 ## Next
 
-- **Understand the rules every pattern obeys:** [Design a slide](/guides/design-a-slide)
+- **Read the rules the patterns follow:** [Design a slide](/guides/design-a-slide)
 - **Write the whole page yourself:** [Write a page by hand](/guides/page-by-hand)
 - **Choose the words each reveal lands on:** [Writing for the ear](/guides/writing-for-the-ear)

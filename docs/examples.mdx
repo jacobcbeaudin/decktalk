@@ -1,10 +1,10 @@
 ---
 title: Examples
-description: The starter and the three finished projects decktalk init writes, and what each one teaches.
+description: The starter and the finished projects decktalk init writes, and what each one shows.
 ---
 
-`decktalk init` writes the starter unless `--example` names another project. Each one is a whole
-project to read and change, and each builds with no account and no spend.
+`decktalk init` writes the starter unless you pass `--example`. Each example is a complete
+project, and each builds with no account and at no cost.
 
 | Example | Command | What it shows | Read with |
 |---|---|---|---|
@@ -15,7 +15,7 @@ project to read and change, and each builds with no account and no spend.
 
 ## Which one to start from
 
-- **starter** suits a technical tutorial or any film you write from the first line. It is small enough to replace section by section.
+- **starter** suits a technical tutorial, or any film you write from the first line.
 - **lesson** suits a film that teaches one idea, where each part of a diagram appears as it is spoken.
 - **interview** suits a conversation between two voices.
 - **motion** suits a product demo or an explainer where the picture moves between two words.
@@ -25,25 +25,25 @@ A section can also play a video of your own, such as a screen capture of a produ
 
 ## Build one
 
-Build any of them the same way, from inside the project:
+Build any of them from inside the project:
 
 ```console
 decktalk build --no-spend
 ```
 
-The motion example's third section is a render section, and its program runs only on a machine that
-allows it. Read `render/draw_bars`, then allow it for one run:
+The motion example has a render section, which a program draws. DeckTalk does not run a project's
+program unless the machine allows it. Read `render/draw_bars`, then allow it for one run:
 
 ```console
 decktalk build --no-spend --set record.programs=run
 ```
 
-Without it the build is refused before its first stage with an `INPUT` error naming the program.
-[Pages and programs you did not write](/reference/trust#programs-a-project-names) says how far a
-program is trusted.
+Without that setting, the build stops with an `INPUT` error that lists the program.
+[Pages and programs you did not write](/reference/trust#programs-a-project-names) explains the
+setting.
 
-Every example plays a placeholder where a voice would be, because no voice id is set. Part 3 of the
-[quickstart](/quickstart) shows how to voice one.
+Each example has no voice id, so it plays a placeholder in place of the voice. Part 3 of the
+[quickstart](/quickstart) shows how to add a voice.
 
 ## Next
 

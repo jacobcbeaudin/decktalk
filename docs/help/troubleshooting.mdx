@@ -3,9 +3,9 @@ title: Troubleshooting
 description: Take the code DeckTalk printed from the symptom you saw to the change that clears it.
 ---
 
-DeckTalk answers in codes. [Error codes](/reference/errors) and
-[Finding codes](/reference/findings) give each code's meaning, its severity or exit code, and what
-to do. This page goes from a symptom to its code, and to the change that clears it.
+Every error and every finding DeckTalk prints has a code. [Error codes](/reference/errors) and
+[Finding codes](/reference/findings) give each code's meaning and what to do. This page goes from
+what you saw to the code, and adds what those two pages do not say.
 
 ## The two kinds of answer
 
@@ -19,8 +19,8 @@ error[NOT_BUILT]: takes.json has not been built.
   docs: https://docs.decktalk.ai/reference/errors#NOT_BUILT
 ```
 
-A **finding** is a judgement about your files or your film. The command ran. It prints its own
-sentences, then one line per finding, then one count line.
+A **finding** is a judgement about your files or your film. The command ran. It prints one line per
+finding, then one count line.
 
 {/* sample: cues-file-missing, decktalk check, on a fresh decktalk init my-lesson with cues.json deleted, which exits 1 */}
 ```text
@@ -33,58 +33,56 @@ cues.json: CUE_UNLISTED the deck declares 12 moments and there is no cues.json, 
 Found 1 finding, 1 error. 1 fixable with --fix.
 ```
 
-A finding line opens with the file and the line number when the finding knows them. The `fix` line
-appears only when the finding carries a fix. Under `--json`, an error fills `error`, and each
-finding is an object in `findings`. [Exit codes](/reference/cli#exit-codes) lists what each kind
-exits with.
+A finding line starts with the file, and the line number when the finding has one. The `fix` line
+is there only when the finding has a fix. [The JSON contract](/agents/json) gives both shapes under
+`--json`, and [Exit codes](/reference/cli#exit-codes) lists what each kind exits with.
 
 ## The three commands to run first
 
-| Command | What it answers |
+| Command | What it reports |
 |---|---|
 | `decktalk doctor` | Whether this machine has Chromium, ffmpeg, ffprobe and KaTeX, and whether the key of each provider bought with one is set. |
 | `decktalk status` | What is written, what is built and what is stale in this project. |
-| `decktalk check` | Whether `script.md`, `cues.json` and the pages hold together, and what the narration of a voiced run would cost. |
+| `decktalk check` | Whether `script.md`, `cues.json` and the pages agree, and what the narration of a voiced run would cost. |
 
-None of the three produces a film, and none of them spends.
+None of the three builds a film or spends money.
 
-`decktalk check --no-pages` opens no browser. Run it on a machine with no Chromium, or inside a
-commit hook. It names every judgement it could not reach.
+`decktalk check --no-pages` opens no browser. Use it on a machine with no Chromium, or in a commit
+hook. It lists every code it could not check.
 
 {/* sample: check-no-pages-skipped, decktalk check --no-pages, on a fresh decktalk init my-lesson, the line about what it skipped */}
 ```text
 no page was opened, so these judgements were not reached: CUE_UNLISTED, CUE_UNKNOWN, CUE_OVERLAP, PAGE_MOTION_OVERRUN, PAGE_STAGGER_OVERRUN, PAGE_NO_DESCRIPTION, PAGE_SWAP_APART, PAGE_CDN_ASSET, CUE_NO_CHANGE, CUE_THIN_CHANGE, PAGE_THIN_DRAW, CUT_POP.
 ```
 
-`decktalk check --no-frames` keeps the browser and skips the freeze comparison.
+`decktalk check --no-frames` opens the pages and skips the freeze comparison.
 [What judges, and what produces](/concepts/how-it-works#what-judges-and-what-produces) says what
 `check` covers.
 
-## Apply the fix a finding carries
+## Apply a finding's fix
 
-A finding may carry a `fix`, which declares how far it may be trusted.
-[The JSON contract](/agents/json) gives its shape.
+A finding may have a `fix`. Its applicability says whether `--fix` applies it.
 
 | Applicability | What happens |
 |---|---|
 | `safe` | `--fix` applies it. It cannot lose your work. |
-| `unsafe` | It is printed and never applied by `--fix`, because applying it could lose your work. |
-| `display` | Only a person can make this change, so it is printed for you to make by hand. |
+| `unsafe` | It is printed and `--fix` does not apply it, because it could lose your work. |
+| `display` | It is printed for you to make by hand. |
 
 `decktalk check --fix` and `decktalk build --fix` apply every safe fix and print the others.
-`--no-fix` applies none. `decktalk doctor --fix` fetches what this machine is missing.
+`decktalk doctor --fix` fetches what this machine is missing.
 
-A safe fix can leave a judgement to you. `check --fix` on a project with no cue file writes a row
-for every moment the deck declares, each with an empty `phrase`. The next `check` reports
-`CUE_UNRESOLVED` for each one. Fill in the phrases and run it again.
+A safe fix can leave work for you. On a project with no cue file, `check --fix` writes a row for
+every moment the deck declares, each with an empty `phrase`. The next `check` reports
+`CUE_UNRESOLVED` for each row until you fill in its phrase.
 
 ## Carry on past a code, or change what fails a run
 
-`--allow CODE` carries a run past one code, and `--fail-on` chooses which severity fails a run.
+`--allow CODE` lets a run continue past one code, and `--fail-on` sets which severity fails a run.
 [Which findings fail a run](/agents/json#which-findings-fail-a-run) is the table of both.
 
 The same two flags decide what stops a build. When a stage raises a finding at the `--fail-on`
-threshold, the build stops after that stage. It exits 1 and reports the later stages as skipped.
+threshold, the build stops after that stage, exits 1 and reports the later stages as skipped.
 
 {/* sample: build-stopped, decktalk build --no-spend, on a fresh decktalk init my-lesson whose cue 3.1:idea waits for "a phrase nobody says", which exits 1 */}
 ```text
@@ -106,9 +104,8 @@ Found 4 findings, 1 error.
 
 The three `TAKE_MISSING` lines are warnings and do not stop the build. The one error does.
 
-`verify` is the last stage, so its findings end a build and stop nothing. Use `--allow` only for a
-code you mean to keep, because the film it lets through carries that finding. The usual case is a
-cue that a deck under construction has not drawn yet:
+A film built with `--allow` still has the finding in it. The usual use is a deck whose `cues.json`
+lists cues for slides that are not drawn yet:
 
 ```console
 decktalk build --no-spend --allow CUE_UNKNOWN
@@ -133,6 +130,7 @@ decktalk build --no-spend --allow CUE_UNKNOWN
 | A command said another writer holds the build directory | [LOCKED](/reference/errors#LOCKED) | [A locked project](#a-locked-project) |
 | A reveal never happened, and the message names a cue | [CUE_UNRESOLVED](/reference/findings#CUE_UNRESOLVED), [CUE_UNLISTED](/reference/findings#CUE_UNLISTED), [CUE_UNKNOWN](/reference/findings#CUE_UNKNOWN), [PAGE_CUE_UNKNOWN](/reference/findings#PAGE_CUE_UNKNOWN) | [An unresolved cue](#an-unresolved-cue) |
 | Two reveals ran into each other | [CUE_OVERLAP](/reference/findings#CUE_OVERLAP) | [An unresolved cue](#an-unresolved-cue) |
+| A cue lands at or after the end of its section | [CUE_PAST_END](/reference/findings#CUE_PAST_END) | [An unresolved cue](#an-unresolved-cue) |
 | `verify` says the cue times are older than cues.json | [CUE_STALE](/reference/findings#CUE_STALE) | [An unresolved cue](#an-unresolved-cue) |
 | A cue resolved and nothing on screen changed | [CUE_NO_CHANGE](/reference/findings#CUE_NO_CHANGE), [CUE_THIN_CHANGE](/reference/findings#CUE_THIN_CHANGE), [PAGE_THIN_DRAW](/reference/findings#PAGE_THIN_DRAW) | [A picture that does not change](#a-picture-that-does-not-change) |
 | The film is black somewhere, stops moving, or a section is short | [RECORD_BLACK](/reference/findings#RECORD_BLACK), [RECORD_TRUNCATED](/reference/findings#RECORD_TRUNCATED) | [A recording that opens black or runs short](#a-recording-that-opens-black-or-runs-short) |
@@ -156,47 +154,43 @@ decktalk build --no-spend --allow CUE_UNKNOWN
 | A turn plays a placeholder because its take is not on disk | [TAKE_MISSING](/reference/findings#TAKE_MISSING) | [A take that is missing](#a-take-that-is-missing) |
 | A voiced turn plays silence, or its last word is cut | [TAKE_SILENT](/reference/findings#TAKE_SILENT), [TAKE_WORD_CUT](/reference/findings#TAKE_WORD_CUT), [TAKE_UNALIGNED](/reference/findings#TAKE_UNALIGNED) | [A take that plays silence or cuts a word](#a-take-that-plays-silence-or-cuts-a-word) |
 
-Each code links to its own row. The sections below say what to change.
+Each code links to its own row, which says what to change. The sections below add what a row
+does not say.
 
 ## A missing toolchain
 
-**What you see.** `error[TOOL]` when a command needed Chromium or ffmpeg and could not run it, or a
-`FILE_MISSING` finding from `doctor` for each component this machine lacks.
+**What you see.** `error[TOOL]` when a command needed Chromium or ffmpeg and could not run it.
+`doctor` reports `FILE_MISSING` for each tool this machine does not have.
 
 **What to do.**
 
-1. Run `decktalk doctor`. It prints a row per component with its version and where it came from.
-2. Run `decktalk install`, or `decktalk doctor --fix`. Both fetch the toolchain before a build
-   needs it. On Linux, `decktalk install` may ask for a password.
-3. When a download stalls, run `decktalk install` again. It asks for the rest of the archive and
-   checks the pinned SHA-256 on all of it.
-4. On a link too slow to finish, point DeckTalk at tools the machine already has.
+1. Run `decktalk doctor`. It prints a row per tool with its version and its path.
+2. Run `decktalk install`, or `decktalk doctor --fix`. On Linux, `decktalk install` may ask for a
+   password.
+3. When a download stops part way, run `decktalk install` again.
 
 [What DeckTalk downloads](/requirements#what-decktalk-downloads) says what is fetched, where it is
-kept and which machine keys name your own tools.
+kept and how to use tools the machine already has.
 
-A stage also raises `FILE_MISSING` when a file the project names is not on disk, such as a clip a
-section names. Write the file or correct the path. A sound the score describes and has not bought
-yet is [`SOUND_MISSING`](/reference/findings#SOUND_MISSING). It is a warning, silence plays in its
-place, and `decktalk score --spend` buys the sound.
+`FILE_MISSING` is also raised for a file the project names that is not on disk, such as the clip of
+a clip section. Write the file or correct the path.
+[`SOUND_MISSING`](/reference/findings#SOUND_MISSING) is a warning for a sound the score describes
+and has not bought. Silence plays in its place.
 
 ## An input error
 
-**What you see.** `error[INPUT]`, naming the file, the key or the argument and what is wrong with
-it. The command exits 3 and makes nothing.
-
-**What to do.** Correct what the message names and run the command again. The hint says where to
-look, such as the line of a `decktalk.toml` that is not valid TOML.
+**What you see.** `error[INPUT]`, with the file, the key or the argument and what is wrong with it.
+The command exits 3 and makes nothing. Correct what the message names and run the command again.
 
 A machine key such as `record.concurrency` is refused in `decktalk.toml` with this code. The hint
-gives the `decktalk config set KEY VALUE --scope machine` line that moves it.
+gives the `decktalk config set KEY VALUE --scope machine` line that sets it.
 
 ## A refused command line
 
-Exit 2 means DeckTalk refused the line or a step it was not approved for. The same line is refused
-again. A refusal that comes after a run has bought something says that what it bought is kept.
+Exit 2 means DeckTalk refused the command line, or a step that needed approval. The same line is
+refused again.
 
-**`USAGE`.** The parser refused the line, and the message names what is wrong with it. Run
+**`USAGE`.** The command line is wrong, and the message says how. Run
 `decktalk <command> --help`.
 
 **`APPROVAL`.** A run that would spend money was not approved. Pass `--no-spend` to buy nothing, or
@@ -204,144 +198,129 @@ again. A refusal that comes after a run has bought something says that what it b
 [What spends and what does not](/requirements#what-spends-and-what-does-not) gives the rules, and
 [The ceiling](/requirements#the-ceiling) covers `--max-cost`.
 
-`APPROVAL` also refuses some steps that are not a spend. Each hint names the command that approves
-the step.
+`APPROVAL` also refuses these steps. Each hint gives the command that approves the step.
 
-- `init` into a directory that holds files. Pass `--overwrite`.
-- A Chromium install whose system libraries need a password nobody gave.
-- A run that may spend and would open an untrusted page. Voice in a run of its own first.
-- A `--max-cost` that cannot price the run because nothing states the rate.
+- `init` into a directory that has files in it. Pass `--overwrite`.
+- A Chromium install whose system libraries need a password that was not given.
+- A run that may spend and would open an untrusted page. Run `decktalk narrate --spend` first, then
+  build without `--spend`.
+- A `--max-cost` run whose rate is not set, so the run has no price.
 
 ## A stage run before the one it reads
 
-**What you see.** `error[NOT_BUILT]`, naming the file that is not there and the command that writes
-it. [The two kinds of answer](#the-two-kinds-of-answer) shows one.
+**What you see.** `error[NOT_BUILT]`, with the file that is not there.
+[The two kinds of answer](#the-two-kinds-of-answer) shows one.
 
-**What to do.** Run the command the hint names, or run `decktalk build`, which runs every stage in
-order. `decktalk status` names the next command to run.
+**What to do.** Run the command the hint gives, or run `decktalk build`.
 
 ## A voice that did not answer
 
 **What you see.** `error[PROVIDER]`, with the HTTP status and the host when ElevenLabs answered, or
 the reason when it could not be reached.
 
-**What to do.**
+**What to do.** Run the same command again, unless the message says the request was possibly
+charged. Each take is written to disk as soon as it is voiced, and a plain `decktalk narrate` buys
+only the turns still missing. The [code's row](/reference/errors#PROVIDER) says how to read the HTTP
+status.
 
-1. Read the status in the message. A 401 is a key ElevenLabs does not accept. A 429 or a 5xx is
-   ElevenLabs being busy, and a later run usually gets past it.
-2. Run the same command again. Each take is written to disk as soon as it is voiced, and the run
-   pays only for the turns still missing.
-3. When the message says the request was possibly charged, check the account's usage first.
-   Running again buys that take once more.
-
-A key that is not set at all is an `INPUT` error naming `ELEVENLABS_API_KEY`, raised before any
-request is sent.
+A key that is not set is an `INPUT` error that names `ELEVENLABS_API_KEY`.
 
 ## A locked project
 
-**What you see.** `error[LOCKED]`, naming the process and the run that holds the directory.
+**What you see.** `error[LOCKED]`, with the process and the run that hold the build directory.
 
-One writing run at a time holds an operating system lock on `build/.lock`. A second writing run is
-refused.
+One run at a time may write to the build directory. It holds an operating system lock on
+`build/.lock`, and a second writing run is refused.
 
 **What to do.**
 
-1. Find the run named in the message. It is usually a `--watch` build in another terminal.
-2. Let it finish, or stop it. The system releases the lock when the run ends, including when it is
-   killed. Deleting the file is never needed.
-3. To read the project while a build is running, use `decktalk status` or
-   `decktalk check --no-pages`. Neither takes the lock.
+1. Find the run the message names. It is usually a `--watch` build in another terminal.
+2. Let it finish, or stop it. The system releases the lock when the run ends, even when it is
+   killed. You do not need to delete the file.
+3. To read the project while a build runs, use `decktalk status` or `decktalk check --no-pages`.
+   Neither is refused.
 
-The same code names the take store when another run is voicing a take this run needs. Let the other
-run finish and run this one again. It copies the take in and buys nothing.
+The same code is raised when another run is voicing a take this run needs. Let the other run finish
+and run this one again.
 
 ## An unresolved cue
 
-A cue is written in two files. The page declares a moment with a cue name, and `cues.json` carries
-its [cue id](/concepts/cues#the-cue-id), such as `4.1:expand`. Each code says which half is
-missing.
+A cue is written in two files. The page declares a moment with a cue name, and `cues.json` has a
+row with its [cue id](/concepts/cues#the-cue-id), such as `4.1:expand`.
 
-| Code | Which half is missing | Where the change goes |
-|---|---|---|
-| [CUE_UNLISTED](/reference/findings#CUE_UNLISTED) | The page's half exists and the file's does not. | Add the row to `cues.json`, or let `--fix` add it. |
-| [CUE_UNKNOWN](/reference/findings#CUE_UNKNOWN) | The file's half exists and the page's does not. | Draw the element, correct the id, or delete the row. |
-| [CUE_UNRESOLVED](/reference/findings#CUE_UNRESOLVED) | Both halves exist and the narration has no such phrase. | Change the row's `phrase`, or change the script. |
-| [PAGE_CUE_UNKNOWN](/reference/findings#PAGE_CUE_UNKNOWN) | The deck declares no such cue at all. | Name the cue in a moment attribute on the slide, or take it out. |
+| Code | What is missing |
+|---|---|
+| [CUE_UNLISTED](/reference/findings#CUE_UNLISTED) | The page declares the moment and `cues.json` has no row for it. |
+| [CUE_UNKNOWN](/reference/findings#CUE_UNKNOWN) | `cues.json` has the row and no page declares the cue. |
+| [CUE_UNRESOLVED](/reference/findings#CUE_UNRESOLVED) | Both exist and the section does not speak the row's phrase. |
+| [PAGE_CUE_UNKNOWN](/reference/findings#PAGE_CUE_UNKNOWN) | A cue fired that nothing on the page declares. |
 
-**Reading `CUE_UNRESOLVED`.** The message names the phrase and how many words the section speaks.
+**`CUE_UNRESOLVED`.** The message gives the phrase and how many words the section speaks.
 
 {/* sample: cue-unresolved, decktalk check --no-pages, on a fresh decktalk init my-lesson whose cue 1.1:title waits for "a phrase nobody says", the finding line */}
 ```text
 cues.json:13: CUE_UNRESOLVED the cue 1.1:title waits for 'a phrase nobody says' and section 1 speaks 38 words, none of which is that phrase.
 ```
 
-Run `decktalk words --section 1` to see every spoken word with its start and its end. Match the
+Run `decktalk words --section 1` to see every spoken word with its start and its end. Change the
 phrase to words that are there. [Matching rules](/concepts/cues#matching-rules) covers case,
 repeated phrases and offsets.
 
-**Reading `CUE_STALE`.** The cue times on disk no longer match `cues.json`:
+**`CUE_STALE`.** The cue times on disk no longer match `cues.json` or the takes.
 
 {/* sample: cue-stale, decktalk verify, on a built starter rebuilt with 3.1:idea on "Change a word" and then set back to "the whole idea", the finding line */}
 ```text
 cues.json: CUE_STALE cues.json asks for 3.1:idea on 'the whole idea' and the cue times hold a second placed for 'Change a word', so the cue times are older than cues.json and the film was cut to moments nobody asks for now. Run `decktalk build` to place them again.
 ```
 
-Leave the phrase alone and run `decktalk build`. It places every cue again and records only the
-sections whose cue times moved.
+Leave the phrase alone and run `decktalk build`.
 
-**Reading `CUE_UNKNOWN`.** `--allow CUE_UNKNOWN` carries a build past it while a deck still lists
-the cues of slides nobody has drawn. `check` reports it, and `CUE_UNLISTED`, from a page it opens
-live. The `cue` stage reports them only for a section whose page has been recorded.
-
-`CUE_OVERLAP` is a warning. Two cues resolved close enough together that one motion is still
-playing when the next begins.
+**`CUE_UNKNOWN` and `CUE_UNLISTED`.** `check` reports both from the page it opens. The `cue` stage
+reports them only for a section whose page has been recorded.
 
 ## A picture that does not change
 
 | Code | Severity | What it usually means |
 |---|---|---|
 | [CUE_NO_CHANGE](/reference/findings#CUE_NO_CHANGE) | error | The element never arrived, or it was already on screen before its cue. |
-| [CUE_THIN_CHANGE](/reference/findings#CUE_THIN_CHANGE) | warning | The element arrived and it is too small for a viewer to notice. |
-| [PAGE_THIN_DRAW](/reference/findings#PAGE_THIN_DRAW) | warning | A stroke that draws itself covers too little ground to be read as a change. |
+| [CUE_THIN_CHANGE](/reference/findings#CUE_THIN_CHANGE) | warning | The element arrived and the change is small. |
+| [PAGE_THIN_DRAW](/reference/findings#PAGE_THIN_DRAW) | warning | A stroke that draws itself covers too little of the frame. |
 
-**What you see.** The message carries the measured share of the frame and the floor it is under.
+**What you see.** The message gives the measured share of the frame and the floor it is under.
 
 {/* sample: cue-no-change, decktalk check, on a fresh decktalk init my-lesson whose 1.1:title element is styled visibility: hidden, the finding line */}
 ```text
 build/frames/01/freeze-1.1-after-1.1_title.png: CUE_NO_CHANGE freezing the slide either side of 1.1:title changes 0.00 percent of the frame, which is under the 0.10 percent floor, so the reveal would not be measured at all.
 ```
 
-**What to do.**
-
-1. Look at the two frames the message names. `decktalk check` writes a frame either side of every
-   cue under `build/frames/`, and draws them all onto `build/storyboard.html`.
-2. Run `decktalk storyboard --before 1.1:title --after 1.1:title` to freeze that pair alone.
-3. Make the reveal bigger. A reveal that changes a few pixels is one a viewer misses too.
-4. Check that the element has a moment attribute and that its cue is the one that fired.
-
-[Change test](/reference/verify#change-test) gives the arithmetic and the keys that move it.
+**What to do.** Look at the two frames. `decktalk check` writes a frame from either side of every
+cue under `build/frames/` and puts them all on `build/storyboard.html`. The code's row gives the
+fix, and [Change test](/reference/verify#change-test) gives the arithmetic and the keys that move
+it.
 
 ## A recording that opens black or runs short
 
-| Code | Look at | The setting that decides it |
+| Code | What to look at | The setting that decides it |
 |---|---|---|
 | [RECORD_BLACK](/reference/findings#RECORD_BLACK) | Whether the page had drawn anything by that second. | `verify.black_max_luma`, `verify.after_dip_seconds` |
-| [RECORD_TRUNCATED](/reference/findings#RECORD_TRUNCATED) | Whether the recording stopped before the section's clock ran out. | None: one frame, the derived `record.truncated_slack_seconds` |
+| [RECORD_TRUNCATED](/reference/findings#RECORD_TRUNCATED) | Whether the recording stopped before the section's clock ran out. | None. The slack is one frame. |
 
-A black frame is a page that showed nothing visible at that second. The usual causes are a slide
-whose every element waits for a later cue, a background that is black on purpose, and a page that
-threw before it drew.
+A black frame usually has one of three causes:
 
-A frozen picture usually means something on the page threw, or a wait never settled. The page
-reports it as a code of its own, and that code's row names which of your code to open.
+- Every element of the slide waits for a later cue.
+- The background is black on purpose.
+- The page threw before it drew.
+
+A picture that stops moving usually means something on the page threw, or a wait never settled. The
+page reports that as a code of its own.
 
 **What to do.**
 
 1. Run `decktalk serve`, open the page in your own browser and read the console.
    [Browser preview and recording](/concepts/page-contract#browser-preview-and-recording) says what
-   the origin serves.
-2. Run `decktalk check`, which opens the same page through the same probe and records nothing.
-3. For a truncation, record the section again with `decktalk record --section N`.
+   the preview serves.
+2. Run `decktalk check`. It opens the same page and records nothing.
+3. For `RECORD_TRUNCATED`, record the section again with `decktalk record --section N`.
 
 ## A recording that stopped at its deadline
 
@@ -350,50 +329,34 @@ renderer crashed. The message names the page and what it was doing when it stopp
 
 **What to do.**
 
-1. Look for a script that spins the page's main thread, or a font or an image that never arrives.
-   `decktalk serve` and the browser's own tools show it.
-2. On a slow or loaded machine, raise `record.page_deadline_seconds` or `record.deadline_slowdown`
-   with `decktalk config set KEY VALUE --scope machine`.
-3. A renderer is most often killed for memory. Lower `record.concurrency` when the crash repeats.
-
-[Size the machine](/guides/ci-and-offline#size-the-machine) covers these keys.
+1. Run `decktalk serve` and look for a script that keeps the page busy, or a font or an image that
+   never arrives.
+2. On a slow machine, raise `record.page_deadline_seconds` or `record.deadline_slowdown`. A crashed
+   renderer was most often killed for memory, so lower `record.concurrency`.
+   [Size the machine](/guides/ci-and-offline#size-the-machine) covers these keys.
 
 ## A late landing
 
-These codes say a picture did not arrive on its word. [Verify](/reference/verify) says how each is
-measured.
+These codes mean a picture did not arrive on its word, or a cut is wrong.
+[Verify](/reference/verify) says how each is measured.
 
 | Code | Severity | What a viewer would notice |
 |---|---|---|
 | [CUE_OFF](/reference/findings#CUE_OFF) | error | The picture arrives on the wrong word, or visibly after the right one. |
-| [CUE_NO_ONSET](/reference/findings#CUE_NO_ONSET) | warning | Nothing, yet. The measurement had no onset to work from, so the number is not trustworthy. |
+| [CUE_NO_ONSET](/reference/findings#CUE_NO_ONSET) | warning | Nothing yet. `verify` could not measure when the picture changed. |
 | [CUT_SPEECH](/reference/findings#CUT_SPEECH) | error | A word is cut in half where its take ends. |
-| [CUT_POP](/reference/findings#CUT_POP) | error | The picture jumps at a boundary that promised to be seamless. |
+| [CUT_POP](/reference/findings#CUT_POP) | error | The picture jumps at a cut that a section declared seamless. |
 
-**What to do about `CUE_OFF`.**
+**`CUE_OFF`.** The message says how far off the change landed and what the limit is. The code's row
+gives the two usual causes. Set `offset_seconds` on the row when the picture belongs slightly
+before or after its phrase. Raising `verify.cue_offset_max_ms` clears the code and leaves the film
+as late as it was.
 
-1. Read the number in the message. It says how far off the change landed and what the limit is.
-2. A whole section that is late by the same amount usually has motion that keeps a clock of its
-   own, such as a Worker's. Draw that motion from `DeckTalk.frame`, with the region it draws in.
-3. One cue that is late on its own usually has a phrase that resolves to the wrong word. Run
-   `decktalk words` and read what the section says around it. Set `occurrence` on the row when the
-   phrase repeats.
-4. Use `offset_seconds` on the row when the picture belongs slightly before or after its phrase.
-5. `verify.cue_offset_max_ms` is the limit. Widening it hides the measurement and leaves the film
-   as it was.
-
-**When the motion itself is the problem.** A moment may move for half a second at most.
+**When the motion is too long.** A moment may move for half a second at most.
 [How long a moment may move](/concepts/page-contract#how-long-a-moment-may-move) gives the ranges.
-
 `PAGE_MOTION_OVERRUN`, `PAGE_STAGGER_OVERRUN` and `PAGE_APPEAR_TOO_LONG` report a moment that runs
-longer. Each code's row names what to shorten. Declare anything meant to move for longer as a
-motion or a loop, as [Things that move](/guides/motion) shows.
-
-**`CUT_SPEECH`** means the narration cut a take while it was still sounding. Lower
-`narration.sound_end_noise_dbfs` and run `decktalk narrate` again.
-
-**`CUT_POP`** is measured only where a section declares `seamless = true`. Make the two pictures
-continue, or drop `seamless` and let `[transition]` dip through an ordinary cut.
+longer. Declare anything meant to move for longer as a motion or a loop, as
+[Things that move](/guides/motion) shows.
 
 ## A motion verify cannot measure
 
@@ -405,13 +368,13 @@ motion names a cue that never fires, or a declared motion lands away from its wo
 
 ## A loudness miss
 
-**What you see.** `MIX_LOUDNESS`, which is a warning, with the measured numbers in the message.
+**What you see.** `MIX_LOUDNESS`, a warning, with the measured numbers in the message.
 [Loudness](/concepts/sound#loudness) gives the target and says when the code is raised.
 
 **What to do.**
 
-1. Check whether the loudness pass ran at all. On a build with placeholder narration it does not,
-   and the run says so.
+1. Check that the loudness pass ran. On a build with placeholder narration it does not, and the run
+   says so.
 
    {/* sample: build-assemble-line, decktalk build --no-spend, on a fresh decktalk init my-lesson, the assemble line */}
    ```text
@@ -419,29 +382,23 @@ motion names a cue that never fires, or a declared motion lands away from its wo
    ```
 
    Judge loudness on a voiced build.
-2. A film that misses the target by a lot usually has a bed fighting the voice. Settle that with
-   `[mix] music_db`, `[mix] music_duck_db` and `[mix] ambience_db`.
-3. Change `audio.target_lufs` only when a platform asks for a different target.
+2. Change the keys the code's row lists.
 
 ## A page that loads an asset from a network origin
 
-**What you see.** `PAGE_CDN_ASSET`, once per other origin the page reached for, naming that origin.
+**What you see.** `PAGE_CDN_ASSET`, once for each other origin the page loaded from.
 
 {/* sample: page-cdn-asset, decktalk check, on a fresh decktalk init my-lesson whose page links https://fonts.example.com/inter.css, the finding line */}
 ```text
 deck/index.html: PAGE_CDN_ASSET the page loaded an asset from https://fonts.example.com, which the project does not own, so the film depends on a host that may change or stop answering.
 ```
 
-It is an error and it carries no fix, because only you can decide what the local copy should be.
-
 **What to do.**
 
-1. Download the asset into `deck/` and point the page at the local copy.
-2. For equations there is nothing to download. DeckTalk serves the packaged KaTeX at
-   `/__decktalk/katex/` on the page's own origin.
-3. Run `decktalk serve` and open the page. Anything the page still fetches from elsewhere shows in
-   the browser's network panel.
-4. Keep the code if you mean it. `--allow PAGE_CDN_ASSET` carries a run past it.
+1. Make the change in the code's row.
+2. Run `decktalk serve` and open the page. The browser's network panel shows anything the page
+   still fetches from another origin.
+3. To keep the asset where it is, pass `--allow PAGE_CDN_ASSET`.
 
 ## A sandbox that will not start
 
@@ -450,10 +407,8 @@ It is an error and it carries no fix, because only you can decide what the local
 
 **What to do.**
 
-1. In a Linux container, run the render as a user other than root. Chromium refuses its sandbox to
-   root.
-2. Give that container a seccomp profile that allows user namespaces. Docker's default profile does
-   not.
+1. In a Linux container, run the render as a user other than root.
+2. Give that container a seccomp profile that allows user namespaces.
 3. If the pages are your own work, return to the default policy with
    `decktalk config unset record.page_policy --scope machine`.
 
@@ -462,79 +417,70 @@ It is an error and it carries no fix, because only you can decide what the local
 ## A program the project names
 
 **What you see.** `PROGRAM_NAMED` from `decktalk check`, once for each program the project names.
-`build` and `record` stop with `error[INPUT]` before anything runs when this machine does not allow
-the program.
+When this machine does not allow the program, `build` and `record` stop with `error[INPUT]`.
 
-**What to do.**
-
-1. Read the program the finding names before you allow it. It runs with your user's rights.
-2. Allow it for one run with `decktalk build --no-spend --set record.programs=run`.
-3. To be asked each run, run `decktalk config set record.programs ask --scope machine`.
-
+**What to do.** Read the program before you allow it, because it runs with your user's rights. The
+code's row gives the two ways to allow it, and
 [Programs a project names](/reference/trust#programs-a-project-names) says how far a program is
 trusted.
 
 ## A page the contract refuses
 
-`check` raises these when it opens the page. All of them are about markup, and all of them can be
-cleared before anything is bought.
+`check` raises these when it opens the page. All of them are about markup, and you can clear all of
+them before you buy anything.
 
-**What to do.** Make the change the code's row in [Finding codes](/reference/findings) names.
+**What to do.** Make the change in the code's row in [Finding codes](/reference/findings).
 `decktalk schema page` prints every attribute with its values, its default and its range.
 
 ## A script that is not ready to be voiced
 
 `SCRIPT_UNFINISHED`, `SCRIPT_SPOKEN_SYMBOL` and `SCRIPT_PAUSE_DROPPED` come from `decktalk check`
-reading `script.md`. Run it before you voice anything. Each code's row gives the change that clears
-it.
+reading `script.md`. Run it before you voice anything.
 
-`narrate` does not refuse an unfilled blank such as `[NUMBER]`, and a voiced run reads it out. Only
-`check` reports it. [script.md](/reference/script-md#directions-and-placeholders) names the models
-that render a timed pause.
+`narrate` refuses to buy a take for a turn that still has an unfilled blank such as `[NUMBER]`.
+[script.md](/reference/script-md#directions-and-placeholders) lists the models that render a timed
+pause.
 
 ## A voice direction that names no voice
 
-A voice direction named a voice the project does not declare, a section's first turn has no
-`[voice NAME]` line, or a declared voice reads nothing. Each code's row gives the change that clears
-it.
+These codes have three causes. A voice direction names a voice the project does not declare. A
+section's first turn has no `[voice NAME]` line. A declared voice reads nothing.
 
-`decktalk check --no-pages` finds all of these before anything is bought.
+`decktalk check --no-pages` finds all of these.
 [Write a dialogue](/guides/dialogue#check-it-before-you-build) shows each.
 
 ## A take that is missing
 
-**What you see.** `TAKE_MISSING`, a warning that names the command to run.
+**What you see.** `TAKE_MISSING`, a warning that gives the command to run.
 
-A run with `--no-spend` plays a placeholder in each turn whose take is missing, and a draft build
-still exits 0. Pass `--fail-on warning` to make a missing take fail a run.
+A run with `--no-spend` plays a placeholder in each turn whose take is missing, and the build still
+exits 0. Pass `--fail-on warning` to make a missing take fail a run.
 [The build that does not spend](/concepts/how-it-works#the-build-that-does-not-spend) says what a
 placeholder plays.
 
-A turn also reports it after anything its take is found by changed, and on a fresh clone whose
-takes were never committed.
-[What makes a take stale](/guides/rebuild-one-section#what-makes-a-take-stale) lists what a take is
-found by.
+A voiced turn reports it again after its text or its voice changes.
+[What makes a take stale](/guides/rebuild-one-section#what-makes-a-take-stale) lists every such
+change.
 
-Without a voice id no voiced take can be matched, and the run says so in one line before the
+With no voice id, no voiced take can be matched, and the run says so in one line before the
 findings. [What a voiced run needs](/requirements#what-a-voiced-run-needs) covers the voice id.
 
 ## A take that plays silence or cuts a word
 
 `TAKE_SILENT`, `TAKE_WORD_CUT` and `TAKE_UNALIGNED` come from `narrate`, on the run that makes the
-take. Each names the turn, and each code's row gives the change that clears it.
+take. Each message names the turn.
+[Voice one turn again](/guides/rebuild-one-section#voice-one-turn-again) shows how to buy a single
+turn.
 
-A take is cut at its sound end. That is the point after which it stays under
-`narration.sound_end_noise_dbfs` for at least `narration.sound_end_min_run_seconds`.
-[Voice one turn again](/guides/rebuild-one-section#voice-one-turn-again) buys a single turn.
+## When there is no code
 
-## When the answer is not a code
-
-- `--events` prints one JSON line per event on stderr as it happens. Every run also appends
-  `build/events/<run>.jsonl`. [The event stream](/agents/json#the-event-stream) names every line.
+- `--events` prints one JSON line per event on stderr. Every run also writes
+  `build/events/<run>.jsonl`. [The event stream](/agents/json#the-event-stream) describes every
+  line.
 - `-v` puts debug lines on stderr and prints the traceback of a bug. `error[INTERNAL]` means a bug
-  in DeckTalk, and the traceback is what to report.
-- `error[CANCELLED]`, exit 130, means the run was stopped, by Ctrl-C or by the caller's `cancel`.
-  Every turn voiced before the stop is on disk, and running the command again buys only the rest.
+  in DeckTalk. Report it with the traceback.
+- `error[CANCELLED]`, exit 130, means the run was stopped, by Ctrl-C or by the caller. Every turn
+  voiced before the stop is on disk.
 
 ## Related
 

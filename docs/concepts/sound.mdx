@@ -3,41 +3,39 @@ title: Sound
 description: Understand how the narration, the clip audio, the music, the ambience bed and the effects become one loudness-normalised track.
 ---
 
-`assemble` mixes a film's soundtrack once, over a silent anchor as long as the picture. The
-narration and the audio of every clip are always in the mix. The music, the ambience bed and the
-effects are the score. Each is in the mix only when the project names a file for it. To put one
-sound on one cue from nothing, follow [Put a sound effect on a cue](/guides/effects-on-a-cue).
+`assemble` mixes the film's soundtrack in one pass. The narration and the audio of every clip are
+always in the mix. The music, the ambience bed and the effects are the score, and each is in the
+mix when the project sets a file for it. To put one sound on one cue, follow
+[Put a sound effect on a cue](/guides/effects-on-a-cue).
 
 ## The parts of the mix
 
 | Part | Where it comes from | What it does |
 |---|---|---|
-| Narration | `build/narrate/narration.mp3` | It plays under the page sections. A clip between two page sections, or a hold, pauses it. |
-| Clip audio | each clip file | A clip section's own sound lands at its section start. It is matched to the narration's loudness, trimmed to its picture and faded over 20 milliseconds at each edge. A cut into it never clicks. |
-| Music | `[mix] music` | One bed loops under the whole film at `[mix] music_db`. It fades in over `music_fade_in_seconds` and out over `music_fade_out_seconds`. |
-| Ambience bed | `[mix] ambience` | One bed loops at `[mix] ambience_db` under each page section that sets `with_ambience = true`, and is silent everywhere else. |
-| Effects | `[[mix.effect]]` | Each effect plays once, at the second its own cue resolved to plus its own `offset_seconds`, at its own `db`. |
+| Narration | `build/narrate/narration.mp3` | It plays under the page and render sections. A clip section or a hold pauses it. |
+| Clip audio | each clip file | A clip section's own sound starts where its section starts. It is matched to the narration's loudness, trimmed to its picture and faded over 20 milliseconds at each edge. |
+| Music | `[mix] music` | One file loops under the whole film at `[mix] music_db`. It fades in over `music_fade_in_seconds` and out over `music_fade_out_seconds`. |
+| Ambience bed | `[mix] ambience` | One file loops at `[mix] ambience_db` under each section that sets `with_ambience = true`. |
+| Effects | `[[mix.effect]]` | Each effect plays once, at the second its cue resolved to plus its own `offset_seconds`, at its own `db`. |
 
-The anchor fixes the length. The picture carries no audio of its own, and without the anchor the
-soundtrack would run as long as its longest layer.
+The soundtrack is as long as the picture. `decktalk assemble --skip score` mixes the narration and
+the clip audio alone.
 
-`decktalk assemble --skip score` mixes the narration and the clip audio alone.
-
-[`[mix]`](/reference/decktalk-toml#mix) lists every key that names a file and its level, and
-[`[[mix.effect]]`](/reference/decktalk-toml#mix-effect) every key of an effect. A cued sound takes
-a `caption`.
+[`[mix]`](/reference/decktalk-toml#mix) lists every key that sets a file or a level, and
+[`[[mix.effect]]`](/reference/decktalk-toml#mix-effect) every key of an effect. An effect can have
+a `caption`, which
 [Captions carry the whole soundtrack](/guides/accessible-video#captions-carry-the-whole-soundtrack)
-says what a viewer reads in its place.
+describes.
 
 ## The score stage
 
 `score` is the fourth stage. It generates the music, the ambience bed and the effects from the
-prompts in `[score]`. It asks ElevenLabs's sound and music endpoints, with the key and `base_url` of
-`[elevenlabs]`. It is the last stage that can buy anything. `decktalk build --to record` stops
-before it, and an unpaid draft loop never reaches it.
+prompts in `[score]`. It sends them to the ElevenLabs sound and music endpoints, with the key and
+the `base_url` of `[elevenlabs]`. It is the last stage that can buy anything, and
+`decktalk build --to record` stops before it.
 
 ```console
-decktalk score --no-spend     # report the whole plan, send nothing and write nothing
+decktalk score --no-spend     # report the whole plan and buy nothing
 decktalk score --spend        # generate what is missing or has changed, without asking first
 decktalk score --section 3    # only what section 3 needs
 decktalk score --replace-score --spend   # buy every bought sound again
@@ -45,31 +43,24 @@ decktalk score --replace-score --spend   # buy every bought sound again
 
 [What spends and what does not](/requirements#what-spends-and-what-does-not) gives the rule for
 `--spend` and `--no-spend`, and [The ceiling](/requirements#the-ceiling) the rule for `--max-cost`.
-Three things are particular to sound.
+These points apply to sound only.
 
-- A build asks once about its takes and its sounds added together.
-- `--replace-score` is the one way to buy again a sound the ledger holds. It acts only with
-  `--spend`, is confirmed once on a terminal, and never buys a take. `--force` never buys a sound.
-- A sound is billed by the second of audio. Each kind states its rate in US dollars per minute as
-  `dollars_per_minute` in its own table: `[score.ambience]`, `[score.effects]` or `[score.music]`.
-  The speech rate never prices a sound.
-
-A rate nobody stated is zero from the `default` layer. `--max-cost` refuses a run that buys at one,
-because the cap would guard a made-up price.
-
-Every request the provider is paid for is a `sound.charged` line on the stream the moment it
-answers. There is one per bed or effect and one per part of the music. A run that bought something
-reports its spend as `charged`.
+- A build asks once, for its takes and its sounds together.
+- `--replace-score` buys again a sound the project already bought. It needs `--spend`, and a
+  terminal asks you to confirm it. It does not buy a take. `--force` does not buy a sound.
+- A sound is billed by the second of audio. Each kind has its own rate in US dollars per minute,
+  the `dollars_per_minute` key of `[score.ambience]`, `[score.effects]` or `[score.music]`.
+- A rate you have not set is zero, and `--max-cost` refuses a run that would buy at it.
+- Each paid request is a `sound.charged` line on the event stream. There is one per bed or effect
+  and one per part of the music.
 
 ### What each table declares
 
-`[score.music]`, `[score.ambience]` and each `[score.effects.<name>]` table hold one `prompt`. The
-ambience bed is asked for as a loop, to meet its own end.
+`[score.music]`, `[score.ambience]` and each `[score.effects.<name>]` table has one `prompt`.
 [`[score]`](/reference/decktalk-toml#score) lists every key of each table.
 
-Music longer than `[score.music] chunk_max_seconds` is asked for in equal parts, because the
-service will not write a long piece in one answer. Each part is told which one it is, to keep the
-key and the tempo. The parts are joined with a crossfade of `[score.music] crossfade_seconds`.
+Music longer than `[score.music] chunk_max_seconds` is requested in equal parts, which are joined
+with a crossfade of `[score.music] crossfade_seconds`.
 
 ```toml decktalk.toml
 [mix]
@@ -95,54 +86,52 @@ prompt = "soft interface click, single, short, no reverb"
 
 ### How each generated file reaches the mix
 
-`score` writes files and the mix reads `[mix]`. The two must name the same path.
+`score` writes files, and the mix plays the files `[mix]` sets. The two must be the same path.
 
 | Item | Where `score` writes it | What the mix plays |
 |---|---|---|
 | Music | its parts in `score/music-part<n>.mp3`, joined into `[score.music] out`, else `[mix] music`, else `build/score/music.mp3` | `[mix] music` |
 | Ambience | `[score.ambience] out`, else `[mix] ambience`, else `score/ambience.mp3` | `[mix] ambience` |
-| Effect `<name>` | `[score.effects.<name>] out`, else `score/<name>.mp3` | every `[[mix.effect]]` row whose `file` names that path |
+| Effect `<name>` | `[score.effects.<name>] out`, else `score/<name>.mp3` | every `[[mix.effect]]` row whose `file` is that path |
 
-Naming the file in `[mix]` is enough for the music and the ambience. An effect has no such
-shortcut, because one generated sound can be cued in several places. Point a `[[mix.effect]] file`
-at `score/<name>.mp3` by hand.
+For the music and the ambience, setting the file in `[mix]` is enough. For an effect, write
+`score/<name>.mp3` as the `file` of each `[[mix.effect]]` row that plays it.
 
 ### The score directory
 
-Every sound the score buys lands in the score directory. That is `score/`, unless `[score] dir`
-names another folder inside the project. Commit it the way you commit `takes/`. Each file is named
-by its item: `ambience.mp3`, `tick.mp3`, `music-part1.mp3`, and the ledger beside them.
+Every sound the score buys is written to the score directory. That is `score/`, unless
+`[score] dir` sets another folder inside the project. Commit it, as you commit `takes/`. Each file
+has its item's name: `ambience.mp3`, `tick.mp3`, `music-part1.mp3`. The ledger is beside them.
 
-Deleting the build directory then costs nothing. The next run finds what it bought and joins the
-music again from its parts, which is free. A run without `--spend` reads the score directory and
-never writes it. A CI job that checks out a clone with the directory committed mixes the film with
-no key. It leaves no tracked file changed.
+Deleting the build directory does not cost anything. The next run finds the bought files and joins
+the music again from its parts. A clone with the score directory committed mixes the film with no
+key.
 
-`score/ledger.json` records what the project has bought, keyed by the request that bought it. The
-key is the endpoint as the sound provider publishes it and the body it sends, and never `base_url`.
-A project that moves to another host of the same service buys nothing again. An item is kept when
-its request still matches its row and its audio is still on disk. The ledger is written after every
-paid call, and a run stopped half way through a long piece asks only for the rest.
+`score/ledger.json` records each item the project bought, with a digest of the request that bought
+it. The digest covers the endpoint and the request body, and not `base_url`. A project that moves
+to another host of the same service buys nothing again. An item is kept when its request still
+matches its row and its audio is still on disk. The ledger is written after every paid call, and a
+run that stopped part way through the music asks only for the remaining parts.
 
-Three things can leave a layer silent. The film is still made each time.
+A layer can be silent for these reasons. The film is still made each time.
 
 | What is missing | What is reported |
 |---|---|
-| A planned item nobody has bought | A [`SOUND_MISSING`](/reference/findings#SOUND_MISSING) warning. `decktalk build --no-spend` on a project with a score exits 0, and `--fail-on warning` makes it fail. |
-| A file the project names that no score item writes | A [`FILE_MISSING`](/reference/findings#FILE_MISSING) error. The file is the author's own, and the build stops after `assemble`. |
-| An effect whose cue did not resolve | A sentence on the stream. The sound is left out of the mix and out of the captions. |
+| A planned item that is not bought yet | A [`SOUND_MISSING`](/reference/findings#SOUND_MISSING) warning. `decktalk build --no-spend` still exits 0, and `--fail-on warning` makes it fail. |
+| A file the project sets that no score item writes | A [`FILE_MISSING`](/reference/findings#FILE_MISSING) error. The build stops after `assemble`. |
+| An effect whose cue did not resolve | A warning line on the stream. The sound is left out of the mix and out of the captions. |
 
 ## Ducking
 
-The music ducks by `[mix] music_duck_db` under every span of the film that carries speech. At the
-default of -6 dB against a `music_db` of -24, the music plays at -30 dB there.
+The music is lowered by `[mix] music_duck_db` under every span of the film that has speech. With
+the default of -6 dB and a `music_db` of -24, the music plays at -30 dB there.
 
-- A spoken section carries speech from where it starts until the end of its last word, or until it
-  ends when it says nothing at all.
-- A clip section carries speech for the whole of its own length, because its dialogue is its own.
+- A spoken section has speech from its start until the end of its last word. A section that says
+  nothing has speech for its whole length.
+- A clip section has speech for its whole length.
 - Each edge of a span ramps over `[mix] duck_ramp_seconds`, which is 0.5 seconds by default.
 
-The music begins to rise in the last half second of speech and is at full level through the silence
+The music starts to rise in the last half second of speech and is at full level through the silence
 after it. It stays down under a whole clip.
 
 <Frame caption="The music rises as the speech of section 4 ends, then stays down under the clip.">
@@ -151,83 +140,64 @@ after it. It stays down under a whole clip.
 </Frame>
 
 An effect does not duck the music, and the music does not duck an effect. The `db` on the effect's
-own row decides whether it is heard over the bed.
+own row sets how loud it is against the music.
 
-The ambience bed plays under the page sections that ask for one. It ramps over
-`[mix] ambience_ramp_seconds` and reaches `[mix] ambience_pad_seconds` past each edge of its
-section. The room does not appear and vanish exactly on a cut.
+The ambience bed ramps over `[mix] ambience_ramp_seconds` and extends
+`[mix] ambience_pad_seconds` past each edge of its section.
 [Configuration](/reference/configuration#mix) lists each ramp with its default and its range.
 
 ## Markers
 
-A markers file raises or mutes the music at spoken phrases, which gives the bed some structure
-without an edit to its audio. `[mix] music_markers` names the file.
+A markers file raises or mutes the music at spoken phrases. `[mix] music_markers` sets the file,
+and [`markers.json`](/reference/decktalk-toml#markers-json) shows its shape and lists every key. A
+marker's phrase is matched against the words of its own section, by the
+[matching rules](/concepts/cues#matching-rules) of a cue.
 
-```json media/markers.json
-{
-  "boost_db": 3,
-  "boost_seconds": 2,
-  "markers": [
-    { "name": "open", "section": 1, "phrase": "$start" },
-    { "name": "turn", "section": 3, "phrase": "the whole idea", "mute_seconds": 0.4 }
-  ]
-}
-```
-
-[`markers.json`](/reference/decktalk-toml#markers-json) lists every key. A marker resolves as a cue
-does, against the words of its own section, by the
-[matching rules](/concepts/cues#matching-rules). Markers apply only where there is a music file.
-
-- A markers file that is not there leaves the music with no structure, and `assemble` says so.
-- A marker whose phrase is not spoken shapes nothing, and `assemble` says so.
-- A file that is not valid JSON fails the load, with the file and the line named.
+- When the markers file is missing, the music plays without markers and `assemble` prints a warning.
+- When a marker's phrase is not spoken, the marker is skipped and `assemble` prints a warning.
+- A file that is not valid JSON fails the load, and the error gives the file and the line.
 
 ## Loudness
 
 ### A clip's sound is matched to the voice
 
-A clip arrives at whatever level its maker left it. `assemble` measures the integrated loudness of
-the joined narration and of each clip, and gains each clip by the difference. A clip section is then
-as loud as the voice beside it, and the loudness pass lifts both by one gain.
+`assemble` measures the integrated loudness of the joined narration and of each clip, and changes
+each clip's gain by the difference. A clip section is then as loud as the voice.
 
-A narration that is a placeholder has no level of its own. A clip is then matched to
-`[audio] target_lufs`, where the pass would bring a real narration. A clip with no sound is laid at
-unity.
+A placeholder narration has no level of its own, and a clip is then matched to
+`[audio] target_lufs`. A clip with no sound is left as it is.
 
 ### The programme target
 
-After the layers are summed, the loudness pass brings the whole mix to one programme target.
+After the layers are mixed, the loudness pass brings the whole mix to one target.
 
 1. It measures the integrated loudness, the true peak and the loudness range of the mix.
-2. It applies one plain gain, which is the distance from the measured loudness to
-   `[audio] target_lufs`. A plain gain keeps the dynamics of the mix intact.
-3. It runs a true-peak limiter at 192 kHz, where an inter-sample peak becomes a sample the limiter
-   can see. The limiter sits 0.3 dB under `[audio] true_peak_max_dbtp`. It attacks in 5 milliseconds
-   and releases in 50, which is long enough not to pump on speech.
+2. It applies one gain, which is the distance from the measured loudness to `[audio] target_lufs`.
+   One gain keeps the dynamics of the mix.
+3. It runs a true-peak limiter at 192 kHz, 0.3 dB under `[audio] true_peak_max_dbtp`. The limiter
+   attacks in 5 milliseconds and releases in 50.
 4. It measures the result again.
 
-The defaults are -16 LUFS and a -1.5 dBTP ceiling, and the limiter acts on peaks above -1.8 dBTP.
-`[audio] range_max_lu` is the loudness range the measurement is made against. Its default is 11 LU.
+The defaults are -16 LUFS and a -1.5 dBTP ceiling, so the limiter acts on peaks above -1.8 dBTP.
+`[audio] range_max_lu` is not a limit, and no mix fails on it.
 
-[`MIX_LOUDNESS`](/reference/findings#MIX_LOUDNESS) reports what the pass could not fix. It is raised
-when the measured true peak is above the ceiling. It is also raised when the measured integrated
-loudness sits more than 1 LU from the target. It is a warning, and a reader decides.
+[`MIX_LOUDNESS`](/reference/findings#MIX_LOUDNESS) is a warning about the measured result. It is
+raised when the true peak is above the ceiling, or when the integrated loudness is more than 1 LU
+from the target.
 
-A run with a placeholder take skips the pass. The placeholder is clicks and silence, and
-normalising them would move the clicks the offset check listens for.
+A run with a placeholder take skips the pass. Normalising would move the clicks that `verify`
+measures.
 
 ## Your own audio files
 
-Point `[mix] music`, `[mix] ambience` and each `[[mix.effect]] file` at an audio file of your own.
+`[mix] music`, `[mix] ambience` and each `[[mix.effect]] file` can be an audio file of your own.
 [A clip section](/reference/decktalk-toml#a-clip-section) lists the formats DeckTalk reads. A
-project that generates nothing needs no `[score]` table at all.
+project that generates nothing needs no `[score]` table.
 
-Keep a file of your own at a path no `[score]` table writes to. An item whose ledger row does not
-match its request is bought again and written over whatever is at its output path. A hand-made bed
-under a generated bed's path is replaced the next time the prompt changes.
+Keep a file of your own at a path no `[score]` table writes to. When an item's request changes,
+`score` buys it again and writes over the file at its output path.
 
-`decktalk init` writes no `[mix]` sound keys and no `[score]` tables. A new project makes no sound
-beyond its narration until you add them.
+`decktalk init` writes no `[mix]` sound keys and no `[score]` tables.
 
 ## Next
 

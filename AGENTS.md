@@ -51,27 +51,25 @@ Run them all, or cut one piece out:
 
 ## Working in it
 
-- **Layers.** `src/decktalk` is layered. A module imports only from a layer below its own or from
-  inside its own package. `tests/contract/test_imports.py` enforces it and `ARCHITECTURE.md`
-  explains it.
-- **Tests mirror the source.** `src/decktalk/media/audio.py` is tested by
-  `tests/decktalk/media/test_audio.py` and by nothing else. `tests/contract/` is a closed list of
-  the tests that belong to no module.
+- **Layers.** A module imports only from a layer below its own or from inside its own package.
+  `tests/contract/test_imports.py` enforces it and `ARCHITECTURE.md` explains it.
+- **Tests mirror the source.** `tests/decktalk/media/test_audio.py` tests
+  `src/decktalk/media/audio.py`. A test that belongs to no module goes in `tests/contract/`.
 - **uv runs every command**, as `uv run python scripts/check.py`, `uv run pytest` or
-  `uv run decktalk`. uv.lock pins every Python tool, and `.python-version` names the Python. Node is
-  the one tool the machine provides, and `.node-version` names its release.
-- **Setup.** A new clone runs `uv run python scripts/check.py --setup` once. On Linux that reaches
+  `uv run decktalk`. uv.lock pins every Python tool. The machine provides Node, at the release in
+  `.node-version`.
+- **Setup.** A new clone runs `uv run python scripts/check.py --setup` once. On Linux it runs
   `decktalk install`, which asks for a password, so a person runs it.
 - **One home per command.** Each command is defined once, in `scripts/check.py`,
   `.pre-commit-config.yaml` or package.json.
-- **Check before done.** Run `uv run python scripts/check.py` before calling anything done. It runs
-  every group a pull request gates on. `--fast` runs lint, types and the unit tests alone.
-- **Never edit a generated file.** Change its source and run
+- **Check before done.** Run `uv run python scripts/check.py` before you call anything done. It
+  runs every group a pull request must pass. `--fast` runs the lint group and the unit tests.
+- **Do not edit a generated file.** Change its source and run
   `uv run python scripts/build_<name>.py --write`, or
   `uv run python scripts/check.py --group generated --write` to update them all.
-- **One home per public sentence.** A key, a code, a command or a field publishes each sentence
+- **One home per public sentence.** The sentence for a key, a code, a command or a field is written
   once, in the model or the registry the generators read.
 - **Comments and docstrings** are complete declarative sentences with no semicolons and no em
-  dashes. They say why and do not narrate what.
+  dashes. They say why, not what.
 - **No paid calls.** No check needs an ElevenLabs key, and no test may call a speech API.
 - **Commits** follow Conventional Commits, and the commit hook checks each one.

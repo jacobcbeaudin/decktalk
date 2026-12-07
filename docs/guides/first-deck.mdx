@@ -3,31 +3,26 @@ title: Your first deck
 description: Write one section across the four files, let check find what is missing, then build it and measure it.
 ---
 
-This guide writes one section of your own in the four files you write. Do it after the
-[quickstart](/quickstart), in the `my-lesson` project it made. The starter holds sections 1, 2 and 3,
-and this adds a section 4 beside them.
-
-The section is small on purpose. The guide teaches a loop: write a section, let `decktalk check`
-say what is missing, then measure the film.
+This guide adds one section to the `my-lesson` project from the [quickstart](/quickstart). The
+starter has sections 1, 2 and 3, and you add section 4. You write the section, run `decktalk check`
+to find what is missing, then build the film and measure it.
 
 ## How one section ties four files together
 
-A section is one number written in four places.
+A section is one number written in four files.
 
-| File | What it holds | What names the section |
+| File | What it contains | Where section 4 appears |
 |---|---|---|
-| `script.md` | What the voice says. | A `## 4. Title` heading opens section 4. |
-| `decktalk.toml` | The project file. | One `[[section]]` table with `number = 4`, naming the page and the scene it plays. |
-| `deck/index.html` | The slides. | A `[data-scene="4"]` wrapper holding one or more `<template data-slide>` elements. |
-| `cues.json` | The seconds. | A `"4"` entry with one row per moment the slide declares. |
-
-`cues.json` owns when a cue fires. The page owns what a thing looks like and what it means.
+| `script.md` | What the voice says. | A `## 4. Title` heading. |
+| `decktalk.toml` | The project settings. | A `[[section]]` table with `number = 4`, the page and the scene. |
+| `deck/index.html` | The slides. | A `[data-scene="4"]` wrapper around one or more `<template data-slide>` elements. |
+| `cues.json` | The phrase each moment waits for. | A `"4"` entry with one row per moment the slide declares. |
 
 A moment is one thing an element does on a cue, such as arriving with `data-in`.
-[The four moments](/concepts/page-contract#the-four-moments) lists them. A moment on a page has two
-names. The page writes a cue name that is local to its slide, and
-`cues.json` writes the [cue id](/concepts/cues#the-cue-id). `data-in="waits"` inside
-`<template data-slide="4.1">` is the cue id `4.1:waits`.
+[The four moments](/concepts/page-contract#the-four-moments) lists them. The page gives each moment
+a cue name that is local to its slide. `cues.json` refers to the same moment by its
+[cue id](/concepts/cues#the-cue-id). The cue id is the slide id, a colon and the cue name.
+`data-in="waits"` inside `<template data-slide="4.1">` is the cue id `4.1:waits`.
 
 ## Write the section
 
@@ -44,10 +39,8 @@ names. The page writes a cue name that is local to its slide, and
     picture waits for it.
     ```
 
-    Each `## N. Title` heading opens a section, and every other file refers to its number. The
-    voice does not speak text in square brackets: the line naming the scene is a note to
-    yourself. `[beat]` is a short pause. [script.md](/reference/script-md) lists every rule, and
-    [Writing for the ear](/guides/writing-for-the-ear) covers choosing words a picture can land on.
+    The voice does not speak text in square brackets. The first bracketed line is a note to
+    yourself, and `[beat]` is a short pause. [script.md](/reference/script-md) lists every rule.
   </Step>
 
   <Step title="Add the section to decktalk.toml">
@@ -61,9 +54,8 @@ names. The page writes a cue name that is local to its slide, and
     scene = "4"
     ```
 
-    Every script section needs one `[[section]]` table with the same `number`. `page` names the
-    file, `scene` names the scene inside it, and `chapter` is the chapter title in the film.
-    [decktalk.toml](/reference/decktalk-toml) lists every key.
+    `page` is the file, `scene` is the scene inside it, and `chapter` is the chapter title in the
+    film. [decktalk.toml](/reference/decktalk-toml) lists every key.
   </Step>
 
   <Step title="Add the scene to deck/index.html">
@@ -88,20 +80,20 @@ names. The page writes a cue name that is local to its slide, and
     </div>
     ```
 
-    - A `[data-scene]` wrapper is a scene. `data-name` is what the scene index calls it.
-    - Each `<template data-slide>` inside it is one slide. `data-preview-seconds` is how long the preview rests on the slide.
-    - An element with `data-in` stays hidden until that cue fires. The cue name must be unique within the slide.
-    - `data-describe` says in one sentence what the moment shows. The transcript reads it, and a moment without one is reported.
-    - Every element is placed absolutely on the canvas. One thing arriving moves nothing else.
+    - `data-name` is the name the scene index shows.
+    - `data-preview-seconds` is how long the preview stays on the slide.
+    - An element with `data-in` stays hidden until its cue fires. A cue name must be unique within
+      its slide.
+    - `data-describe` is one sentence about what the moment shows. The transcript prints it, and
+      `check` reports a moment that has none.
 
-    Declare a scene number one time per page. A second `[data-scene="4"]` wrapper replaces the first.
-    [The page contract](/concepts/page-contract) covers the whole model, and `decktalk schema page`
+    [The page contract](/concepts/page-contract) explains the model, and `decktalk schema page`
     prints every attribute.
   </Step>
 
   <Step title="Add one cue row to cues.json">
-    Add a `"4"` entry under `"sections"`, with a row for the heading alone. The second moment is left
-    out on purpose. Put a comma after the closing brace of section `"3"` first.
+    Put a comma after the closing brace of section `"3"`, then add a `"4"` entry under
+    `"sections"`. It has a row for the heading and, on purpose, no row for the band.
 
     ```json cues.json
     "4": {
@@ -111,19 +103,15 @@ names. The page writes a cue name that is local to its slide, and
     }
     ```
 
-    `id` is the cue id. `phrase` is a word or short phrase from that section of `script.md`, and
-    `occurrence` picks which match when the phrase is said more than once.
-    [Cues](/concepts/cues) lists every key and explains the matching.
+    `phrase` is a word or short phrase from that section of `script.md`. `occurrence` chooses a
+    match when the section says the phrase more than once. [Cues](/concepts/cues) lists every key.
   </Step>
 </Steps>
 
 ## Let check find what is missing
 
-`decktalk check` judges the written files and the pages before a build. It calls no API, and it
-prices what a voiced build would cost.
-
-`--section 4` narrows it to the new section. `--no-frames` keeps the browser, which reads the
-moments the page declares, and drops the slow comparison of frozen frames.
+`decktalk check` judges the four files before a build and buys nothing. `--section 4` limits it to
+the new section, and `--no-frames` skips the slow comparison of frozen frames.
 
 ```console
 decktalk check --section 4 --no-frames
@@ -140,9 +128,9 @@ cues.json: CUE_UNLISTED section 4 declares 1 moment that cues.json does not list
 Found 1 finding, 1 error. 1 fixable with --fix.
 ```
 
-It exits 1, because it found an error. The slide declares `4.1:waits` and no row gives it a
-second: that is [CUE_UNLISTED](/reference/findings#CUE_UNLISTED). The finding carries a safe fix,
-and `--fix` applies it.
+The command exits 1 because it found an error. The slide declares `4.1:waits`, and `cues.json` has
+no row for it. The finding is [CUE_UNLISTED](/reference/findings#CUE_UNLISTED), and `--fix` applies
+its safe fix.
 
 ```console
 decktalk check --section 4 --no-frames --fix
@@ -158,8 +146,8 @@ cues.json:37: CUE_UNRESOLVED the cue 4.1:waits has no phrase yet, so write the w
 Found 1 finding, 1 error.
 ```
 
-The row is in the file. `--fix` writes it on one line as
-`{"id": "4.1:waits", "phrase": ""},`, and the block below lays it out like the rows around it:
+`--fix` added the row on one line, as `{"id": "4.1:waits", "phrase": ""},`. The block below shows it
+laid out like the other rows.
 
 {/* sample: first-deck-fixed-cues, cues.json after the --fix above */}
 ```json cues.json
@@ -171,9 +159,9 @@ The row is in the file. `--fix` writes it on one line as
 }
 ```
 
-The fix writes the id and leaves `phrase` empty, because the phrase is yours to choose. The run
-reports the empty phrase as [CUE_UNRESOLVED](/reference/findings#CUE_UNRESOLVED) and still exits 1.
-Write the phrase.
+The fix leaves `phrase` empty because you choose the phrase. The run reports the empty phrase as
+[CUE_UNRESOLVED](/reference/findings#CUE_UNRESOLVED) and still exits 1. Write the phrase and run
+`check` again.
 
 ```json cues.json
 { "id": "4.1:waits", "phrase": "the picture waits" }
@@ -191,11 +179,10 @@ Checking script.md, cues.json, deck/index.html.
 This run costs $0.04 for 111 characters at $0.30 per 1,000 characters.
 ```
 
-Nothing is found, and it exits 0. The second line says no take on disk was looked up, because no
-voice is named. The last line is what voicing the section would cost.
+The command finds nothing and exits 0. The last line is what it would cost to voice the section.
 
-<Tip>Run `decktalk check` with no flags before a build. It also freezes every slide either side of
-every cue, and reports a reveal too small to be measured.</Tip>
+<Tip>Run `decktalk check` with no flags before a build. It also compares each slide before and after
+every cue, and reports a reveal that is too small to measure.</Tip>
 
 ## Build it and measure it
 
@@ -223,13 +210,13 @@ script.md: TAKE_MISSING Section 4 plays a placeholder, because it has no voiced 
 Found 4 findings, 0 errors.
 ```
 
-`--no-spend` plays a placeholder for each section, and the new section costs nothing to try. Each
-placeholder is reported as [TAKE_MISSING](/reference/findings#TAKE_MISSING), a warning, and the build
-still exits 0. [The build that does not spend](/concepts/how-it-works#the-build-that-does-not-spend)
-says what a placeholder is.
+`--no-spend` plays a placeholder for each section and costs nothing. Each placeholder is reported as
+[TAKE_MISSING](/reference/findings#TAKE_MISSING), which is a warning, and the build exits 0.
+[The build that does not spend](/concepts/how-it-works#the-build-that-does-not-spend) describes the
+placeholder.
 
-`verify` runs as the last stage of a build. It is also a command, and it can measure one section
-without building again.
+`verify` is the last stage of a build. As a command, it measures one section without another
+build.
 
 ```console
 decktalk verify --section 4
@@ -245,15 +232,15 @@ Verifying build/final/my-lesson.mp4, 1:02 long.
  4         4.1:waits     58.24    58.28   +0.04
 ```
 
-`Spoken` is the second the cue phrase is said on the film's clock. `Shown` is the second the picture
-was measured arriving in the encoded frames. `Offset` is the difference. Both moments landed within
-a few hundredths of a second of their word. `verify` reports `CUE_OFF` and exits 1 when the offset
-is outside `verify.cue_offset_max_ms`. [Verify](/reference/verify) defines every measurement.
+`Spoken` is the second the cue phrase is said on the film's clock. `Shown` is the second the
+picture arrives in the encoded frames. `Offset` is the difference. `verify` reports `CUE_OFF` and
+exits 1 when an offset is larger than `verify.cue_offset_max_ms`.
+[Verify](/reference/verify) defines every measurement.
 
-Run `decktalk verify` with no scope to measure every section, every cut and every seam.
+`decktalk verify` with no `--section` measures the whole film.
 
 ## What to do next with it
 
-- Voice it. [Part 3 of the quickstart](/quickstart#part-3-add-your-own-voice) sets the key and the voice id. Then `decktalk check --json` prices the narration and `decktalk storyboard` shows what you are about to buy. [How the price is worked out](/requirements#how-the-price-is-worked-out) explains the price.
-- Make the slide worth watching. [Design a slide](/guides/design-a-slide) covers reveal styles and the camera, and [Slide recipes](/guides/slide-recipes) has patterns to copy.
-- Change one word and rebuild. [Rebuild one section](/guides/rebuild-one-section) says which edit runs which stage again.
+- Voice it. [Part 3 of the quickstart](/quickstart#part-3-add-your-own-voice) sets the key and the voice id, and [How the price is worked out](/requirements#how-the-price-is-worked-out) explains the cost that `check` prints.
+- Improve the slide. [Design a slide](/guides/design-a-slide) covers reveal styles and the camera, and [Slide recipes](/guides/slide-recipes) has patterns to copy.
+- Change one word and build again. [Rebuild one section](/guides/rebuild-one-section) says what each edit rebuilds.

@@ -17,13 +17,13 @@ first video, follow the [Quickstart](/quickstart).
   </picture>
 </Frame>
 
-You write four files, and DeckTalk writes everything else.
+You write four files, and DeckTalk writes the rest.
 [Your first deck](/guides/first-deck#how-one-section-ties-four-files-together) shows how one section
-ties the four together.
+uses all four.
 
 ## The six stages
 
-`decktalk build` runs all six in order. Each stage is also a command with the same name.
+`decktalk build` runs the six stages in order. Each stage is also a command with the same name.
 
 <Frame caption="The script, the voice, the cues, the slides and the film, and the file each one is. The cues are the join.">
   <img className="block dark:hidden" src="/images/pipeline-light.svg" alt="Five stations from left to right: the script, the voice, the cues, the slides and the video, each with its file. The script is script.md, one heading a section. The voice reads it and every word gets a time, in a take and its words file. The cues are cues.json, where you name the phrase and the picture starts on it, such as the phrase This is DeckTalk for the cue 1.1:title. The slides are plain HTML in deck/index.html, one scene a section. The video is recorded frame by frame, and every reveal is measured. A line from the slides joins the cues. Under the stations: change one sentence, and only that section is voiced and recorded again." />
@@ -39,59 +39,55 @@ ties the four together.
 | `assemble` | `decktalk assemble` | `build/narrate/takes.json`, `build/cue-times.json`, `build/recordings/`, `score/`, `build/score/` | `build/sections/`, then `build/final/` |
 | `verify` | `decktalk verify` | `build/narrate/takes.json`, `build/cue-times.json`, `build/recordings/`, `build/final/` | nothing |
 
-Most stages read what an earlier stage wrote. `narrate` and `score` read no build file, and `cue`
-also reads the recordings when they are there.
-
-- `narrate` makes one take per turn, with a start and an end for every word. A turn is the stretch
-  of a section one voice reads.
-- `cue` turns each [cue](/concepts/cues) phrase in `cues.json` into a second on its own section's clock.
-- `record` records each page section in headless Chromium, playing the page against those seconds.
-- `score` generates the music, the ambience bed and the effects the project describes.
-- `assemble` cuts each section to its span, joins them, mixes the soundtrack and encodes one film.
-  [`build/final/`](/reference/artifacts#build-final) lists the files it writes beside the film.
+- `narrate` makes one take per turn, with a start and an end for every word. A turn is the part of
+  a section that one voice reads.
+- `cue` turns each [cue](/concepts/cues) phrase in `cues.json` into a second on its section's clock.
+- `record` records each page section in headless Chromium and plays the page against those seconds.
+- `score` generates the music, the ambience bed and the effects that `[score]` describes.
+- `assemble` cuts each section to its span, joins the sections, mixes the soundtrack and encodes
+  one film. [`build/final/`](/reference/artifacts#build-final) lists the files it writes.
 - `verify` measures the finished film. [Verify](/reference/verify) defines each measurement.
 
-[The CLI reference](/reference/cli) lists every command with its options and its result.
+[The CLI reference](/reference/cli) lists every command with its options.
 
 ## Why the order is what it is
 
-The order follows what each stage reads and what it can buy.
-
-- `narrate` is first because every later measurement is made against the spoken words.
-- `cue` is second because a phrase becomes a second only once the words have times.
+- `narrate` is first because every later stage measures against the spoken words.
+- `cue` is second because a phrase has no second until the words have times.
 - `record` is third because the recorder plays the page to those seconds.
-- `score` is fourth because it buys sound, and no stage before `assemble` reads that sound. With
-  `score` after `record`, `decktalk build --no-spend --to record` is a draft loop. It buys nothing
-  and still runs the cues, the pages and the recording.
-- `assemble` is fifth because it reads what all four stages before it wrote.
+- `score` is fourth because it buys sound that only `assemble` reads. That makes
+  `decktalk build --no-spend --to record` a draft loop that runs the cues, the pages and the
+  recording and buys nothing.
+- `assemble` is fifth because it reads what the four stages before it wrote.
 - `verify` is last because it measures the film `assemble` wrote.
 
-`--from STAGE` and `--to STAGE` run a span of the six, and `--skip STAGE` runs every stage but one.
-`decktalk assemble --skip score` mixes the narration and the clip audio and leaves the generated
-sound out.
+`--from STAGE` and `--to STAGE` run a span of the six. `--skip STAGE` runs every stage but one.
+`decktalk assemble --skip score` mixes the film without the generated sound.
 
 ## What judges, and what produces
 
-Run two commands before the pipeline. Neither makes a film.
+`decktalk check` and `decktalk storyboard` read the project before a build. Neither buys anything
+and neither makes a film.
 
-`decktalk check` judges `script.md`, `cues.json` and the pages. It also prices the narration a
-voiced build would buy, and `decktalk score --no-spend` prices the sound. `check` is a command and
-not a stage, because it writes nothing a stage reads. It buys nothing. A plain run also draws
-`build/storyboard.html` from the frames it freezes.
+`decktalk check` judges `script.md`, `cues.json` and the pages. It prints what the narration of a
+voiced build would cost, and `decktalk score --no-spend` prints what the sound would cost. `check`
+is not a stage because it writes nothing that a stage reads.
 
 | Flag | What it changes |
 |---|---|
-| `--no-pages` | Opens no browser, and says which judgements it could not reach. |
-| `--no-frames` | Keeps the browser and drops the freeze comparison. |
-| `--fix` | Applies every safe fix. An unsafe fix is printed and never applied. |
+| `--no-pages` | Opens no browser, and lists the judgements it could not make. |
+| `--no-frames` | Opens the pages and skips the comparison of frozen frames. |
+| `--fix` | Applies every safe fix. An unsafe fix is printed and not applied. |
 
-`decktalk storyboard` freezes every slide at every cue onto one page, `build/storyboard.html`. Read
-it before you buy anything: it draws what the film will show, in order. `--section`, `--slide`,
-`--after`, `--before` and `--at` narrow the sheet.
+`decktalk storyboard` freezes every slide at every cue and lays the frames out on one page,
+`build/storyboard.html`. Read it before you pay for a voice. `--section`, `--slide`, `--after`,
+`--before` and `--at` choose which frames it draws. A `check` that compares frames writes the same
+page.
 
 ## Why the cuts are exact
 
-The recorder decides which second each frame shows. It never waits to see when a browser painted.
+The recorder sets the page's clock for every frame. It does not film a page that runs at its own
+speed.
 
 <Frame caption="Frame k of a recording is the page at second k / fps, so frame 0 is the start of the section clock.">
   <img className="block dark:hidden" src="/images/narration-zero-light.svg" alt="A strip of recorded frames, each labelled with its second on the section clock: 0, 1/fps, 2/fps and on. Frame 0 is the start of the section clock, where the narration &quot;A bowl. A ball. Watch it step down&quot; starts. The bowl first shows in the first frame after the word bowl, and the ball in the first frame after the word ball." />
@@ -100,53 +96,49 @@ The recorder decides which second each frame shows. It never waits to see when a
 
 | Risk | What DeckTalk does |
 |---|---|
-| A browser starts to record at a moment nobody chose, and Chromium on Windows starts later than on Linux. | The recorder holds the page clock still once the page has loaded and painted, so frame 0 is second 0 and there is no start to find. |
-| A browser paints when it can, so a busy frame lands later than an idle one. | For each frame `k` the recorder moves the page's timers on by one frame, steps the section clock to `k / fps` and captures what the page shows, so every frame is the page at its own second. |
-| Something animates between two frames. | The runtime holds every CSS animation, transition and Web Animation at the second since its cue was due, and calls every `DeckTalk.frame` hook with the frame's second. |
-| A heavy page takes longer to draw than one frame lasts. | The recorder waits for each frame, so a heavy page records slower than real time and never wrongly. |
-| Section lengths add up to fractions of a frame. | `assemble` cuts each section to whole frames counted from the start of the narration. |
+| A browser starts recording at a moment nobody chose. | The recorder holds the page clock still once the page has loaded and painted. Frame 0 is second 0. |
+| A browser paints a busy frame later than an idle one. | For each frame `k`, the recorder steps the section clock to `k / fps` and captures what the page shows. |
+| Something animates between two frames. | The runtime holds every CSS animation, transition and Web Animation at the time since its cue was due. It calls every `DeckTalk.frame` hook with the frame's second. |
+| A heavy page takes longer to draw than one frame lasts. | The recorder waits for each frame. A heavy page records slower, and its frames are the same. |
+| Section lengths add up to fractions of a frame. | `assemble` cuts each section to whole frames, counted from the start of the narration. |
 
-The recorder steps at `video.fps`, and nothing here depends on wall-clock time.
-[The handshake](/concepts/page-contract#the-handshake) shows each wait the recorder makes, and
-[the decision note](/decisions/the-recorder-steps-the-clock) says why time belongs to the recorder.
+The recorder steps at `video.fps`. [The handshake](/concepts/page-contract#the-handshake) shows each
+wait the recorder makes, and [the decision note](/decisions/the-recorder-steps-the-clock) gives the
+reasons for the design.
 
 ## The build that does not spend
 
-`--no-spend` plays every take already on disk and gives each turn with no take a placeholder. The
-run needs no API key and buys nothing. Each turn that plays a placeholder is reported once as
+`--no-spend` plays every take already on disk and gives each turn that has no take a placeholder.
+The run needs no API key and buys nothing. Each turn that plays a placeholder is reported once as
 [`TAKE_MISSING`](/reference/findings#TAKE_MISSING), with the command that buys its take. That is a
-warning, and the default threshold still builds the film.
+warning, and the default `--fail-on error` does not fail on it.
 
-- The placeholder is click audio at -24 dBFS. A soft click marks the start of every estimated word
-  and the end of the last.
-- `narrate` spaces the estimated words at `narration.placeholder_words_per_minute`, 150 by default,
-  and adds each declared pause, beat, lead and tail.
-- `cue` marks a section whose words are estimated, because its seconds are estimated too.
-- Every other stage runs as usual. `verify` compares the picture with the clicks, and `CUE_OFF`
-  still reports a reveal that misses its word.
-- A sound the score describes and has not bought plays as silence. It is reported once as
-  [`SOUND_MISSING`](/reference/findings#SOUND_MISSING), also a warning.
-- `assemble` skips the loudness pass. Normalizing a placeholder would move the clicks `verify`
-  listens for.
+- A placeholder is click audio at -24 dBFS. A click marks the start of every estimated word and the
+  end of the last one.
+- `narrate` spaces the estimated words at `narration.placeholder_words_per_minute`, which is 150 by
+  default, and adds each declared pause and beat.
+- `cue` marks the section as `estimated` in `build/cue-times.json`.
+- `verify` compares the picture with the clicks, and `CUE_OFF` still reports a reveal that misses
+  its word.
+- A sound that `[score]` describes and the project has not bought plays as silence. It is reported
+  once as [`SOUND_MISSING`](/reference/findings#SOUND_MISSING), which is also a warning.
+- `assemble` skips the loudness pass, because it would move the clicks that `verify` listens for.
 
-`--spend` approves paid calls and changes nothing else about a run. A provider that bills nothing
-still makes each missing take once a voice is named.
-[What a voiced run needs](/requirements#what-a-voiced-run-needs) says which providers you can use
-today.
+A provider that bills nothing makes each missing take under `--no-spend` too, once a voice is named.
+[What a voiced run needs](/requirements#what-a-voiced-run-needs) lists the providers.
 
-A project that commits its takes builds its real film with no key.
-[Build with the takes you committed](/guides/ci-and-offline#build-with-the-takes-you-committed) shows
-how.
+A project that commits its takes builds its real film with `--no-spend` and no key.
+[Build with the takes you committed](/guides/ci-and-offline#build-with-the-takes-you-committed) has
+the steps.
 
-A run that buys is the same command with `--spend`.
-[What spends and what does not](/requirements#what-spends-and-what-does-not) says when a run with
-neither flag asks, and [the ceiling](/requirements#the-ceiling) is how `--max-cost` refuses one.
+`--spend` approves paid calls.
+[What spends and what does not](/requirements#what-spends-and-what-does-not) says what a run with
+neither flag does, and [the ceiling](/requirements#the-ceiling) covers `--max-cost`.
 
 ## Caching
 
-A stage whose inputs have not changed is skipped: an edit to one sentence rebuilds one section.
-`narrate` names each take by a digest of what was sent to the voice, and `record` keys each
-recording on everything that decides its pixels. Rebuild one section lists both keys under
+A build skips work whose inputs have not changed. After an edit to one sentence, it voices and
+records one section. Rebuild one section lists the inputs under
 [What makes a take stale](/guides/rebuild-one-section#what-makes-a-take-stale) and
 [What makes a recording stale](/guides/rebuild-one-section#what-makes-a-recording-stale).
 

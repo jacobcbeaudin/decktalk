@@ -1,32 +1,31 @@
 ---
 title: Cues
-description: Learn how a cue names a spoken phrase, how a cue id joins cues.json to the page, what each key of a cue row does, and what each CUE finding means.
+description: Learn how a spoken phrase times a cue, how a cue id joins cues.json to the page, what each key of a cue row does, and what each CUE finding means.
 ---
 
-A cue names a spoken phrase and never a second. `cues.json` says which phrase each moment lands on.
-The `cue` stage turns that phrase into a second on its section's clock, and the recorder plays the
-page to those seconds. [Writing for the ear](/guides/writing-for-the-ear) is the guide for choosing
-phrases.
+A cue ties one moment on a slide to a spoken phrase. You write the phrase in `cues.json`, not a
+time. The `cue` stage turns each phrase into a second on its section's clock, and the recorder plays
+the page to those seconds. [Writing for the ear](/guides/writing-for-the-ear) is the guide for
+choosing phrases.
 
 ## The cue id
 
 A cue id is the slide id, a colon, and the cue name the page writes. `data-in="expand"` inside
-`<template data-slide="4.1">` is the cue id `4.1:expand`, and that is what `cues.json` carries. Two
-slides may each have a moment called `expand`, and no cue is ambiguous.
+`<template data-slide="4.1">` is the cue id `4.1:expand`. Two slides can both have a moment called
+`expand`, because the slide id tells them apart.
 
-The first half is the slide id, not the section number. A section can play a scene whose slides are
-numbered differently. Section 1 of the starter plays scene 1, whose slides are `1.1` and `1.2`.
+The first half is the slide id, not the section number. Section 1 of the starter plays scene 1,
+whose slides are `1.1` and `1.2`.
 
-Each moment an element declares is a cue id of its own.
+Each moment an element declares has its own cue id.
 [Every attribute](/concepts/page-contract#every-attribute) lists the attributes that declare one. A
-handler registered with `DeckTalk.on` takes the cue id, because it may be registered anywhere in the
-deck. A slide's own `on` map takes the bare cue name.
+handler registered with `DeckTalk.on` takes the whole cue id. A slide's own `on` map takes the bare
+cue name.
 
-`cues.json` owns the seconds and the page owns the moments. No page attribute says when a cue fires,
-and no row of `cues.json` says what a reveal looks like. A rename in one file is a finding against
-the other.
+The page says what a moment looks like, and `cues.json` says when it happens. If you rename a cue in
+one file and not the other, `check` reports it, as [Cue mismatches](#cue-mismatches) describes.
 
-The starter's section 1 shows one cue, `1.2:script`, in all three files.
+The starter's section 1 shows the cue `1.2:script` in all three files.
 
 {/* copied from template/starter/script.md, template/starter/cues.json and template/starter/deck/index.html */}
 <CodeGroup>
@@ -59,36 +58,36 @@ Then every picture waits for its own word.
 ```
 </CodeGroup>
 
-The page writes `data-in="script"` inside the slide `1.2`. `cues.json` gives the cue id `1.2:script`
-the phrase `what you will say`, and its second is the start of the word "what".
+The page writes `data-in="script"` inside slide `1.2`. `cues.json` gives `1.2:script` the phrase
+`what you will say`, and the cue fires at the start of the word "what".
 
 ## The shape of cues.json
 
 The file is one JSON object with a `sections` key. Each key of `sections` is a section number
-written as a string, and it must name a `[[section]]` in `decktalk.toml`. Each section is an object
-with these keys.
+written as a string, and `decktalk.toml` must declare that section. Each section is an object with
+these keys.
 
 | Section key | Type | Default | Meaning |
 |---|---|---|---|
 | `cues` | array | `[]` | Every cue of this section, in any order. |
-| `min_seconds` | number | none | How many seconds of speech this section's visuals need. A section that speaks for less earns no finding. `cue` says so on its stream. |
+| `min_seconds` | number | none | How many seconds of speech this section's visuals need. `cue` prints a warning when the section speaks for less. It is not a finding. |
 
-The file is optional, and a section may have no cues. A project with no `cues.json` resolves no
-cues, and the deck earns one `CUE_UNLISTED` finding whose fix writes the whole file. The voice never
-reads a clip section, and the stage passes over its rows.
+The file is optional, and a section may have no cues. When a project has no `cues.json`, the deck
+gets one `CUE_UNLISTED` finding, and its fix writes the whole file. A clip section has no narration,
+and `cue` skips its rows.
 
-The load refuses each of these with an `INPUT` error that names the file. A JSON syntax error names
-the line as well.
+Each of these fails the load with an `INPUT` error that gives the file. A JSON syntax error also
+gives the line.
 
-- A file that is not valid JSON, or one with no top-level `sections` object.
-- A top-level key other than `sections` and `_comment`. The usual one is a section block pasted
-  outside `sections`, whose cues would never fire.
-- A section key that is not a number, or a number `decktalk.toml` does not declare.
-- A section whose value is not an object.
-- A row with a key no cue reads, with no `id` or no `phrase`, or with an empty `id`.
-- A row whose `occurrence` is below 1.
+- The file is not valid JSON, or has no top-level `sections` object.
+- A top-level key is not `sections` or `_comment`. This is usually a section block pasted outside
+  `sections`.
+- A section key is not a number, or is a number `decktalk.toml` does not declare.
+- A section's value is not an object.
+- A row has a key that is not in the table below, has no `id` or no `phrase`, or has an empty `id`.
+- A row's `occurrence` is below 1.
 
-A row whose `phrase` is empty loads, and `CUE_UNRESOLVED` says it has no phrase yet.
+A row whose `phrase` is empty loads, and `CUE_UNRESOLVED` reports that it has no phrase yet.
 
 ## The keys of one row
 
@@ -100,44 +99,44 @@ A row whose `phrase` is empty loads, and `CUE_UNRESOLVED` says it has no phrase 
 | `case_sensitive` | boolean | `false` | Compare the phrase with the case as written. |
 | `offset_seconds` | number | `0` | Seconds added to the matched moment. It may be negative. |
 | `verify` | boolean | `true` | `false` leaves this cue out of `decktalk verify`, for a reveal too small or too slow for a frame difference to see. The cue still plays in the film. |
-| `_comment` | any | none | The one key a row may carry that DeckTalk reads nothing from. |
+| `_comment` | any | none | A note. DeckTalk does not read it. |
 
-A cue never resolves before its section starts. A negative offset that would land earlier than zero
-lands at zero, and `CUE_NO_ONSET` names that case. This `offset_seconds` moves the picture. A
-`[[mix.effect]]` row in `decktalk.toml` carries its own, which moves the sound.
+A cue never resolves before its section starts. A negative offset that would land before zero lands
+at zero, and `CUE_NO_ONSET` reports it. This `offset_seconds` moves the picture. A `[[mix.effect]]`
+row in `decktalk.toml` has its own `offset_seconds`, which moves the sound.
 
-Two anchors stand in for a phrase. `occurrence` and `case_sensitive` affect neither.
+`$start` and `$end` stand in for a phrase. `occurrence` and `case_sensitive` do not apply to them.
 
 | `phrase` | Resolves to |
 |---|---|
-| `$start` | 0.0 seconds, where the section's own clock begins. With no offset this earns `CUE_NO_ONSET`. |
-| `$end` | The end of the last word the section speaks. The tail of silence after it belongs to the section and not to the words. |
+| `$start` | 0.0 seconds, where the section's own clock begins. With no offset this is `CUE_NO_ONSET`. |
+| `$end` | The end of the last word the section speaks. The tail of silence comes after it. |
 
-A section starts where its silence starts. A section's `lead_seconds` moves every phrase cue and
-`$end` that much later, and `$start` stays at zero.
+A section's `lead_seconds` moves every phrase cue and `$end` that much later. `$start` stays at
+zero.
 
 ## What `decktalk cue` does
 
 `decktalk cue` is the second stage. It reads the take index `build/narrate/takes.json` and each
 take's words file, and resolves every row of `cues.json` against those words. It writes
-`build/cue-times.json`, one row per cue with the cue id, the phrase, the second and the offset.
-`record`, `assemble` and `verify` read that file, and no later stage reads `cues.json` for a second.
+`build/cue-times.json`, which has one row per cue with the cue id, the phrase, the second and the
+offset. `record`, `assemble` and `verify` read their seconds from that file.
 
 ```console
 decktalk cue                 # resolve every section
 decktalk cue --section 2,3   # resolve these sections and leave the rest of the file alone
-decktalk cue --json          # the result as one flat object, carrying run, sections and file
+decktalk cue --json          # the result as one flat object, with run, sections and file
 ```
 
-`decktalk check` runs the same arithmetic against the words a voiced run would leave. A phrase that
-will not match is found before anything is bought. `decktalk words` prints each section's words on
-the clock a phrase is matched on.
+`decktalk check` resolves the same rows before anything is voiced. It uses the words of each take
+on disk, and estimated words for a section with no take. `decktalk words` prints each section's
+words with their times.
 
 ## Matching rules
 
-The stage matches a cue phrase against the spoken words of its own section and nothing else.
+A cue phrase is matched against the spoken words of its own section only.
 
-1. It splits the phrase and the spoken words on whitespace.
+1. The stage splits the phrase and the spoken words on whitespace.
 2. Each token keeps its letters and digits, in any script, and its apostrophes. A curly apostrophe
    is read as the straight one. `café`, `naïve` and `η` are tokens as written.
 3. Matching ignores case unless the cue sets `case_sensitive` to true.
@@ -147,24 +146,24 @@ The stage matches a cue phrase against the spoken words of its own section and n
    parts. The phrases `state of the art` and `state-of-the-art` both match a spoken
    `state-of-the-art`, and `zig-zag` matches a spoken `zig zag`. A phrase that starts inside such a
    word lands on that word's start.
-6. A word with no letter or digit in it, such as an `&` or a `/` spoken as a word of its own, is
-   skipped on both sides. `R & D` and `tools / fast` both resolve.
+6. A word with no letter or digit in it is skipped on both sides. An `&` or a `/` written as a
+   word of its own is one. `R & D` and `tools / fast` both resolve.
 7. The stage looks through the spoken words in order for a run that matches the phrase token for
    token. `occurrence` picks which match, counting from 1, and the default is the first.
 8. The second is the start of that run's first word plus the cue's `offset_seconds`. It is rounded
    to a millisecond and is never earlier than the section's own start.
 
-A phrase that occurs more than once still resolves when its cue names no `occurrence`. It takes the
-first match, and a warning names every match with its time.
+A phrase that occurs more than once still resolves when its cue sets no `occurrence`. It takes the
+first match, and a warning lists every match with its time.
 
 A direction is not a spoken word, and a phrase that spans a `[beat]` or a `[pause N]` still matches.
-The spoken words come from the voice. Write a phrase the way the voice says it, as
+Write a phrase the way the voice says it, as
 [Numbers and symbols](/reference/script-md#numbers-and-symbols) shows.
 
 ## Cue mismatches
 
-A cue and the moment it fires are one thing written in two files, and each file is read against the
-other. [Findings](/reference/findings) gives the sentence and the fix of every code below.
+`cue`, `check` and `verify` compare `cues.json` with the page and with the spoken words.
+[Findings](/reference/findings) gives the meaning and the fix of each code below.
 
 | Code | Severity | Raised by |
 |---|---|---|
@@ -179,33 +178,29 @@ other. [Findings](/reference/findings) gives the sentence and the fix of every c
 | [`CUE_THIN_CHANGE`](/reference/findings#CUE_THIN_CHANGE) | warning | `check`, `verify` |
 | [`CUE_OFF`](/reference/findings#CUE_OFF) | error | `verify` |
 
-[Which findings fail a run](/agents/json#which-findings-fail-a-run) holds for `cue` as for every
-command. The findings page leaves these details out.
+[Which findings fail a run](/agents/json#which-findings-fail-a-run) applies to `cue` as it does to
+every command. The findings page leaves these details out.
 
-- **`CUE_UNRESOLVED`** also covers a row with no phrase yet and a section with no take at all. The
-  message says which it is.
-- **`CUE_STALE`** means `cues.json` was edited, or a take was voiced again, after the film was
-  built. Nothing is wrong with the phrase.
-- **`CUE_OVERLAP`** measures the gap against the span the first moment's own motion declares.
+- **`CUE_UNRESOLVED`** also covers a row with no phrase yet and a section with no take. The message
+  says which it is.
+- **`CUE_STALE`** means `cues.json` or the narration changed after `cue` last ran. The phrase itself
+  may be fine. Build again.
+- **`CUE_OVERLAP`** compares the gap between two cues with how long the first moment's motion lasts.
 - **`CUE_NO_CHANGE`**, **`CUE_THIN_CHANGE`** and **`CUE_OFF`** are measured against limits in
   `[verify]`. [Verify](/reference/verify) says how, and `decktalk config explain KEY` prints one
-  limit whole.
-- **`CUE_UNKNOWN`** never deletes the row. `--allow CUE_UNKNOWN` carries on past it, for a deck that
-  builds ids at run time.
+  limit.
+- **`CUE_UNKNOWN`** does not delete the row. `--allow CUE_UNKNOWN` carries a build past it, for a
+  slide that is not drawn yet.
 
-Both `CUE_UNLISTED` and `CUE_UNKNOWN` read the moments from the catalog the page's runtime
-publishes. A scan of the markup would miss the moments `data-spotlight`, `data-class` and
-`data-owns` declare. `check` reads the catalog live. `cue` reads the one the last recording kept,
-and opens the page again once anything that recording was made from has changed. A section whose
-page has never been opened is left unjudged, and `check --no-pages` names both codes as judgements
-it could not make.
+`CUE_UNLISTED` and `CUE_UNKNOWN` read the page's moments from the catalog its runtime publishes.
+`check` reads the catalog from the open page. `cue` reads the catalog the last recording kept, and
+opens the page again when that recording is stale. `cue` does not judge a section that was never
+recorded. `check --no-pages` lists both codes among the judgements it did not reach.
 
 ## The fix that writes cues.json
 
-`CUE_UNLISTED` carries a safe fix that adds the missing rows. A deck can be written first and its
+`CUE_UNLISTED` has a safe fix that adds the missing rows. You can write the deck first and the
 phrases afterwards.
-
-`decktalk check` names every moment the file has no row for.
 
 {/* sample: cue-row-missing, decktalk check --no-frames, on a fresh decktalk init my-lesson with the 2.1:formula row deleted, which exits 1 */}
 ```text
@@ -224,21 +219,20 @@ decktalk build --fix   # the same, as part of a run that goes on to make the fil
 ```
 
 `check` and `build` apply a fix to a project's files, and `Project.apply(finding)` applies one from
-the library. `cue` reports the same codes and applies nothing.
+Python. `cue` reports the same codes and applies nothing.
 
-- The fix writes `{"id": "<cue id>", "phrase": ""}`. The phrase is your line to write, and the row
-  raises `CUE_UNRESOLVED` until you write it.
-- A project with no `cues.json` gets one whole file, with a row for every moment the deck declares.
-- A project that has one gets the rows added to the section block they belong to, or a new block.
-- The fix only adds. It never rewrites a phrase and never deletes a row, and a second run writes
+- The fix writes `{"id": "<cue id>", "phrase": ""}`. You write the phrase, and the row is
+  `CUE_UNRESOLVED` until you do.
+- With no `cues.json`, the fix writes the whole file, with a row for every moment the deck declares.
+- Otherwise it adds the rows to their section's block, or adds a new block.
+- The fix only adds rows. It does not change a phrase or delete a row, and a second run writes
   nothing.
-- A hand-written `cues.json` the fix cannot place a row in gets the rows to paste, printed and never
-  applied.
+- When the fix cannot tell where a row goes in a hand-written file, it prints the rows for you to
+  paste.
 
-`CUE_UNKNOWN` carries an unsafe fix in one case. When one unknown row sits beside one unlisted
-moment in the same section, the two are read as a rename. The fix changes the id alone and keeps
-the phrase you wrote. `--fix` prints it and does not apply it, because the pairing is a reading and
-not a fact.
+`CUE_UNKNOWN` has an unsafe fix in one case. When a section has one unknown row and one unlisted
+moment, DeckTalk reads the pair as a rename. The fix changes the id and keeps the phrase. `--fix`
+prints an unsafe fix and does not apply it.
 
 ## Next
 

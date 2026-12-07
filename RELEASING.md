@@ -1,46 +1,45 @@
 # Releasing
 
-This file says how CI judges a change and how a judged change becomes a release.
+This file says how CI checks a change and how a checked change becomes a release.
 [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the checks and the commit rules.
 
 ## What CI runs
 
 `.github/workflows/ci.yml` is the only workflow that runs a check. A `plan` job runs
-`scripts/check.py --json --when <moment>`. A `run` job takes its runner, its timeout and its one
-command from each row. A ruleset names a required check by a literal string, and the legs of a
-generated matrix have no fixed names. The workflow ends with a static job named `ci` that aggregates every leg.
-**`ci` is the one required check on `main`**, and only a pull request it judged reaches `main`.
+`scripts/check.py --json --when <moment>`, and a `run` job takes its runner, its timeout and its
+command from each row. The legs of that matrix have no fixed names, and a ruleset requires a check
+by its exact name. The workflow therefore ends with a static job named `ci` that passes only when
+every leg passed. **`ci` is the one required check on `main`.**
 
-`.github/workflows/release.yml` never runs a check. It starts from a completed run of `ci` and
-releases only when that run was a green push on `main`. The tag goes on the merge commit of the
-release pull request, and only the `ci` run of that commit creates it. A run for any other commit
-keeps the release pull request up to date and tags nothing.
+`.github/workflows/release.yml` runs no check. It starts from a completed run of `ci` and releases
+only when that run was a green push on `main`. The tag goes on the merge commit of the release pull
+request, and the `ci` run of that commit creates it. A run for any other commit updates the release
+pull request and tags nothing.
 
-PyPI is the one place a release goes. The `wheel` row of `scripts/check.py` runs on every pull
-request. It builds the wheel and the sdist and installs the wheel on its own. The upload uses
-trusted publishing, so no PyPI token is stored anywhere. The upload skips a file PyPI already
-has. The files are attached to the GitHub release after the upload.
+Releases go to PyPI. The `wheel` row of `scripts/check.py` runs on every pull request. It builds
+the wheel and the sdist and installs the wheel on its own. The upload uses trusted publishing, so
+no PyPI token is stored, and it skips a file PyPI already has. The files are attached to the GitHub
+release after the upload.
 
 Every leg requires each reveal to land on its exact frame. That covers the hosted macOS and Windows
-rows, the weekly `scaffold` row and the Linux rows. The recorder steps the section clock, and a slower runner records the same
-frames. `tests/support/timing_policy.py` holds that rule and the time budgets.
+rows, the weekly `scaffold` row and the Linux rows. A slower runner records the same frames,
+because the recorder steps the section clock. `tests/support/timing_policy.py` has that rule and
+the time budgets.
 
 Coverage has one floor, measured on Linux. `uv run python scripts/check_coverage.py --write` writes
 it, and nobody edits it by hand. The floor only rises, and a run fails when it measures more than
-one point below it.
-Every suite that measures has to leave a data file with something in it. A leg that never ran
-fails by name.
+one point below it. A leg that left no coverage data fails by name.
 
 ## One-time setup
 
 - On PyPI, under your account, Publishing, add a pending publisher: project `decktalk`, owner
   `jacobcbeaudin`, repository `decktalk`, workflow `release.yml`, environment `pypi`.
 - On GitHub, under Settings, Environments, make the environment `pypi` with Jacob Beaudin as its
-  required reviewer, because a PyPI version can never be uploaded again.
+  required reviewer.
 - On GitHub, under Settings, Actions, General, Workflow permissions, allow GitHub Actions to create
   and approve pull requests.
 
-The names `release.yml` and `pypi` are registered with the trusted publisher. Neither may be
+The names `release.yml` and `pypi` are registered with the trusted publisher, so neither may be
 renamed. Every action is pinned to a commit SHA with its version in a comment. Every workflow
 grants `contents: read` at the top and more only per job. The `zizmor` hook audits every workflow
 and the local action at every commit and in the `lint` group.
@@ -53,8 +52,8 @@ writes `CHANGELOG.md`. It picks the bump from the commits since the last release
 
 That pull request runs `ci` like any other. A job in `ci.yml` runs
 `scripts/check.py --group generated --write` on its branch and commits every file that changed, so
-no bot writes to `main`. The `rehearsal` group runs the same release path on every pull request
-first. The docstring of `scripts/rehearse_release.py` says what it bumps and what it refuses.
+no bot writes to `main`. The `rehearsal` group runs the same release path on every pull request.
+The docstring of `scripts/rehearse_release.py` says what it bumps and what it refuses.
 
 | Commit | Bump while the version is below 1.0 | Bump from 1.0 |
 |---|---|---|
@@ -64,14 +63,14 @@ first. The docstring of `scripts/rehearse_release.py` says what it bumps and wha
 
 The wheel is `src/decktalk` alone. `exclude-paths` in `release-please-config.json` lists `docs`,
 `assets`, `scripts`, `site`, `tests` and `.github`, and a commit confined to those bumps nothing.
-The option matches directory prefixes only. A commit that edits a root file such as `README.md`
-counts in full under its own type.
+The option matches directory prefixes only, so a commit that edits a root file such as `README.md`
+counts under its own type.
 
 ## Candidates and finals
 
 Every release is a candidate until a person names the final one. The package in
-`release-please-config.json` stays in the series for good, with `"versioning": "prerelease"`,
-`"prerelease-type": "rc1"` and `"prerelease": true`. Nobody edits those settings to release.
+`release-please-config.json` always has `"versioning": "prerelease"`, `"prerelease-type": "rc1"`
+and `"prerelease": true`. Nobody edits those settings to release.
 
 | On `main` since the last release | release-please proposes |
 |---|---|
@@ -84,16 +83,16 @@ Every release is a candidate until a person names the final one. The package in
 
 `tests/scripts/next_version.test.mjs` runs each row through release-please's own code.
 
-A final release is one pull request. Its commit carries a `Release-As: 0.5.0` footer as the last line
-of the message. It also changes a file outside every entry of `exclude-paths`, such as `README.md`. On
-merge, the release workflow marks it the latest release and replaces its notes with the notes of the
-whole series from `scripts/release_notes.py`.
+A final release is one pull request. Its commit has a `Release-As: 0.5.0` footer as the last line
+of the message. It also changes a file outside every entry of `exclude-paths`, such as `README.md`.
+On merge, the release workflow marks it the latest release and replaces its notes with the notes of
+the whole series from `scripts/release_notes.py`.
 
 The tag is semver and the package is PEP 440. The tag is `v0.5.0-rc2`, the wheel is
 `decktalk-0.5.0rc2-py3-none-any.whl` and its metadata says `0.5.0rc2`. The bump also writes uv.lock,
 which records the version of the package itself. `tests/contract/test_release_versions.py` accepts
-both spellings as long as every file names one version. Both uv and pip pass over a candidate
-unless it is named: `uv tool install decktalk==0.5.0rc2`.
+both spellings as long as every file has the same version. uv and pip install a candidate only when
+it is named: `uv tool install decktalk==0.5.0rc2`.
 
 ## To release
 

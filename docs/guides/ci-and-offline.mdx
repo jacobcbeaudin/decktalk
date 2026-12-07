@@ -3,8 +3,8 @@ title: Build in CI and offline
 description: "Run DeckTalk with nobody watching: the toolchain up front, no prompts, machine-readable output, and the exit codes a pipeline gates on."
 ---
 
-A build that does not spend needs no account and no API key. Once Chromium and ffmpeg are on the
-machine it needs no network either, unless a page loads something from another host.
+A build with `--no-spend` needs no account and no API key. Once Chromium and ffmpeg are on the
+machine it needs no network either, unless a page loads a file from another host.
 
 ## Fetch the toolchain up front
 
@@ -12,42 +12,40 @@ machine it needs no network either, unless a page loads something from another h
 decktalk install
 ```
 
-A command that needs Chromium or ffmpeg fetches it, and `install` fetches both ahead of time. Run it
-in a container layer, in a job that caches the tools, or on a machine that will be offline later. A
-second run fetches nothing. [What DeckTalk downloads](/requirements#what-decktalk-downloads) has the
-sizes and the cache paths.
+`install` fetches Chromium and ffmpeg before a build needs them. Run it in a container layer, in a
+job that caches the tools, or on a machine that will be offline later. A second run fetches
+nothing. [What DeckTalk downloads](/requirements#what-decktalk-downloads) has the sizes and the
+cache paths.
 
-- Chromium, ffmpeg and ffprobe all go into DeckTalk's cache, and a job caches one directory.
-  `tools.cache_dir` moves it.
+- The tools go into one directory, and a job caches that directory. `decktalk doctor --json`
+  reports it as `cache`, and `tools.cache_dir` changes it.
 - On Linux, `install` also installs Chromium's system libraries, which needs root. Without a
   terminal it goes ahead and does not ask.
-- `decktalk doctor` reports what this machine holds. Without a terminal, or under `--json` or
-  `--no-input`, it fetches nothing unless `--fix` is passed. Its `cache` field is the directory to
-  cache.
-- Each download prints progress lines and a `Fetched` line, and a job log shows it moving.
+- `decktalk doctor` reports what this machine has. Without a terminal, or under `--json` or
+  `--no-input`, it fetches nothing unless `--fix` is passed.
 
-After `install`, DeckTalk reaches the network only to buy speech or sound. A build with `--no-spend`
-buys nothing. A page that loads a font or a library from another host still reaches for it:
-see [What leaves your machine](/reference/what-leaves-your-machine#requests-a-page-makes).
+After `install`, DeckTalk uses the network only to buy speech or sound. A page that loads a font or
+a library from another host still requests it.
+[What leaves your machine](/reference/what-leaves-your-machine#requests-a-page-makes) lists those
+requests.
 
 ## Never prompt
 
-`--no-input` is on every command. Under it a run never asks a person anything. Each prompt takes
-the safe default, or refuses and names the flag that answers it. `--json` turns every prompt off
-too.
+Every command takes `--no-input`. With it, a command does not ask a question. It takes the safe
+default, or it refuses and says which flag to pass. `--json` also turns every
+prompt off.
 
 | The question | Under `--no-input` |
 |---|---|
-| Spend on the voice? | Refused as `APPROVAL`, with the price in the message and `--spend` and `--no-spend` in the hint. A run with nothing to buy is not asked, and neither is one whose voice declares itself free. |
-| Apply the fixes this run offered? | None are applied. `--fix` applies every safe one and `--no-fix` applies none. |
-| Discard the takes this run replaces? | Not asked. `--replace-voiced` is itself the authorisation, because a run told to replace a take was told so on purpose. |
-| Buy again the sounds this run replaces? | Not asked. `--replace-score` with `--spend` is itself the authorisation, and without `--spend` it buys nothing. |
+| Spend on the voice? | Refused as `APPROVAL`. The message has the cost, and the hint names `--spend` and `--no-spend`. A run that buys nothing is not refused. |
+| Apply the fixes this run offered? | No fix is applied. `--fix` applies every safe one. |
+| Replace the takes or the sounds this run names? | Not asked. `--replace-voiced` and `--replace-score` are the approval, and `--replace-score` buys nothing without `--spend`. |
 | Fetch what `doctor` found missing? | Nothing is fetched. `--fix` fetches it. |
-| The project name and example for `init` | The defaults are taken, and the result says what was chosen. |
-| Install Chromium's system libraries on Linux? | Not asked, and `install` goes ahead. |
+| The project name and the example for `init` | The defaults are used, and the result says what they were. |
+| Install Chromium's system libraries on Linux? | Not asked. `install` goes ahead. |
 
-[What spends and what does not](/requirements#what-spends-and-what-does-not) has the spend rules.
-A refused run says what it needs:
+[What spends and what does not](/requirements#what-spends-and-what-does-not) has the spend rules. A
+refused run says which flags it needs:
 
 {/* sample: narrate-no-terminal, decktalk narrate --no-input, on a fresh decktalk init my-lesson with [voices.narrator] id set and no API key, which exits 2 */}
 ```text
@@ -58,15 +56,14 @@ error[APPROVAL]: This run costs $0.15 for 476 characters at $0.30 per 1,000 char
 
 ## Read the run as data
 
-`--json` is the answer. The command prints exactly one flat object on stdout and sends every log
-line to stderr. [The JSON contract](/agents/json) describes the object.
+With `--json`, a command prints one JSON object on stdout and sends every log line to stderr.
+[The JSON contract](/agents/json) describes the object.
 
 ```console
 decktalk build --no-spend --no-input --json > build.json
 ```
 
-`--events` is the progress. One JSON object per line goes to stderr as each event occurs. The two
-flags work together: the answer is on stdout and the progress on stderr.
+With `--events`, a command also prints one JSON object per line on stderr as each event happens.
 
 {/* sample: status-events, decktalk status --json --events, its stderr, on a fresh decktalk init my-lesson */}
 ```jsonl
@@ -75,24 +72,22 @@ flags work together: the answer is on stdout and the progress on stderr.
 ```
 
 Every run appends the same lines to `build/events/<run>.jsonl`, with or without `--events`. The
-first line names that file. A job that backgrounds a build follows the file, and
-`decktalk status --json` lists the unfinished run under `runs`.
+first line has the path of that file, and a job that runs a build in the background can follow it.
 [The event stream](/agents/json#the-event-stream) lists every event and its fields.
 
 ## The exit codes a job gates on
 
-Every command shares one exit rule. [Exit codes](/reference/cli#exit-codes) is the table, and
+Every command uses the same [exit codes](/reference/cli#exit-codes).
 [Errors and exit codes](/agents/json#errors-and-exit-codes) says how a job reads a non-zero exit.
 
-A build that stops on a finding exits 1 with `error` null. Its result carries `stopped_at`, the
-stage it stopped after. `film` is null when it stopped before `assemble`. When `assemble` itself
-stopped it, `film` names a film that was made and never measured.
+A build that stops on a finding exits 1 with `error` null, and `stopped_at` in its result is the
+stage it stopped after.
 
 ### Choose what fails the pipeline
 
-`--fail-on` names the least severe finding that fails a run. `--allow CODE` carries on past one
-code, which is still reported.
-[Which findings fail a run](/agents/json#which-findings-fail-a-run) is the table of both.
+`--fail-on` sets the lowest severity that fails a run. `--allow CODE` lets a run continue past one
+code and still reports it.
+[Which findings fail a run](/agents/json#which-findings-fail-a-run) has the table of both.
 
 ```console
 decktalk verify --fail-on warning --allow CUE_THIN_CHANGE
@@ -106,10 +101,10 @@ decktalk verify --fail-on warning --allow CUE_THIN_CHANGE
 decktalk check --no-pages
 ```
 
-`--no-pages` opens no browser and says which judgements it could not reach. A docs-only job, a
-pre-commit hook and a container with no Chromium can all run it.
+`--no-pages` opens no browser and lists the judgements it did not make. Use it in a docs job, a
+pre-commit hook or a container with no Chromium.
 [What judges, and what produces](/concepts/how-it-works#what-judges-and-what-produces) describes
-`check` in full.
+`check`.
 
 {/* sample: check-no-pages, decktalk check --no-pages, on a fresh decktalk init my-lesson with no API key and no voice id */}
 ```text
@@ -121,13 +116,13 @@ Checking script.md, cues.json.
 This run costs $0.15 for 476 characters at $0.30 per 1,000 characters.
 ```
 
-`check --json` carries `cost`, the price of the narration. `decktalk score --no-spend --json` prices
-the score.
+`check --json` has the cost of the narration as `cost`. `decktalk score --no-spend --json` has the
+cost of the score.
 
 ## Say where the project is
 
 Every command takes `-p DIR`, and `DECKTALK_PROJECT` sets the default. Without either, the project
-is the directory the process started in.
+is the current directory.
 
 ```console
 DECKTALK_PROJECT=lessons/derivatives decktalk build --no-spend --no-input
@@ -135,41 +130,37 @@ DECKTALK_PROJECT=lessons/derivatives decktalk build --no-spend --no-input
 
 Every settings key has an environment variable named `DECKTALK_<TABLE>_<KEY>`, such as
 `DECKTALK_VIDEO_PRESET`. [Which value wins](/reference/configuration#which-value-wins) gives the
-order. When a job and a laptop disagree, `decktalk config explain KEY` prints the value in force and
-the layer that set it.
+order. `decktalk config explain KEY` prints the value in use and the layer that set it.
 
 ## Size the machine
 
-These keys say how much work this machine takes on at once and how long it waits. Change them on a
+These keys set how much work the machine does at once and how long DeckTalk waits. Change them on a
 runner with fewer CPUs or less memory than a laptop. They are
-[machine keys](/reference/configuration#keys-only-a-machine-may-set).
+[machine keys](/reference/configuration#keys-only-a-machine-may-set), and
+[Configuration](/reference/configuration#record) gives the range of each.
 
-| Key | Default | What it decides |
+| Key | Default | What it sets |
 |---|---|---|
-| `record.concurrency` | `0` | How many recorders `record` runs at once, each a Chromium of its own. Zero chooses from the CPU this process may use: one recorder per three CPUs, at most four. Inside a container that is the container's CPU quota, not the host's core count. |
-| `record.chunk_frames_min` | `50` | Fewest frames `record` puts in one chunk when it splits a section across its recorders. |
-| `record.chunk_startup_seconds` | `0.2` | How long one chunk takes to start on this machine, which `record` weighs against `step_seconds` when it splits a section. |
-| `record.step_seconds` | `0.014` | How long one recorder takes to step its page once on this machine, the capture of its frame included. |
-| `record.encode_threads` | `0` | Threads each recorder's lossless encode runs on. Zero shares this process's CPUs among the recorders at once, at least one each. The frames are the same whatever it is. |
-| `record.page_deadline_seconds` | `15` | Longest one call into a page may take before DeckTalk closes the page and stops with a TOOL error naming where it was stuck. `record` names the section and the frame, and every other command that opens a page holds it to the same deadline. |
-| `record.deadline_slowdown` | `30` | How many times slower than `chunk_startup_seconds` and `step_seconds` a chunk, and the whole run, may record before `record` stops it. |
-| `record.renderer_retries` | `1` | How many more times `record` records a chunk in a fresh page when the page's renderer crashed. |
+| `record.concurrency` | `0` | How many recorders `record` runs at once, each with its own Chromium. Zero means one recorder per three CPUs this process may use, and at most four. In a container that is the container's CPU quota. |
+| `record.chunk_frames_min` | `50` | The fewest frames in one chunk when `record` splits a section across its recorders. |
+| `record.chunk_startup_seconds` | `0.2` | How long one chunk takes to start on this machine. |
+| `record.step_seconds` | `0.014` | How long one recorder takes to step its page once and capture the frame. |
+| `record.encode_threads` | `0` | The threads each recorder's encode uses. Zero shares this process's CPUs among the recorders. |
+| `record.page_deadline_seconds` | `15` | The longest one call into a page may take. After that DeckTalk closes the page and stops with a `TOOL` error. |
+| `record.deadline_slowdown` | `30` | How many times slower than `chunk_startup_seconds` and `step_seconds` a recording may run before `record` stops it. |
+| `record.renderer_retries` | `1` | How many more times `record` tries a chunk after the page's renderer crashed. |
 | `narration.concurrency` | `2` | How many turns `narrate` voices at once. |
-| `narration.retries` | `3` | How many more times `narrate` asks when the voice answers that it is busy or failed, which is an HTTP 429 or a 5xx. A busy answer is retried and never paid twice. With `narration.timeout_seconds` it also sets how long a run waits while another run on this machine voices the same take into the take store: one whole take request. |
-| `tools.timeout_seconds` | `600` | The longest one ffmpeg or ffprobe call, or one wait on another fetch of ffmpeg, may run before DeckTalk stops it. |
+| `narration.retries` | `3` | How many more times `narrate` asks after the voice answers with an HTTP 429 or a 5xx. |
+| `tools.timeout_seconds` | `600` | The longest one ffmpeg or ffprobe call may run. |
 
-A recording waits for every frame it steps. `record.concurrency` set above this machine's share
-costs speed and never correctness: every reveal still lands on its word.
-
-A page that stops answering is held to its deadlines. A call into it that outlives
-`record.page_deadline_seconds` closes the page and stops the run with a `TOOL` error. A chunk or a
-run that takes `record.deadline_slowdown` times its expected time stops the same way.
+The recorder waits for every frame. A `record.concurrency` that is too high makes the run slower,
+and the frames are the same.
 
 ```console
 decktalk config set record.concurrency 2 --scope machine
 ```
 
-A `decktalk.toml` that sets a machine key is refused by name:
+A machine key in `decktalk.toml` is refused:
 
 {/* sample: machine-key-in-project, decktalk status, on a fresh decktalk init my-lesson with [record] concurrency = 2 added to decktalk.toml, which exits 3 */}
 ```text
@@ -178,8 +169,8 @@ error[INPUT]: decktalk.toml: 'record.concurrency' is machine-scoped, so it belon
   docs: https://docs.decktalk.ai/reference/errors#INPUT
 ```
 
-Each key also has its environment variable, such as `DECKTALK_RECORD_CONCURRENCY`. Use it to set
-one for a container the job does not keep.
+For a container that the job does not keep, set the key's environment variable, such as
+`DECKTALK_RECORD_CONCURRENCY`.
 
 ## A GitHub Actions job
 
@@ -234,65 +225,52 @@ jobs:
           archive: false
 ```
 
-The job runs on every push to `main` and on every pull request. Its token can read the repository
-and nothing more. Each action is named by its release tag. To pin an action to a commit, write the
-commit the tag names in place of the tag.
+- The job's token can only read the repository. Each action is named by its release tag.
+- `pipx install decktalk` installs the newest final release on PyPI. To use one release, name it,
+  as `pipx install decktalk==0.6.0` does, with a version from the
+  [changelog](https://github.com/jacobcbeaudin/decktalk/blob/main/CHANGELOG.md).
+- The tool cache is keyed on the runner and on the output of `decktalk --version`, because each
+  DeckTalk version pins its own tools. `decktalk install` fetches what a restored cache lacks.
+- The reports go to `reports/` at the repository root, outside the project.
+- The second upload is only the film, with `archive` set to false. The film plays in the browser.
+- `verify` is the last stage of `decktalk build`, and its findings set the build's exit code. The
+  job needs no separate `verify` step.
 
-`pipx install decktalk` takes the newest final release PyPI holds. GitHub's hosted runners carry
-pipx and a Python DeckTalk admits. To hold the job to one release, name it, as
-`pipx install decktalk==0.6.0` does, with a version from the
-[changelog](https://github.com/jacobcbeaudin/decktalk/blob/main/CHANGELOG.md).
+A project with a render section names a program, and `record` refuses to run it by default with
+[`INPUT`](/reference/errors#INPUT). To allow programs you have read, set
+`DECKTALK_RECORD_PROGRAMS: run` in the `env` of the build step. Do not set it on a job that builds a
+pull request from a fork, because the program runs with the job's rights.
+[Programs a project names](/reference/trust#programs-a-project-names) explains the risk.
 
-The tool cache is keyed on the runner and on the version `decktalk --version` prints. Each DeckTalk
-version pins its own ffmpeg build, and its Playwright release chooses its Chromium. A new version
-starts from an empty cache, and `decktalk install` fetches anything a restored cache lacks.
-
-The reports are written to `reports/` at the repository root, outside the project. The second
-upload is the film alone with `archive` set to false. It is a single file that plays in the browser.
-
-`verify` is the last stage of `decktalk build`, and its findings already decide the build's exit
-code. A job needs no second command to gate on the film.
-
-A project with a render section names a program, and the runner refuses it by default with
-[`INPUT`](/reference/errors#INPUT). Allow programs you have read with
-`DECKTALK_RECORD_PROGRAMS: run` in the build step's `env`. Never set it on a job that builds a
-fork's pull request, because the program runs with the job's rights.
-[Programs a project names](/reference/trust#programs-a-project-names) says why.
-
-A pull request from a fork also runs the fork's page on your runner. Under the default
-`record.page_policy` that page reaches the network as it would in a browser.
-[A page someone else wrote](/reference/trust#a-page-someone-else-wrote) explains the policy that
-refuses it.
+A pull request from a fork also runs the fork's page on your runner, and under the default
+`record.page_policy` that page can reach the network.
+[A page someone else wrote](/reference/trust#a-page-someone-else-wrote) describes the policy that
+stops it.
 
 ### Build with the takes you committed
 
-A take is found by its content. A repository that commits its takes builds its real film on a
-runner with no API key.
+A repository that commits its takes builds its real film on a runner with no API key.
 
 1. Run `decktalk narrate --spend` once on your own machine.
-2. Commit `takes/`. It holds the takes and their words files.
-3. Commit the voice id in `decktalk.toml`, or hand the job `DECKTALK_VOICES_NARRATOR_ID`.
+2. Commit `takes/`. It contains the takes and their words files.
+3. Commit the voice id in `decktalk.toml`, or give the job `DECKTALK_VOICES_NARRATOR_ID`.
 
 ```toml
 [voices.narrator]
 id = "<your voice id>"
 ```
 
-A project with a score does the same with `decktalk score --spend` and `score/`. Placeholders, the
-take index, the joined narration and the joined music stay under `build/`, and a job changes no
-tracked file.
+A project with a score does the same with `decktalk score --spend` and `score/`.
 
-`--no-spend` plays every take on disk and reads no key. Each turn whose take is missing plays a
+`--no-spend` plays every take on disk and reads no key. A turn whose take is missing plays a
 placeholder and is reported as [`TAKE_MISSING`](/reference/findings#TAKE_MISSING). That is a
-warning, and the default `--fail-on error` still exits 0. A job that must fail on a missing take
-passes `--fail-on warning`.
-[The build that does not spend](/concepts/how-it-works#the-build-that-does-not-spend) covers the
-placeholder, and the provider that bills nothing.
+warning, and the job still exits 0. To fail on a missing take, pass `--fail-on warning`.
+[The build that does not spend](/concepts/how-it-works#the-build-that-does-not-spend) describes the
+placeholder.
 
-A minute of ElevenLabs speech at `mp3_44100_128` is about 1 MB, and its words file about 11 KB. A
-10 minute film's takes come to about 10 MB. Each change of voice adds that again, because the old
-takes stay until you remove them. To keep the audio out of the repository's history, use Git LFS.
-The checkout step then needs `lfs: true`.
+A minute of ElevenLabs speech at `mp3_44100_128` is about 1 MB. A changed voice adds its takes to
+the old ones, which stay until you remove them. To keep the audio out of the repository's history,
+use Git LFS and give the checkout step `lfs: true`.
 
 ```text .gitattributes
 takes/** filter=lfs diff=lfs merge=lfs -text
@@ -301,49 +279,34 @@ score/**/*.mp3 filter=lfs diff=lfs merge=lfs -text
 
 ### Cue timing on a hosted runner
 
-A hosted runner has no GPU that Chromium can use. Every frame is drawn in software and a recording
-takes longer. It does not land a reveal any later:
-[the recorder steps the clock](/concepts/how-it-works#why-the-cuts-are-exact), and
-[`CUE_OFF`](/reference/findings#CUE_OFF) fails the job as it fails a build on your desk.
+A hosted runner draws every frame in software, and a recording takes longer. The reveals land on
+the same frames, because
+[the recorder steps the clock](/concepts/how-it-works#why-the-cuts-are-exact).
+[`CUE_OFF`](/reference/findings#CUE_OFF) fails the job as it fails a build on your own machine.
 
-A slower runner can reach the deadlines under [Size the machine](/guides/ci-and-offline#size-the-machine). Raise them
-with `DECKTALK_RECORD_PAGE_DEADLINE_SECONDS` and `DECKTALK_RECORD_DEADLINE_SLOWDOWN`.
+A slow runner can reach the two deadlines in the table above. Raise them with
+`DECKTALK_RECORD_PAGE_DEADLINE_SECONDS` and `DECKTALK_RECORD_DEADLINE_SLOWDOWN`.
 
 ## Build offline
 
-A build that does not spend runs with no network after these three steps.
+A build with `--no-spend` needs no network after `decktalk install`.
 
-<Steps>
-  <Step title="Fetch the tools while there is a network">
-    ```console
-    decktalk install
-    ```
-  </Step>
-  <Step title="Write the project after the tools are there">
-    ```console
-    decktalk init my-lesson
-    ```
+```console
+decktalk install
+decktalk init my-lesson
+decktalk build --no-spend --no-input
+```
 
-    DeckTalk serves the packaged KaTeX on the page's own origin, and the equations render with
-    nothing fetched.
-  </Step>
-  <Step title="Build without buying">
-    ```console
-    decktalk build --no-spend --no-input
-    ```
-  </Step>
-</Steps>
-
-The starter's page points its KaTeX tags at the engine's path. A page that points them anywhere
-else leaves its equations as plain text offline, and the run reports
-[`PAGE_KATEX_MISSING`](/reference/findings#PAGE_KATEX_MISSING).
+DeckTalk serves its packaged KaTeX on the page's own origin, and the starter's page loads it from
+there. A page that loads KaTeX from anywhere else shows its equations as source text offline, and
+the run reports [`PAGE_KATEX_MISSING`](/reference/findings#PAGE_KATEX_MISSING).
 
 ```html deck/index.html
 <link rel="stylesheet" href="/__decktalk/katex/katex.min.css">
 <script src="/__decktalk/katex/katex.min.js"></script>
 ```
 
-Anything else a page loads from another origin is reported as
+Any other file a page loads from another origin is reported as
 [`PAGE_CDN_ASSET`](/reference/findings#PAGE_CDN_ASSET). Put the file beside the page.
 
 ## Related
@@ -351,4 +314,3 @@ Anything else a page loads from another origin is reported as
 - **Read the JSON an agent parses:** [The JSON contract](/agents/json)
 - **Read every command and every flag:** [CLI](/reference/cli)
 - **Read what a machine has to have:** [Requirements](/requirements)
-- **Turn one key for one run:** [Configuration](/reference/configuration#which-value-wins)

@@ -27,27 +27,27 @@ decktalk build --no-spend
 
 The first line installs DeckTalk from PyPI with [uv](https://docs.astral.sh/uv/). `pipx install decktalk` and `pip install decktalk` work on a machine with Python 3.12 or later, and the [quickstart](https://docs.decktalk.ai/quickstart#part-1-install) covers all three.
 
-`decktalk init` writes a starter of three sections that already builds. The build with `--no-spend` needs no account and spends nothing. It makes the whole film, captions and chapters included, with a click on every word where the voice would be. It prints this line, and one `TAKE_MISSING` for each turn that has no voiced take yet. In the starter that is one per section.
+`decktalk init` writes a starter project of three sections. `decktalk build --no-spend` needs no account and costs nothing. It makes the whole film with captions and chapters, and plays a click on each word in place of the voice. It ends with this line. The three findings are one `TAKE_MISSING` warning per section, because no section has a voiced take yet.
 
 <!-- sample: build-built-line, decktalk build --no-spend, on a fresh decktalk init my-lesson, the Built line -->
 ```text
        Built build/final/my-lesson.mp4, $0.00, 3 findings
 ```
 
-The first build downloads Chromium and ffmpeg, one time per machine. On Linux, run `decktalk install` first: it adds the system libraries Chromium needs. In CI or from an agent, run `decktalk install` first as well. A command timeout can cut off a download that starts inside a build. [Requirements](https://docs.decktalk.ai/requirements#what-decktalk-downloads) gives the sizes.
+The first build downloads Chromium and ffmpeg, once per machine. On Linux, run `decktalk install` first, because it adds the system libraries Chromium needs. Run it first in CI and from an agent too, where a command timeout can cut off a download that starts inside a build. [Requirements](https://docs.decktalk.ai/requirements#what-decktalk-downloads) gives the sizes.
 
-To hear your own voice, copy `.env.example` to `.env` and fill in your ElevenLabs API key. Set `[voices.narrator] id` in `decktalk.toml` to your voice id, and run `decktalk build --spend --max-cost 1`. `decktalk check` prices the narration before anything is bought. The [quickstart](https://docs.decktalk.ai/quickstart) walks each step with its output.
+To hear your own voice, copy `.env.example` to `.env` and fill in your ElevenLabs API key. Set `[voices.narrator] id` in `decktalk.toml` to your voice id, and run `decktalk build --spend --max-cost 1`. `decktalk check` prices the narration before you buy it. The [quickstart](https://docs.decktalk.ai/quickstart) shows each step with its output.
 
 ## A short tour
 
 ### The four files in a project
 
-- `script.md` holds what the voice says.
-- `decktalk.toml` ties each section to a page, to a clip of your own or to a program that draws it.
-- `cues.json` names the spoken phrase each moment on the page waits for.
-- A page in `deck/` holds the slides as plain HTML.
+- `script.md` is what the voice says.
+- `decktalk.toml` gives each section a page, a clip of your own or a program that draws it.
+- `cues.json` gives the spoken phrase each moment on the page waits for.
+- A page in `deck/` is the slides, as plain HTML.
 
-One cue id ties them together. In the starter, the slide `1.1` declares a moment called `title`, and `cues.json` says that moment waits for the words "This is DeckTalk".
+A cue id connects the page to `cues.json`. In the starter, slide `1.1` declares a moment called `title`, and `cues.json` says that moment waits for the words "This is DeckTalk".
 
 ```html
 <template data-slide="1.1" data-preview-seconds="10" data-describe="the opening title and the count of files">
@@ -59,7 +59,7 @@ One cue id ties them together. In the starter, the slide `1.1` declares a moment
 { "id": "1.1:title", "phrase": "This is DeckTalk" }
 ```
 
-No attribute on the page says when a cue fires. [Your first deck](https://docs.decktalk.ai/guides/first-deck#how-one-section-ties-four-files-together) writes one section across all four files, and [the page contract](https://docs.decktalk.ai/concepts/page-contract) lists every attribute.
+The page states no times. [Your first deck](https://docs.decktalk.ai/guides/first-deck#how-one-section-ties-four-files-together) writes one section across all four files, and [the page contract](https://docs.decktalk.ai/concepts/page-contract) lists every attribute.
 
 ### What a section can be
 
@@ -69,7 +69,7 @@ No attribute on the page says when a cue fires. [Your first deck](https://docs.d
 - A video of your own, playing with its own sound: [Play a clip](https://docs.decktalk.ai/guides/clip-section).
 - Any frame shape, wide, square or vertical: [Design a slide](https://docs.decktalk.ai/guides/design-a-slide).
 
-[Examples](https://docs.decktalk.ai/examples) lists the finished projects `decktalk init --example` writes, such as a dialogue between two voices and a deck that moves.
+[Examples](https://docs.decktalk.ai/examples) lists the finished projects that `decktalk init --example` writes.
 
 ### Using DeckTalk with an agent
 
@@ -83,9 +83,9 @@ Rehearse with decktalk build --no-spend, show me the storyboard,
 and ask me before any run that spends money.
 ```
 
-`decktalk --help` and `decktalk schema` print the whole command line. Every command prints one JSON object under `--json`, and `--events` streams progress as JSON lines. [AGENTS.md](https://docs.decktalk.ai/agents/agents-md) names the calls an agent starts with, and the [CLI reference](https://docs.decktalk.ai/reference/cli#exit-codes) lists the exit codes.
+`decktalk --help` and `decktalk schema` list every command, flag and code. Every command prints one JSON object under `--json`, and `--events` prints progress as JSON lines on stderr. [AGENTS.md](https://docs.decktalk.ai/agents/agents-md) lists the calls an agent starts with, and the [CLI reference](https://docs.decktalk.ai/reference/cli#exit-codes) lists the exit codes.
 
-Without a terminal, a build with something to buy refuses unless `--spend` or `--no-spend` is passed. An agent left alone cannot buy speech by accident. This is the whole answer from `decktalk --json build` in the starter with a voice named, which exits 2.
+With no terminal, a build that has something to buy is refused unless you pass `--spend` or `--no-spend`. An agent cannot buy speech by accident. This is what `decktalk --json build` prints in the starter once a voice id is set. It exits 2.
 
 <!-- sample: build-json-no-terminal, decktalk --json build, on a fresh decktalk init my-lesson with [voices.narrator] id set and no API key, which exits 2 -->
 ```json
@@ -105,7 +105,7 @@ Without a terminal, a build with something to buy refuses unless `--spend` or `-
 
 ### Drive it from Python
 
-The command line is the first client of a library. `decktalk.open` returns a `Project` with a method for each stage and for `build`, `check`, `status` and the other commands. Each method returns the same object its command prints, and nothing in the library prints.
+DeckTalk is also a Python library, and the command line is built on it. `decktalk.open` returns a `Project` with a method for each stage and for `build`, `check`, `status` and the other commands. Each method returns the object its command prints under `--json`. The library prints nothing.
 
 ```python
 import decktalk
@@ -119,11 +119,11 @@ for finding in result.findings:
     print(finding.code.name, finding.message, finding.location.where)
 ```
 
-A call that buys takes `spend=True` and `max_cost`. Without `spend=True` a call plays every take on disk and buys nothing. [The Python API](https://docs.decktalk.ai/reference/python-api) documents every call.
+A call buys only when you pass `spend=True`, and `max_cost` sets a ceiling on it. [The Python API](https://docs.decktalk.ai/reference/python-api) documents every call.
 
 ### What a build writes
 
-A build writes its work under `build/`, and `decktalk status` reads it back. The film lands in `build/final/` with what goes with it.
+A build writes the film and these files to `build/final/`.
 
 ```text
 my-lesson.mp4              the film
@@ -137,18 +137,18 @@ my-lesson-captioned.mp4    the film with its captions drawn in, when [output] ca
 placements.json            where every section sits in the film
 ```
 
-Voiced takes are kept in `takes/`, named by their digest. Commit that folder. Bought sounds and their ledger are kept in `score/`. [Build artifacts](https://docs.decktalk.ai/reference/artifacts) lists every path.
+Voiced takes are kept in `takes/`. Commit that folder. Bought sounds and their ledger are kept in `score/`. [Build artifacts](https://docs.decktalk.ai/reference/artifacts) lists every path.
 
 ## How it is built
 
-DeckTalk is a pipeline of six stages: `narrate`, `cue`, `record`, `score`, `assemble` and `verify`. Each stage is one command and one package. `decktalk build` runs them in order, or any span of them.
+DeckTalk runs six stages: `narrate`, `cue`, `record`, `score`, `assemble` and `verify`. Each stage is a command, and `decktalk build` runs them in order.
 
-- **The words.** The voice returns a start and an end for every word. A cue names a spoken phrase. When a sentence is rewritten, every picture after it moves with the words.
-- **The cache.** A take is named by a digest of what made it. Edit one sentence and only its turn is voiced again and its section recorded again.
-- **Recording.** Headless Chromium records each page section against its word times, one frame at a time. ffmpeg cuts one mp4 with captions and chapters beside it.
+- **The words.** The voice returns a start and an end time for every word, and a cue is a spoken phrase. When you rewrite a sentence, the pictures move with the words.
+- **The cache.** Edit one sentence and only its turn is voiced again, and only its section is recorded again.
+- **Recording.** Headless Chromium records each page section one frame at a time. ffmpeg cuts one mp4, with captions and chapters beside it.
 - **Verify.** `decktalk verify` decodes the finished film and measures every start, cut, seam and landing.
 
-[How it works](https://docs.decktalk.ai/concepts/how-it-works) walks the stages, and [ARCHITECTURE.md](https://github.com/jacobcbeaudin/decktalk/blob/main/ARCHITECTURE.md) explains each decision.
+[How it works](https://docs.decktalk.ai/concepts/how-it-works) describes the stages, and [ARCHITECTURE.md](https://github.com/jacobcbeaudin/decktalk/blob/main/ARCHITECTURE.md) explains each decision.
 
 <!-- x-release-please-start-version -->
 
@@ -169,8 +169,8 @@ Measured on macOS 26.6.2 arm64 (Apple M5 Pro) with DeckTalk 0.6.0rc1 and placeho
 ## Requirements and costs
 
 - **Software.** DeckTalk runs on Linux, macOS and Windows with Python 3.12 or later. The first build downloads Chromium and ffmpeg.
-- **Accounts.** A build that does not spend needs no account. A voiced build needs an ElevenLabs API key and a voice id, and DeckTalk never prints the key.
-- **Cost.** Two things cost money: voiced narration, at your own ElevenLabs rate per character, and a generated score, priced per minute of audio. A turn whose text and voice have not changed is not voiced again.
+- **Accounts.** A build with `--no-spend` needs no account. A voiced build needs an ElevenLabs API key and a voice id. DeckTalk never prints the key.
+- **Cost.** Voiced narration costs your ElevenLabs rate per character, and a generated score is priced per minute of audio. Nothing else costs money. A turn whose text and voice have not changed is not voiced again.
 
 [Requirements and costs](https://docs.decktalk.ai/requirements) lists every download and every command that costs money.
 
@@ -178,7 +178,7 @@ Measured on macOS 26.6.2 arm64 (Apple M5 Pro) with DeckTalk 0.6.0rc1 and placeho
 
 The docs are at [docs.decktalk.ai](https://docs.decktalk.ai), and agents can read them whole at [llms.txt](https://docs.decktalk.ai/llms.txt).
 
-- [Cues](https://docs.decktalk.ai/concepts/cues) explains how a phrase becomes a second.
+- [Cues](https://docs.decktalk.ai/concepts/cues) explains how a phrase becomes a time.
 - [Sound](https://docs.decktalk.ai/concepts/sound) adds music, an ambience bed and effects on a cue.
 - [The CLI reference](https://docs.decktalk.ai/reference/cli) lists every command and flag.
 - [Configuration](https://docs.decktalk.ai/reference/configuration) lists every setting with its range and default.
@@ -187,7 +187,7 @@ The docs are at [docs.decktalk.ai](https://docs.decktalk.ai), and agents can rea
 
 ## Status and support
 
-DeckTalk is alpha, and a minor release can still break things. One person maintains it. CI runs every check on Linux. The browser, media, end-to-end, platform and wheel checks run on macOS and Windows too. Every release is published from CI by trusted publishing, and every file on PyPI carries a provenance attestation.
+DeckTalk is alpha, and a minor release can still break things. One person maintains it. CI runs every check on Linux, and the browser, media, end-to-end, platform and wheel checks on macOS and Windows too. Every release is published from CI by trusted publishing, and every file on PyPI has a provenance attestation.
 
 - Report bugs and ask questions in [Issues](https://github.com/jacobcbeaudin/decktalk/issues).
 - Report a vulnerability privately, as [SECURITY.md](https://github.com/jacobcbeaudin/decktalk/blob/main/SECURITY.md) explains.

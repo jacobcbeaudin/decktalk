@@ -1,18 +1,17 @@
 ---
 title: Agent skills
-description: The six packaged skills that carry the craft a command line cannot teach, where decktalk init puts them, and which folder each coding agent reads.
+description: The six packaged skills, where decktalk init writes them, and which folder each coding agent reads.
 ---
 
 DeckTalk ships six agent skills. A skill is a folder with a `SKILL.md` file in the Agent Skills open
 format. A coding agent loads it when a task matches its description.
 
-`decktalk --help` and `decktalk schema` print every flag, default and code, and a skill repeats
-none of them. The skills hold craft: writing for the ear, spoken symbols, cue phrases, slide patterns, reading a finding and the
-scope of a revision. The repository's tests refuse a skill that spells a command line or a flag, or
-that names a vendor, a model or a harness.
+The skills teach writing and design: writing for the ear, spoken symbols, cue phrases, slide
+patterns, reading a finding and the scope of a revision. They repeat no flag, default or code,
+because `decktalk --help` and `decktalk schema` print those. The repository's tests refuse a skill
+that spells a command line or a flag, or that names a vendor, a model or a harness.
 
-The skills live inside the Python package. A project gets the skills that match the CLI that wrote
-it.
+The skills are packaged with DeckTalk, and `decktalk init` writes the ones its own version ships.
 
 ## The six skills
 
@@ -29,25 +28,25 @@ it.
 | `decktalk-revise` | someone says a demo, tutorial, explainer or lesson is out of date, asks for this week's update, or names a release that changed what the film claims. | The fewest edits, a rebuild of the changed sections alone, and a note saying what changed and what it cost. |
 {/* skills:end */}
 
-Each skill ends with a hand-off section that names the sibling skill for a different job.
+Each skill ends with a hand-off section that says which skill does the next job.
 
 ## What the skills will not do on their own
 
-- A voiced run stops and asks. `decktalk-build` names every section the run would voice and why, the
-  total, and the price the estimate is based on. Then it waits for an answer. When nobody can
-  answer, it runs only what spends nothing.
+- `decktalk-build` asks before a voiced run. It lists every section the run would voice and why,
+  the total, and the price the estimate is based on, and then it waits. When nobody can answer, it
+  runs only what spends nothing.
 - No skill passes a flag that hides a finding, forces a run past a refusal or discards a voiced
   take.
 - No skill changes the voice, the model or a voice setting without an answer. Each of those
   re-voices every section that uses it.
-- No skill buys music or an effect without an answer of its own.
+- No skill buys music or an effect without a separate answer.
 - `decktalk-fix` reads the findings from the JSON, fixes the cause, and stops after three tries
   with a report.
 - No skill reports a film as done while an error stands.
-- On an error the agent stops and tells you. An error means DeckTalk itself could not run.
+- On an error the agent stops and tells you. An error means DeckTalk could not run.
 
 The skill format has no portable field that stops a model from starting a skill on its own. These
-guards live in the skill text and in the CLI.
+rules are in the skill text, and the CLI enforces the spend rule.
 [The skills contract](/decisions/the-skills-contract) gives the reasoning.
 
 ## The two folders
@@ -56,32 +55,36 @@ guards live in the skill text and in the CLI.
 
 | Path | What it is |
 |---|---|
-| `.agents/skills/decktalk-<name>/SKILL.md` | The skills themselves, in the folder the Agent Skills format names for sharing between clients. |
+| `.agents/skills/decktalk-<name>/SKILL.md` | The skills themselves, in the folder the Agent Skills format uses for sharing between clients. |
 | `.claude/skills` | A relative link to `.agents/skills`. Claude Code reads its own folder and not the generic one. |
 
 Where a link cannot be made, usually on Windows without the privilege for one, `init` writes a copy.
-The copy has to be written again when the skills change.
+Copy the folder again when the skills change.
 
 Do not commit a second copy of a skill under another name. Several harnesses read both folders and
-would have to guess which copy to load.
+would find the skill twice.
 
 ## Leaving the skills out
 
-`decktalk init DIR --no-skills` writes neither folder. The project still builds. `decktalk init
---json` reports the choice in `skills_written`.
+`decktalk init DIR --no-skills` writes neither folder. The project still builds.
+`decktalk init --json` reports the choice in `skills_written`.
 
 ## Getting newer skills into a project
 
-Nothing upgrades in place. `decktalk init` refuses a directory that already holds files, with the
-error code `APPROVAL`. `--overwrite` is not a way to refresh the skills alone: it replaces
-`script.md`, `cues.json`, `decktalk.toml` and the deck, and leaves only `AGENTS.md` untouched.
+No command updates the skills of an existing project. `decktalk init` refuses a directory that
+holds files, with the error code `APPROVAL`. `--overwrite` writes the skills again, and it also
+replaces `script.md`, `cues.json`, `decktalk.toml` and the deck.
 
-To take newer skills, install the newer DeckTalk, write a fresh project in an empty directory and
-copy `.agents/skills/` across.
+To take newer skills and keep your files:
+
+1. Install the newer DeckTalk.
+2. Run `decktalk init` on an empty directory.
+3. Copy its `.agents/skills/` over the project's.
 
 ## Which harness reads which folder
 
-Each harness below loads a `SKILL.md` natively. The folders are the ones it documents for a project.
+Each harness below loads a `SKILL.md` itself. The folders are the ones its documentation lists for
+a project.
 
 | Harness | Project folders it reads |
 |---|---|
@@ -98,17 +101,18 @@ Each harness below loads a `SKILL.md` natively. The folders are the ones it docu
 The two folders `init` writes reach every harness in the table.
 
 <Warning>
-  One harness is tested here and the rest are documented as untested. If a skill misfires on
-  another harness, open an issue that names the harness and its version.
+  The skills are tested on one harness. The folders for the others come from their documentation
+  and are untested. If a skill does not load on another harness, or starts at the wrong time, open
+  an issue. Give the harness and its version.
 </Warning>
 
 ## The other agent surfaces
 
-- [AGENTS.md](/agents/agents-md) is the short file `decktalk init` writes. It names the four calls
-  that tell an agent everything.
-- [The JSON contract](/agents/json) is what an agent reads back after every command.
+- [AGENTS.md](/agents/agents-md) is the short file `decktalk init` writes. It lists the calls that
+  print the command line, the settings and the state of a project.
+- [The JSON contract](/agents/json) is what an agent reads after every command.
 - [`llms.txt`](https://docs.decktalk.ai/llms.txt) indexes every page on this site.
-  [`llms-full.txt`](https://docs.decktalk.ai/llms-full.txt) is the whole site as one file. Hand
+  [`llms-full.txt`](https://docs.decktalk.ai/llms-full.txt) is the whole site as one file. Give
   either to an agent that can fetch a URL.
 
-DeckTalk ships no MCP server. The CLI with `--json` and its exit codes is the machine interface.
+DeckTalk ships no MCP server. An agent runs the CLI with `--json`.

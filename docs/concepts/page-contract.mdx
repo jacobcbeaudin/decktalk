@@ -3,43 +3,35 @@ title: The page contract
 description: Learn the four moments an element declares, the cue id that joins a page to cues.json, and every attribute a deck page may write.
 ---
 
-The page contract is the whole vocabulary a deck page may write. An element on a slide has four
-moments, and each moment names a cue. An element that travels for longer declares a motion, which
-names two cues. Every other attribute says how a moment looks or what it means. No second is ever
-written on the page, because `cues.json` owns every second.
+The page contract is the set of attributes a deck page may write. An element on a slide has four
+moments, and each moment is tied to a cue. An element that travels for longer declares a motion
+between two cues. The other attributes say how a moment looks or what it means. A page never
+contains a time. `cues.json` gives every cue its second.
 
-- `decktalk-runtime.js` implements the contract. [Runtime](/reference/runtime) says how a page loads
-  it, and [Write a page by hand](/guides/page-by-hand) builds a page on it from an empty file.
-- A scene is markup: a `[data-scene]` wrapper holding one `<template data-slide>` per slide. A page
-  needs no JavaScript of its own.
-- The runtime adds the stage element, the slide transitions and the reveal effects. Each rule of its
-  own sits inside `:where()`, and one rule of yours wins.
-- The page is laid out on a canvas of the project's frame shape.
-  [CSS hooks](/reference/runtime#css-hooks) gives its size and the properties a stylesheet reads.
-- To write your first page, follow [Your first deck](/guides/first-deck).
+A scene is markup: a `[data-scene]` wrapper with one `<template data-slide>` per slide. A page needs
+no JavaScript of its own. `decktalk-runtime.js` implements the contract, and
+[Runtime](/reference/runtime) is its reference.
 
 ## The four moments
 
-An element declares up to four moments. Each attribute's value is a cue name, never a number.
+An element declares up to four moments. The value of each attribute is a cue name.
 
 | Moment | What happens | How long it plays |
 |---|---|---|
-| `data-in` | The element arrives. | The entrance `data-in-style` names, or the length `data-in-seconds` gives it. |
-| `data-back` | The element steps back, dimmed to 45 percent and still readable. | 0.28 seconds. |
+| `data-in` | The element arrives. | The length of its `data-in-style`, or `data-in-seconds`. |
+| `data-back` | The element steps back. It is dimmed to 45 percent and still readable. | 0.28 seconds. |
 | `data-front` | The element returns to full strength. | 0.2 seconds. |
-| `data-out` | The element leaves. | The exit `data-out-style` names, 0.2 seconds either way. |
+| `data-out` | The element leaves. | 0.2 seconds, for either `data-out-style`. |
 
-They play in that order: in, back, front, out. The order is read from the cues the slide declares.
-An exit declared at or before its own entrance never plays, and earns
+An exit declared at or before its own entrance never plays, and raises
 [`PAGE_MOMENT_ORDER`](/reference/findings#PAGE_MOMENT_ORDER).
 
-`data-back` and `data-front` direct attention. Use them when one thing has to recede while another is
-read. The page then never removes something and brings it back.
+Use `data-back` and `data-front` when one thing has to recede while another is read.
 
 ## The cue id
 
-The runtime qualifies each cue name with its slide id. The result is the
-[cue id](/concepts/cues#the-cue-id) that `cues.json` carries. Here it is `4.1:expand`.
+The runtime puts the slide id in front of each cue name. The result is the
+[cue id](/concepts/cues#the-cue-id) that `cues.json` uses. Here it is `4.1:expand`.
 
 ```html deck/index.html
 <div data-scene="4" data-name="The listing">
@@ -56,75 +48,74 @@ Every attribute is written on one of these subjects.
 | Subject | What it is |
 |---|---|
 | element | Anything inside a slide that declares a moment, a description or an effect. |
-| container | An element whose children are the thing that arrives. `data-stagger` and `data-spotlight` are written on it. |
-| scene | The `[data-scene]` wrapper a section names. It holds the slides. |
-| slide | One `<template data-slide>` of a scene. It is what mounts. |
+| container | An element whose children arrive. `data-stagger` and `data-spotlight` are written on it. |
+| scene | The `[data-scene]` wrapper that a section's `scene` key refers to. It contains the slides. |
+| slide | One `<template data-slide>` of a scene. The runtime mounts it. |
 
 ## Every attribute
 
-This table is the whole contract. Read its columns this way.
-
-- `Value` gives the closed word set where a row has one, or the kind of value the row takes.
-- `Default` marks a row that may be written bare. `data-words` alone is `data-words="highlight"`.
-- `Range` is in seconds. A value outside it, or off its step, earns
+- `Value` is the closed word set, or the kind of value the attribute takes.
+- `Default` is the value an attribute written bare takes. `data-words` alone is
+  `data-words="highlight"`.
+- `Range` is in seconds. A value outside it, or off its step, raises
   [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE).
-- `Span` is the seconds of motion the row puts between its own cue and the next one. A `0` row never
-  moves a pixel. `from the page` is a span read off the page or off a closed word set.
+- `Span` is the seconds of motion the attribute adds after its cue. `from the page` means the span
+  depends on another attribute or on the page's stylesheet.
+- `Code` is the finding the attribute can raise.
 
 | Attribute | Subject | Value | Default | Range | Span | Code | Meaning |
 |---|---|---|---|---|---|---|---|
 | `data-in` | element, container | a local cue name |  |  | from the page | [`PAGE_MOMENT_UNKNOWN`](/reference/findings#PAGE_MOMENT_UNKNOWN) | The element arrives at this cue. |
-| `data-describe` | element, slide | a description |  |  | 0 | none | The subject of the reveal, which the runtime gives a verb per moment. An empty description means decorative. |
+| `data-describe` | element, slide | a description |  |  | 0 | none | What the reveal shows. The runtime adds a verb for each moment. An empty description marks a decorative element. |
 | `data-tex` | element | TeX source |  |  | 0 | [`PAGE_KATEX_ERROR`](/reference/findings#PAGE_KATEX_ERROR) | Typeset with KaTeX, with the element's own text as the readable fallback. |
-| `data-tex-display` | element | written bare |  |  | 0 | [`PAGE_KATEX_ERROR`](/reference/findings#PAGE_KATEX_ERROR) | Typeset the TeX as a display equation on its own line rather than inline. |
+| `data-tex-display` | element | written bare |  |  | 0 | [`PAGE_KATEX_ERROR`](/reference/findings#PAGE_KATEX_ERROR) | Typeset the TeX as a display equation on its own line. |
 | `data-in-style` | element, container | `rise`, `settle`, `fade`, `pop`, `draw`, `cut` | `rise` |  | from the page | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How the element arrives. Each word declares its own span. |
-| `data-back` | element, container | a local cue name |  |  | 0.28 | [`PAGE_MOMENT_UNKNOWN`](/reference/findings#PAGE_MOMENT_UNKNOWN) | The element steps back at this cue, dimmed but still readable. |
+| `data-back` | element, container | a local cue name |  |  | 0.28 | [`PAGE_MOMENT_UNKNOWN`](/reference/findings#PAGE_MOMENT_UNKNOWN) | The element steps back at this cue. It is dimmed and still readable. |
 | `data-front` | element, container | a local cue name |  |  | 0.2 | [`PAGE_MOMENT_UNKNOWN`](/reference/findings#PAGE_MOMENT_UNKNOWN) | The element returns to full strength at this cue. |
 | `data-out` | element, container | a local cue name |  |  | from the page | [`PAGE_MOMENT_ORDER`](/reference/findings#PAGE_MOMENT_ORDER) | The element leaves at this cue. |
-| `data-words` | element | `highlight`, `appear` | `highlight` |  | 0.12 | [`PAGE_WORDS_NOT_FOUND`](/reference/findings#PAGE_WORDS_NOT_FOUND) | The line is shown word by word on the voice, matched against the section's spoken words. |
+| `data-words` | element | `highlight`, `appear` | `highlight` |  | 0.12 | [`PAGE_WORDS_NOT_FOUND`](/reference/findings#PAGE_WORDS_NOT_FOUND) | The line is shown word by word as the voice says it. Its text is matched against the section's spoken words. |
 | `data-count` | element | `last`, `first` |  |  | 0.44 | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | A number in the text counts up from zero when the element arrives. |
-| `data-class` | element, container | cue:class pairs |  |  | from the page | [`PAGE_CLASS_UNDESCRIBED`](/reference/findings#PAGE_CLASS_UNDESCRIBED) | Adds a class at a cue, written as cue:class pairs, for the page's own stylesheet. |
+| `data-class` | element, container | cue:class pairs |  |  | from the page | [`PAGE_CLASS_UNDESCRIBED`](/reference/findings#PAGE_CLASS_UNDESCRIBED) | Adds a class at a cue, written as cue:class pairs. The page's own stylesheet animates the change. |
 | `data-describe-class` | element, container | cue:description pairs |  |  | 0 | none | What each class change means, as cue:description pairs separated by a vertical bar. |
 | `data-stagger` | container | seconds |  | 0.04 to 0.2 in steps of 0.04 | from the page | [`PAGE_STAGGER_OVERRUN`](/reference/findings#PAGE_STAGGER_OVERRUN) | The container's children arrive this far apart from one cue. |
 | `data-spotlight` | container | written bare |  |  | from the page | [`PAGE_SPOTLIGHT_EMPTY`](/reference/findings#PAGE_SPOTLIGHT_EMPTY) | Each cued child comes to the front as it arrives and the ones before it step back. |
-| `data-in-seconds` | element, container | seconds |  | 0.12 to 0.44 in steps of 0.04 | from the page | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How long the entrance plays, which governs the entrance alone and never the onset. |
+| `data-in-seconds` | element, container | seconds |  | 0.12 to 0.44 in steps of 0.04 | from the page | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How long the entrance plays. It does not change when the entrance starts. |
 | `data-out-style` | element, container | `fade`, `fall` | `fade` |  | 0.2 | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How the element leaves. |
-| `data-swaps` | element | written bare |  |  | from the page | [`PAGE_SWAP_AMBIGUOUS`](/reference/findings#PAGE_SWAP_AMBIGUOUS) | The element takes the place of whatever leaves on its own arrival cue, in a held swap. |
-| `data-describe-out` | element | a description |  |  | 0 | none | Overrides the departure sentence when leaving means something of its own. |
-| `data-motion` | element | an `@keyframes` name |  |  | 0 | [`PAGE_MOTION_UNDECLARED`](/reference/findings#PAGE_MOTION_UNDECLARED) | The element moves through these `@keyframes` from one cue to another, masked from every reveal check and landing on its cues. |
+| `data-swaps` | element | written bare |  |  | from the page | [`PAGE_SWAP_AMBIGUOUS`](/reference/findings#PAGE_SWAP_AMBIGUOUS) | The element replaces the one that leaves on its arrival cue. The leaving element stays until this one has arrived. |
+| `data-describe-out` | element | a description |  |  | 0 | none | Replaces the transcript sentence for the departure. |
+| `data-motion` | element | an `@keyframes` name |  |  | 0 | [`PAGE_MOTION_UNDECLARED`](/reference/findings#PAGE_MOTION_UNDECLARED) | The element moves through these `@keyframes` from one cue to another. Verify masks it from every reveal and measures its landings. |
 | `data-motion-from` | element | a local cue name |  |  | 0 | [`PAGE_MOTION_CUE_UNKNOWN`](/reference/findings#PAGE_MOTION_CUE_UNKNOWN) | The motion departs at this cue. |
-| `data-motion-to` | element | a local cue name |  |  | 0 | [`PAGE_MOTION_CUE_UNKNOWN`](/reference/findings#PAGE_MOTION_CUE_UNKNOWN) | The motion arrives at this cue, so its length is the two cues' seconds apart. |
-| `data-motion-ease` | element | `firm`, `glide`, `settle`, `spring` | `firm` |  | 0 | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How the motion moves. Settle and spring ease to rest, so their arrival cue must opt out of verify. |
-| `data-loop` | element | an `@keyframes` name |  |  | 0 | [`PAGE_MOTION_UNDECLARED`](/reference/findings#PAGE_MOTION_UNDECLARED) | The element turns through these `@keyframes` for as long as its slide is on screen, masked and never a landing. |
+| `data-motion-to` | element | a local cue name |  |  | 0 | [`PAGE_MOTION_CUE_UNKNOWN`](/reference/findings#PAGE_MOTION_CUE_UNKNOWN) | The motion arrives at this cue. Its length is the time between the two cues. |
+| `data-motion-ease` | element | `firm`, `glide`, `settle`, `spring` | `firm` |  | 0 | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How the motion moves. `settle` and `spring` ease to rest, and their arrival cue must be marked `"verify": false`. |
+| `data-loop` | element | an `@keyframes` name |  |  | 0 | [`PAGE_MOTION_UNDECLARED`](/reference/findings#PAGE_MOTION_UNDECLARED) | The element turns through these `@keyframes` while its slide is on screen. Verify masks it and measures no landing. |
 | `data-loop-seconds` | element | seconds | `1` | 0.2 to 60 in steps of 0.04 | 0 | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How long one turn of the loop takes. |
-| `data-scene` | scene | an id |  |  | 0 | [`PAGE_SCENE_EMPTY`](/reference/findings#PAGE_SCENE_EMPTY) | Declares the scene a section names, on the wrapper that holds its slides. |
+| `data-scene` | scene | an id |  |  | 0 | [`PAGE_SCENE_EMPTY`](/reference/findings#PAGE_SCENE_EMPTY) | Declares a scene on the wrapper around its slides. A section's `scene` key refers to this id. |
 | `data-name` | scene | a description |  |  | 0 | none | The scene's name in the index and in the catalog. |
 | `data-slide` | slide | an id |  |  | 0 | [`PAGE_SLIDE_NO_ID`](/reference/findings#PAGE_SLIDE_NO_ID) | Declares a slide on a template. Its id qualifies every moment written inside it. |
 | `data-preview-seconds` | slide | seconds | `8` | 1 to 60 in steps of 1 | 0 | none | How long the preview rests on this slide. No recording reads it. |
-| `data-owns` | slide | cue names |  |  | 0 | [`PAGE_CUE_UNKNOWN`](/reference/findings#PAGE_CUE_UNKNOWN) | Cue names only a handler serves, which no moment attribute mentions. |
+| `data-owns` | slide | cue names |  |  | 0 | [`PAGE_CUE_UNKNOWN`](/reference/findings#PAGE_CUE_UNKNOWN) | Cue names that only a handler uses and no moment attribute mentions. |
 | `data-enter` | slide | `crossfade`, `cut` | `crossfade` |  | 0.24 | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How this slide replaces the one before it. |
 
-A `data-` attribute missing from this table earns
-[`PAGE_ATTR_UNKNOWN`](/reference/findings#PAGE_ATTR_UNKNOWN) before a pixel is drawn.
+A `data-` attribute that is not in this table raises
+[`PAGE_ATTR_UNKNOWN`](/reference/findings#PAGE_ATTR_UNKNOWN).
 
-`decktalk schema page` prints the same table as JSON. It adds each word set with its lengths, the
-`query` keys, the `t0_signal` value, `measurable_span_seconds` and `slowest_fps`. The table and the
-schema are written from one registry.
+The rows with no code are descriptions a person wrote and the preview length. Their values change
+no check.
+
+`decktalk schema page` prints the same table as JSON, with the length of every effect word and the
+query keys.
 
 ```console
 decktalk schema page
 ```
 
-A row whose Code column says none carries text a person wrote, or a preview length nothing records.
-No value of it can change a judgement.
-
 ## How long a moment may move
 
-`MEASURABLE_SPAN_SECONDS` is 0.5 seconds. An effect still playing half a second after its cue covers
-the frames the next cue is read from. Its own cue then cannot be measured, and no span a page can
-declare may reach that ceiling. [Verify](/reference/verify) says how a cue is measured.
+A cue is measured from the frames just after it. An effect that is still playing 0.5 seconds after
+its cue cannot be measured, and it covers the frames the next cue is read from. No span a page
+declares may reach that ceiling. [Verify](/reference/verify) describes the measurement.
 
-| Word set | Lengths |
+| Word set | Lengths in seconds |
 |---|---|
 | Entrances, `data-in-style` | `rise` 0.32, `settle` 0.28, `fade` 0.24, `pop` 0.2, `draw` 0.44, `cut` 0 |
 | Exits, `data-out-style` | `fade` 0.2, `fall` 0.2 |
@@ -133,124 +124,112 @@ declare may reach that ceiling. [Verify](/reference/verify) says how a cue is me
 | Counts, `data-count` | `last` 0.44, `first` 0.44 |
 | Attention, `data-back` and `data-front` | `back` 0.28, `front` 0.2 |
 
-`data-in-seconds` runs from 0.12 to 0.44 in steps of 0.04. That is three to eleven frames at 25
-frames a second, the slowest rate a film is recorded at. `data-stagger` runs from 0.04 to 0.2 in the
-same steps, one to five frames.
+`data-in-seconds` runs from 0.12 to 0.44 in steps of 0.04. `data-stagger` runs from 0.04 to 0.2 in
+the same steps. One step is one frame at 25 frames a second, the slowest rate a film is recorded at.
 
-A staggered container's total is exact arithmetic, and that is why its overrun is an error. The last
-child starts one step per earlier child after the cue, and then plays its own entrance.
+A staggered container's last child starts one step per earlier child after the cue, and then plays
+its own entrance.
 
 ```text
 total = data-stagger * (children - 1) + the entrance
 ```
 
-| Container | Total | Verdict |
-|---|---|---|
-| Six children at `data-stagger="0.08"`, the default `rise` | `0.08 * 5 + 0.32`, 0.72 seconds | [`PAGE_STAGGER_OVERRUN`](/reference/findings#PAGE_STAGGER_OVERRUN) |
-| Four children at `0.08`, `rise` | 0.56 seconds | `PAGE_STAGGER_OVERRUN` |
-| Four children at `0.04`, `pop` | 0.32 seconds | Clean |
+Four children at `data-stagger="0.04"` with `pop` total 0.32 seconds and pass. Four children at
+`0.08` with the default `rise` total 0.56 seconds and raise
+[`PAGE_STAGGER_OVERRUN`](/reference/findings#PAGE_STAGGER_OVERRUN).
 
-A container that staggers no children earns
+A container with `data-stagger` and no children raises
 [`PAGE_STAGGER_EMPTY`](/reference/findings#PAGE_STAGGER_EMPTY). A `data-spotlight` container with no
-child that declares `data-in` earns [`PAGE_SPOTLIGHT_EMPTY`](/reference/findings#PAGE_SPOTLIGHT_EMPTY).
+child that declares `data-in` raises [`PAGE_SPOTLIGHT_EMPTY`](/reference/findings#PAGE_SPOTLIGHT_EMPTY).
 
-`motion.scale` multiplies every declared span and every duration in the deck. A scale above 1 slows
-motion down. Each scaled span is clamped one frame under the ceiling, and no setting can scale a
-project's cues out of measurement. A motion still playing at the frame the next cue is read from
-earns [`PAGE_MOTION_OVERRUN`](/reference/findings#PAGE_MOTION_OVERRUN).
+`motion.scale` multiplies every span in the deck, and a scale above 1 slows motion down. The runtime
+never plays a scaled span for longer than 0.46 seconds. `check` judges the scaled span before that
+limit is applied. A span at or past the ceiling raises
+[`PAGE_MOTION_OVERRUN`](/reference/findings#PAGE_MOTION_OVERRUN).
 
-A `data-class` change is the one span the contract cannot bound in advance. Its length belongs to
-your own stylesheet, and the runtime measures it off a laid-out element.
-[Reduced motion](/reference/runtime#reduced-motion) says what that stylesheet owes a reduced render.
+The length of a `data-class` change comes from your own stylesheet, and the runtime measures it on a
+laid-out element. [Reduced motion](/reference/runtime#reduced-motion) says what that stylesheet has
+to do under a reduced render.
 
 ## Motion
 
-A moment is a reveal of at most 0.46 seconds, measured as one step in the picture at its cue. A
-**motion** may run for any length. It is declared on the element it moves, and its length is the
-seconds between its departure cue and its arrival cue. No length is written in the markup, and a line
-voiced again times the motion again.
+A moment lasts 0.46 seconds at most. A **motion** may run for any length. It is declared on the
+element it moves, and its length is the time between its departure cue and its arrival cue. If the
+line is voiced again and the cues move, the motion's length changes with them.
 
 ```html deck/index.html
 <div class="packet" data-motion="travel" data-motion-from="go" data-motion-to="now" data-describe=""></div>
 ```
 
-`data-motion` names the `@keyframes` the element moves through. `data-motion-from` and
-`data-motion-to` are cue names local to the slide, and they join the slide's cues as a moment's do.
-`data-motion-ease` picks one of [the four eases](/guides/motion#the-four-eases).
+`data-motion` is the name of the `@keyframes` the element moves through. `data-motion-from` and
+`data-motion-to` are cue names on the same slide. `data-motion-ease` picks one of
+[the four eases](/guides/motion#the-four-eases).
 
-A loop, a script motion and a frame hook's region are declared too.
-[Things that move](/guides/motion) shows each of them in a working deck.
+[Things that move](/guides/motion) also covers loops, motions drawn from script and frame hooks.
 
 ### Undeclared motion is refused
 
-Verify reads a reveal as a rise in how much of the frame changed. Anything else moving at the same
-time rises with it, and an undeclared animation makes a cue read early or spoils a control span.
-Anything that still moves 0.46 seconds after it starts, outside a declared motion, loop or region,
-earns [`PAGE_MOTION_UNDECLARED`](/reference/findings#PAGE_MOTION_UNDECLARED).
+Verify finds a reveal by how much of the frame changes at its cue. Anything else that moves at the
+same time is counted with it. An animation that runs for more than 0.46 seconds outside a declared
+motion, loop or region therefore raises
+[`PAGE_MOTION_UNDECLARED`](/reference/findings#PAGE_MOTION_UNDECLARED).
 
-Two commands hold the rule.
-
-- `check` reads the computed style of every element of every slide on the index page. It names a
-  long or endless CSS animation before a frame is recorded.
-- `record` meets every animation as the stepped clock first sees it, and names one a script starts.
-
-A frame hook with no region is undeclared from the call that registers it.
+- `check` reads the computed style of every element on every slide. It reports a long or endless CSS
+  animation before anything is recorded.
+- `record` reports an animation that a script starts.
+- A frame hook with no region is reported when it is registered.
 
 A script can also change the picture in one step with no animation, such as a `setTimeout` that
-shows an element. Verify reads that as a reveal nobody cued, or a mask hides it. The recorder
-therefore watches what the page changes between two frames, outside every cue, frame hook and
-animation the runtime ran. A visible change inside no declared motion, loop or region earns
-[`PAGE_CHANGE_UNDECLARED`](/reference/findings#PAGE_CHANGE_UNDECLARED). Make the change in a cue's
-handler, draw it from a frame hook with a region, or declare it as a motion.
+shows an element. The recorder compares what the page changed between two frames with what the
+runtime itself did. A visible change outside every cue, frame hook, declared motion, loop and region
+raises [`PAGE_CHANGE_UNDECLARED`](/reference/findings#PAGE_CHANGE_UNDECLARED). Make the change in a
+cue's handler, draw it from a frame hook with a region, or declare it as a motion.
 
-A `<video>` or an `<audio>` element earns
-[`PAGE_REALTIME_MEDIA`](/reference/findings#PAGE_REALTIME_MEDIA). It plays at its own rate and not on
-the stepped clock. Footage plays in a clip section, and a picture another program draws plays in a
-render section.
+A `<video>` or an `<audio>` element raises
+[`PAGE_REALTIME_MEDIA`](/reference/findings#PAGE_REALTIME_MEDIA), because it plays at its own rate.
+Put footage in a clip section, and a picture another program draws in a render section.
 
 ### The lane report
 
-While the recorder steps a section, the runtime samples every declared motion, loop and region on
-each frame. It keeps one **lane** for each. The recording log carries the lanes as
-`recording.report.motions`, and verify masks and measures from them.
+While a section records, the runtime samples every declared motion, loop and region on each frame.
+The samples for one of them are a **lane**. The recording log lists the lanes as
+`recording.report.motions`, and verify uses them to mask and to measure.
 
-| Field | What it holds |
+| Field | What it is |
 |---|---|
-| `id` | The lane's own name, such as `motion-1`, which no cue shares. |
+| `id` | The lane's own id, such as `motion-1`. No cue has the same id. |
 | `kind` | `motion`, `loop` or `region`. |
-| `box` | The union of every box the element filled on every frame it was alive, in the recording's pixels, or null when it was never seen. |
-| `size` | The element's own width and height, which is the area a landing is measured against. |
-| `departs` and `arrives` | The first and the last second the lane was alive on the section clock. |
-| `landings` | Each cue a motion lands on, as its cue id, `depart` or `arrive`, and the second the cue was due. A loop and a region have none. |
+| `box` | The union of the boxes the element filled on every frame, in the recording's pixels. It is null when the element was never seen. |
+| `size` | The element's own width and height. A landing is measured against this area. |
+| `departs` and `arrives` | The first and the last second the lane moved, on the section clock. |
+| `landings` | Each cue a motion lands on: its cue id, `depart` or `arrive`, and the second the cue was due. A loop and a region have none. |
 
-A render section's command writes its lanes in this same shape. [Verify](/reference/verify#motions)
-says how a cue is measured with the lanes masked, and how each landing is measured on its own lane.
+A render section's command writes its lanes in the same shape. [Verify](/reference/verify#motions)
+describes how the lanes are masked and how each landing is measured.
 
 ## Cue ownership
 
-Ownership is declared and never inferred. A slide owns exactly the cues it names:
+A slide owns the cues it declares:
 
-1. Every moment attribute written on an element inside its template, qualified with the slide's id.
-2. Every moment named on the left of a `data-class` pair, qualified the same way.
-3. Every cue name in the slide's `data-owns`, which is for a cue that only a handler serves.
-4. Every key of a slide's own `on` object, for a slide a script declares.
-5. Every cue a motion written in its markup departs or arrives on.
+1. Every moment attribute on an element inside its template.
+2. Every cue on the left of a `data-class` pair.
+3. Every cue name in the slide's `data-owns`, which is for a cue that only a handler uses.
+4. Every key of the `on` object of a slide declared in script.
+5. Every cue a motion in its markup departs or arrives on.
 
-No prefix rule applies, and a cue id may carry any characters an author likes. Two templates claiming
-one slide id would give every moment inside either of them two owners. That earns
+Each is qualified with the slide's id. A cue id may contain any characters, and no rule is read from
+its prefix. Two templates with one slide id raise
 [`PAGE_SLIDE_DOUBLED`](/reference/findings#PAGE_SLIDE_DOUBLED).
 
-In record mode, ownership decides when each slide mounts.
+In a recording, ownership decides when each slide mounts.
 
-- A slide mounts at the earliest cue time it owns.
-- The first slide to mount is on the stage before the recorder's first step. No frame of a recording
-  is drawn on an empty stage.
-- An element that arrives on a cue due at the section's start arrives as a cut, as the first slide
-  does. An entrance draws nothing on its cue's own frame, and the section's start has no frame before
-  it to begin on.
-- A slide that owns no cue in `?cues=` never mounts, and earns
+- A slide mounts at the earliest cue it owns.
+- The first slide to mount is on the stage before the first frame.
+- An element whose cue is due at the section's start is there from the first frame, with no
+  entrance.
+- A slide that owns no cue in `?cues=` never mounts, and raises
   [`PAGE_SLIDE_UNUSED`](/reference/findings#PAGE_SLIDE_UNUSED).
-- A cue that no slide of the playing scene owns, and that no handler serves, earns
+- A cue that no slide of the scene owns and no handler is registered for raises
   [`PAGE_NO_OWNER`](/reference/findings#PAGE_NO_OWNER).
 - The last slide to mount stays until the recording ends.
 
@@ -259,52 +238,53 @@ disagree.
 
 ## When a cue fires
 
-The runtime adds the cue to `window.__decktalk.fired` and then does three things, in this order.
+The runtime adds the cue to `window.__decktalk.fired` and then does three things in order.
 
-1. Every moment on the mounted slide that names the cue plays.
-2. The mounted slide's own `on` handler for that cue name runs, if it has one.
-3. Every handler that `DeckTalk.on(id, fn)` registered for the cue id runs, in the order they were
-   registered.
+1. It plays every moment on the mounted slide that is tied to the cue.
+2. It runs the mounted slide's own `on` handler for that cue name, if the slide has one.
+3. It runs every handler that `DeckTalk.on(id, fn)` registered for the cue id, in the order they
+   were registered.
 
-Each handler is given the slide element and a context object of `id`, `at`, `frozen` and `slideId`.
-A handler finds its own elements with `slide.querySelector` and needs no global of its own.
+Each handler is given the slide element and a context object with `id`, `at`, `frozen` and
+`slideId`.
 
-A handler that throws earns [`PAGE_HANDLER_THREW`](/reference/findings#PAGE_HANDLER_THREW), or
-[`PAGE_SLIDE_HANDLER_THREW`](/reference/findings#PAGE_SLIDE_HANDLER_THREW) for a slide's own. The rest
-of the cue still runs. A cue that draws nothing and runs nothing earns
-[`PAGE_CUE_UNKNOWN`](/reference/findings#PAGE_CUE_UNKNOWN). The usual cause is a name that drifted
-between the two files.
+A handler that throws raises [`PAGE_HANDLER_THREW`](/reference/findings#PAGE_HANDLER_THREW), or
+[`PAGE_SLIDE_HANDLER_THREW`](/reference/findings#PAGE_SLIDE_HANDLER_THREW) for a slide's own. The
+rest of the cue still runs. A cue that no slide declares and no handler is registered for raises
+[`PAGE_CUE_UNKNOWN`](/reference/findings#PAGE_CUE_UNKNOWN). The usual cause is a name spelled two
+ways in the two files.
 
 ## Browser preview and recording
 
-A page holds scenes, a page section plays one scene, and the URL decides what the page is doing.
-[Modes](/reference/runtime#modes) and [the query keys](/reference/runtime#the-query-keys) give each
-mode and each key. A section's `params` may name no key outside that list.
+The URL decides whether a page lists its scenes, previews one, records one or freezes a slide.
+[Modes](/reference/runtime#modes) and [the query keys](/reference/runtime#the-query-keys) are the
+reference. A section's `params` may use no key outside that list.
 
-A preview and a recording differ in these values.
+A preview and a recording differ in three ways.
 
 | Value | In a browser preview | In a recording |
 |---|---|---|
-| The cue times | The page asks the project for the times the last `cue` run resolved, and plays the film's own timing. With no such file it fires the cues each slide declares one second apart, so a deck whose cues have never been resolved still shows its whole self. | The recorder writes them into `?cues=` from `build/cue-times.json`. |
-| `data-preview-seconds` on a slide | The preview rests on the slide for this long, or for as long as its cues need, whichever is more. | Nothing reads it. A slide mounts at the earliest cue it owns. |
-| `data-words` on an element | The line is shown whole, because a preview carries no `?words=`. | The words appear on the voice, from the `?words=` list the recorder wrote. |
+| The cue times | The page asks the project for the times the last `cue` run resolved. If there are none, it fires each slide's cues one second apart. | The recorder writes them into `?cues=` from `build/cue-times.json`. |
+| `data-preview-seconds` | With no resolved times, the preview stays on the slide for this long, or for as long as its cues need if that is longer. | Not read. A slide mounts at the earliest cue it owns. |
+| `data-words` | The line is shown whole, because a preview has no `?words=`. | The words appear on the voice, from the `?words=` list the recorder wrote. |
 
-`record`, `storyboard` and `check` open every page at `http://project.localhost/`, and answer each
-request under that origin from your project directory. Nothing is downloaded and no port is opened.
+`record`, `storyboard` and `check` open every page at `http://project.localhost/` and serve each
+request from your project directory. No port is opened and nothing is downloaded.
 
 - A page may `fetch()` a file beside it and load an ES module. Neither works from a `file://` URL.
-- A request is answered only from the directory that holds each page and from the files
-  `decktalk.toml` names, such as a clip, a music file or an effect. The script, the cues, the build
-  directory and the `.env` holding the speech key are never served.
-- A declared file is reached only by the spelling `decktalk.toml` gives it. A request that spells it
-  with other capitals is refused on every platform alike.
-- A declared directory is a place, and a file inside it is served however the page spells its name.
+- Only the directory of each page and the files `decktalk.toml` declares are served, such as a clip,
+  a music file or an effect.
+- The script, the cues file, the build directory and any file whose name starts with a dot, such as
+  `.env`, are not served.
+- A declared file is served only under the spelling `decktalk.toml` gives it, including its case.
+  This is the same on every platform.
+- A file inside a declared directory is served however the page spells its name.
 
-A page that loads an asset from another origin earns
-[`PAGE_CDN_ASSET`](/reference/findings#PAGE_CDN_ASSET), because the film would depend on a host the
-project does not own.
+A page that loads an asset from another origin raises
+[`PAGE_CDN_ASSET`](/reference/findings#PAGE_CDN_ASSET).
 
-To open a page in your own browser the same way, run `decktalk serve` and follow the URL it prints.
+To open a page in your own browser under the same rules, run `decktalk serve` and follow the URL it
+prints.
 
 ## The handshake
 
@@ -335,51 +315,41 @@ sequenceDiagram
     R->>P: read the page's one report back
 ```
 
-`deadline` is `record.page_deadline_seconds`, 15 by default. The page has that many seconds to
-answer each call before the recorder stops it.
+`deadline` is `record.page_deadline_seconds`, 15 by default. The recorder stops a page that takes
+longer than that to return from one call.
 
-With `t0=signal` in the URL, the page's section clock moves only when the recorder steps it. A
-browser preview has no `t0=signal`. Its clock starts when the page loads and plays in real time.
+With `t0=signal` in the URL, the section clock moves only when the recorder steps it. A browser
+preview has no `t0=signal`, and its clock starts when the page loads and runs in real time.
 
-A page that starts a clock of its own at load fires every cue early, by the time between load and
-the recorder's first step. Every reveal in the film then comes before its word. A page that
-animates something itself draws it from
-[`DeckTalk.frame`](/reference/runtime#the-decktalk-object), which hands it the second each frame
-shows. It names the region it draws in, as [Motion](#motion) says.
+A page that runs a clock of its own from load fires its cues early in a recording. A page that
+animates something itself must draw it from
+[`DeckTalk.frame`](/reference/runtime#the-decktalk-object) and declare the region it draws in. The
+hook is passed the second each frame shows.
 
-The recorder waits on readiness and two painted frames, and adds no fixed settle on top. Frame 0 is
-the page at second 0. [How it works](/concepts/how-it-works#why-the-cuts-are-exact) explains why
-every frame after it is the page at its own second.
+Frame 0 is the page at second 0. [How it works](/concepts/how-it-works#why-the-cuts-are-exact)
+explains why every later frame is the page at its own second.
 
-The probe reads the whole page back in one call, and the recording log keeps what it answered.
+The last call reads the page's report, and the recording log stores it.
 [One `report()` call](/reference/runtime#one-report-call) lists its fields.
-
-Every static judgement is read from the catalog and not from a scan of the markup. `data-spotlight`,
-`data-class` and `data-owns` all declare moments no text scan can see. A page that publishes no
-catalog never registered a scene, and `record` counts that as a page error of its own.
 
 ## A seamless cut
 
 `seamless = true` on a `[[section]]` says the section opens on the picture the section before it
-ended on. The cut between them should not show. The page keeps that claim itself: the runtime
-carries nothing across a cut, and a scene always starts on its own first slide. `decktalk.toml`
-refuses the key on the first section, which has no picture before it.
+ended on. The page has to make that true itself, because a scene always starts on its own first
+slide. `decktalk.toml` refuses the key on the first section.
 
-A cut that shows earns [`CUT_POP`](/reference/findings#CUT_POP). [Verify](/reference/verify) says
-how the two frames are compared, and `check` makes the same comparison from two frozen states before
-anything is recorded.
+A cut that shows raises [`CUT_POP`](/reference/findings#CUT_POP). [Verify](/reference/verify)
+describes how the two frames are compared. `check` makes the same comparison on two frozen frames
+before anything is recorded.
 
-To make a scene open on the previous scene's last picture, rebuild that picture as the new scene's
-first state.
+To make a scene open on the previous scene's last picture:
 
 1. Copy the markup of the previous scene's last slide into the new scene's first slide.
-2. Take the moment attributes off the copies. They are then there from the first frame. The first
-   slide of a played scene enters with no animation.
-3. Give the copies the same classes and the same styles. They then draw in the same place at the
-   same size.
-4. Add the new elements with their own `data-in`, and they arrive on their own words.
+2. Remove the moment attributes from the copies. They are then on screen from the first frame.
+3. Give the copies the same classes and styles, and they draw at the same place and size.
+4. Add the new elements with their own `data-in`.
 
-Leave the pair out of `[transition] dips`. A dip fades through black, and a seam that fades cannot be
+Leave the pair out of `[transition] dips`. A dip fades through black, and that cut cannot be
 seamless.
 
 ## Next

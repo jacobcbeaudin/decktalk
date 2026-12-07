@@ -3,8 +3,8 @@ title: Quickstart
 description: Install DeckTalk, build the starter film with no account, then add your own voice.
 ---
 
-Three lines take a machine that has [uv](https://docs.astral.sh/uv/) to a finished film. On Linux,
-run `decktalk install` after the first line, for Chromium's system libraries.
+These three lines build a film on a machine that has [uv](https://docs.astral.sh/uv/). On Linux,
+run `decktalk install` after the first line. It installs Chromium's system libraries.
 
 ```console
 uv tool install decktalk
@@ -12,16 +12,16 @@ decktalk init my-lesson && cd my-lesson
 decktalk build --no-spend
 ```
 
-The last line spends nothing and needs no account. It plays a placeholder wherever a take is
-missing, as [the build that does not spend](/concepts/how-it-works#the-build-that-does-not-spend)
-describes. Part 3 adds your own voice.
+The last line costs nothing and needs no account. It plays a
+[placeholder](/concepts/how-it-works#the-build-that-does-not-spend) in place of the voice. Part 3
+adds your own voice.
 
 ## Part 1: install
 
 <Steps>
   <Step title="Install the decktalk command">
-    DeckTalk is a Python package on PyPI. It needs Python 3.12 or later, and the same line installs
-    it on Linux, macOS and Windows.
+    DeckTalk is a Python package on PyPI. It needs Python 3.12 or later, and it installs the same
+    way on Linux, macOS and Windows.
 
     <Tabs>
       <Tab title="uv">
@@ -29,17 +29,15 @@ describes. Part 3 adds your own voice.
         uv tool install decktalk
         ```
 
-        uv gives DeckTalk an environment of its own and fetches a Python for it if the machine has
-        none that fits. `uv tool upgrade decktalk` updates it, and `uv tool uninstall decktalk`
-        removes it.
+        uv installs DeckTalk in its own environment, and fetches a Python if the machine has none
+        that fits. `uv tool upgrade decktalk` updates it.
       </Tab>
       <Tab title="pipx">
         ```console
         pipx install decktalk
         ```
 
-        pipx gives DeckTalk an environment of its own on the Python it runs under.
-        `pipx upgrade decktalk` updates it, and `pipx uninstall decktalk` removes it.
+        pipx installs DeckTalk in its own environment. `pipx upgrade decktalk` updates it.
       </Tab>
       <Tab title="pip">
         ```console
@@ -50,19 +48,19 @@ describes. Part 3 adds your own voice.
       </Tab>
     </Tabs>
 
-    Check the install by asking for the version.
+    Check the install.
 
     ```console
     decktalk --version
     ```
 
-    If the shell cannot find `decktalk`, the folder uv or pipx puts commands in is not on your PATH.
-    `uv tool update-shell` or `pipx ensurepath` adds it, and a new shell reads it.
+    If the shell cannot find `decktalk`, run `uv tool update-shell` or `pipx ensurepath` and open a
+    new shell.
   </Step>
 
-  <Step title="Read the machine">
-    `decktalk doctor` reports what is installed and what a run would use. This is what it prints on a
-    machine that has fetched its tools.
+  <Step title="Check the machine">
+    `decktalk doctor` reports what is installed. This is what it prints on a machine that has
+    fetched its tools.
 
     ```console
     decktalk doctor
@@ -82,12 +80,10 @@ describes. Part 3 adds your own voice.
     API key   elevenlabs ELEVENLABS_API_KEY missing
     ```
 
-    The paths, the Python and the platform are this machine's, and each version is the one DeckTalk
-    pins. All are written as `...` here. The `API key` line says the ElevenLabs key is unset, which
-    is right until part 3.
+    The versions and paths are written as `...` here. The `API key` line says the ElevenLabs key is
+    not set, which is expected until part 3.
 
-    On a machine that has never recorded, the `chromium`, `ffmpeg` and `ffprobe` rows read
-    `missing`, and each one comes with a finding.
+    On a machine that has never recorded, `doctor` adds one finding for each missing tool.
 
     {/* sample: doctor-empty-cache, DECKTALK_TOOLS_CACHE_DIR=<an empty folder> decktalk doctor, the findings under the table, which exits 1 */}
     ```text
@@ -97,17 +93,16 @@ describes. Part 3 adds your own voice.
     Found 3 findings, 3 errors.
     ```
 
-    `decktalk doctor --fix` fetches what is absent, and on a terminal `doctor` offers once to fetch
-    it.
+    `decktalk doctor --fix` fetches what is missing. On a terminal, `doctor` offers to fetch it.
   </Step>
 </Steps>
 
 ## Chromium and ffmpeg
 
-The first build fetches Chromium and ffmpeg, one time per machine. On Linux, run `decktalk install`
-once before it. [What DeckTalk downloads](/requirements#what-decktalk-downloads) gives the sizes and
-the cache paths, and [what `decktalk install` is for](/requirements#what-decktalk-install-is-for)
-says when to run it up front.
+The first build downloads Chromium and ffmpeg, once per machine.
+[What DeckTalk downloads](/requirements#what-decktalk-downloads) gives the sizes and the cache
+paths. [What `decktalk install` is for](/requirements#what-decktalk-install-is-for) says when to
+download them before the first build.
 
 ## Part 2: build the starter film
 
@@ -125,8 +120,8 @@ says when to run it up front.
     ```
 
     On a terminal, `init` asks for the name, the example and whether to write the skills.
-    `--no-input` takes every default and asks nothing. `--example NAME` writes a finished project in
-    place of the starter, and [Examples](/examples) lists them.
+    `--no-input` takes the defaults. `--example NAME` writes a finished project in place of the
+    starter, and [Examples](/examples) lists them.
 
     | File | What init wrote |
     |---|---|
@@ -134,12 +129,12 @@ says when to run it up front.
     | `decktalk.toml` | The project file. |
     | `cues.json` | The phrase each moment lands on. |
     | `deck/index.html` | The slides. |
-    | `.env.example` | Where your ElevenLabs key goes. |
+    | `.env.example` | A template for your ElevenLabs key. |
     | `AGENTS.md` | The rules for an agent. |
     | `.agents/skills/` | The [packaged skills](/agents/skills). |
 
     [Your first deck](/guides/first-deck#how-one-section-ties-four-files-together) shows how the
-    first four fit together.
+    first four work together.
   </Step>
 
   <Step title="Build it without buying">
@@ -165,25 +160,20 @@ says when to run it up front.
     Found 3 findings, 0 errors.
     ```
 
-    There is one line per stage, in run order, with the time it took. `Built` is the line to read:
-    the film, what the run spent, and what the run found.
+    Each stage prints one line with the time it took. The `Built` line gives the film, what the run
+    spent and how many findings it has.
 
-    Here the run found one [`TAKE_MISSING`](/reference/findings#TAKE_MISSING) per section, because
-    no section has a voiced take yet. Each is a warning, and the build still exits 0. Each names the
-    command that buys its take.
+    The three findings are one [`TAKE_MISSING`](/reference/findings#TAKE_MISSING) per section,
+    because no section has a voiced take yet. Each is a warning, and the build exits 0.
 
-    The two unlabelled lines say what the run left out. The starter declares no score, and the
-    loudness pass is skipped while a take is a placeholder.
+    Recording takes most of the time. [Build times](/reference/measured#build-times) gives this
+    build's time on a named machine.
 
-    Recording takes most of the time, because it steps each section one frame at a time.
-    [Build times](/reference/measured#build-times) gives this build's time on a named
-    machine.
-
-    Run the same command again. Nothing changed, and every stage keeps what it made.
+    Run the same command again. Nothing changed, so `assemble` and `verify` report `kept`.
   </Step>
 
   <Step title="Find the film">
-    The film and everything that goes with it land in `build/final/`.
+    The film and its captions, chapters and transcript are in `build/final/`.
 
     ```console
     ls build/final
@@ -201,29 +191,12 @@ says when to run it up front.
     placements.json
     ```
 
-    `my-lesson.mp4` is the film. The name comes from `[project] name` in `decktalk.toml`.
-    [Build artifacts](/reference/artifacts#build-final) says what each of the other files is.
-
-    <Tabs>
-      <Tab title="macOS">
-        ```console
-        open build/final/my-lesson.mp4
-        ```
-      </Tab>
-      <Tab title="Linux">
-        ```console
-        xdg-open build/final/my-lesson.mp4
-        ```
-      </Tab>
-      <Tab title="Windows">
-        ```console
-        start build\final\my-lesson.mp4
-        ```
-      </Tab>
-    </Tabs>
+    `my-lesson.mp4` is the film. Open it in any video player. The name comes from `[project] name`
+    in `decktalk.toml`. [Build artifacts](/reference/artifacts#build-final) describes the other
+    files.
   </Step>
 
-  <Step title="Ask what the project is holding">
+  <Step title="See what is built">
     ```console
     decktalk status
     ```
@@ -239,19 +212,15 @@ says when to run it up front.
     Film   build/final/my-lesson.mp4, 0:50 long
     ```
 
-    There is one row per section, with the scene of the page it plays. `Take` reads `voiced` once a
-    voice has spoken the section's current text. A build that does not spend writes a placeholder
-    take, and the column reads `placeholder`.
-
-    `Stale` is the column to read after an edit. It marks a section whose inputs have moved since
-    the film was cut.
+    Each row is one section. `Take` reads `voiced` once a voice has read the section's current
+    text. `Stale` reads `yes` when a section's take or recording no longer matches the project.
   </Step>
 </Steps>
 
 ## What the starter shows
 
 The starter is three sections on one page, one scene each. Every slide is markup inside a
-`<template data-slide>` element. There is no JavaScript in it to read.
+`<template data-slide>` element.
 
 | Section | Plays | What it shows |
 |---|---|---|
@@ -259,8 +228,8 @@ The starter is three sections on one page, one scene each. Every slide is markup
 | 2. How it works | `deck/index.html?scene=2` | A heading, one displayed equation typeset by KaTeX, the same average as two lines of Python, and a closing band. |
 | 3. Close | `deck/index.html?scene=3` | The idea, the line about rebuilding one part, and the end card. |
 
-`decktalk serve` serves the project on 127.0.0.1, the origin the recorder uses. The port is any free
-one unless `--port` names one, and Ctrl-C stops it.
+`decktalk serve` serves the project on 127.0.0.1 so you can open the page in a browser. It picks a
+free port unless you pass `--port`, and Ctrl-C stops it.
 
 ```console
 decktalk serve
@@ -271,8 +240,7 @@ decktalk serve
 Serving http://127.0.0.1:60949
 ```
 
-Open `deck/index.html` under that origin for the scene index. It lists every scene and every slide
-with the cues it declares.
+Open `deck/index.html` at that address. It lists every scene and every slide with its cues.
 
 <Frame caption="The starter's scene index, with every slide and the cue ids it declares.">
   <img src="/images/quickstart-index.png" alt="The starter page in index mode, headed My Lesson. Under it are Scene 1 Open, Scene 2 How it works and Scene 3 Close, each with a play link, and under each one its slides with the seconds each slide holds for and the cue ids of its cues, such as 1.1:title and 1.1:files." />
@@ -280,27 +248,13 @@ with the cues it declares.
 
 ## Part 3: add your own voice
 
-A voiced build sends each section's text to ElevenLabs and gets speech back. The voice and a
-generated score are the only parts of DeckTalk that cost money, and the starter has no score. Stop
-here if you have no account: the film you built is a complete film.
+A voiced build sends each section's text to ElevenLabs, which costs money. You need an ElevenLabs
+account for this part.
 
 <Steps>
   <Step title="Put the key in .env and the voice in decktalk.toml">
-    <Tabs>
-      <Tab title="macOS and Linux">
-        ```console
-        cp .env.example .env
-        ```
-      </Tab>
-      <Tab title="Windows">
-        ```console
-        copy .env.example .env
-        ```
-      </Tab>
-    </Tabs>
-
-    Write your key in place of `<your-elevenlabs-key>`. Write the id of the voice that reads the
-    script as `[voices.narrator] id` in `decktalk.toml`.
+    Copy `.env.example` to `.env` and put your key in place of `<your-elevenlabs-key>`. Put your
+    voice id in `decktalk.toml` as `[voices.narrator] id`.
 
     ```dotenv .env
     ELEVENLABS_API_KEY=<your-elevenlabs-key>
@@ -312,25 +266,21 @@ here if you have no account: the film you built is a complete film.
     id = "<your voice id>"
     ```
 
-    Both values come from your ElevenLabs account. The key is the credential, and DeckTalk never
-    prints it. The starter's `.gitignore` covers `.env`. The voice id is a published name, and it is
-    committed with the project. [What a voiced run needs](/requirements#what-a-voiced-run-needs) has
-    the rules for both.
+    Both values come from your ElevenLabs account. The key is a secret, and the starter's
+    `.gitignore` lists `.env`. The voice id is not a secret, and you commit it.
+    [What a voiced run needs](/requirements#what-a-voiced-run-needs) has the rules for both.
   </Step>
 
-  <Step title="Price the run before you make it">
-    `decktalk check` judges the written files and the pages, and prices the narration a voiced build
-    would buy. It calls no API.
+  <Step title="Price the run">
+    `decktalk check` checks the project and prices the narration. It buys nothing.
 
     ```console
     decktalk check --json
     ```
 
-    The `cost` object in the result is the price. `dollars` is the price at your rate, and
-    `ceiling_dollars` is the most the run can reach. The rate is
-    `[elevenlabs] dollars_per_1000_characters` in your own `decktalk.toml`.
-    [How the price is worked out](/requirements#how-the-price-is-worked-out) shows the object and
-    every field.
+    The price is the `cost` object in the result. Set `[elevenlabs] dollars_per_1000_characters` in
+    `decktalk.toml` to what your plan charges.
+    [How the price is worked out](/requirements#how-the-price-is-worked-out) explains every field.
   </Step>
 
   <Step title="Look at what you are about to buy">
@@ -343,9 +293,8 @@ here if you have no account: the film you built is a complete film.
     Wrote build/storyboard.html, 16 panels.
     ```
 
-    A storyboard freezes every slide at every cue onto one page. Open `build/storyboard.html` and
-    read the film as stills before anything is bought. A slide you fix here is fixed before anything
-    is recorded. A slide you fix after a build records its section again and buys nothing.
+    The storyboard is one page with a still of every slide at every cue. Open
+    `build/storyboard.html` and look for mistakes before you buy the voice.
   </Step>
 
   <Step title="Build with your voice">
@@ -355,8 +304,8 @@ here if you have no account: the film you built is a complete film.
     decktalk build --spend --max-cost 1
     ```
 
-    `--spend` approves the spend, and `--max-cost 1` refuses a run that could cost over one US
-    dollar. A ceiling of five cents on this project reads:
+    `--spend` approves the spend, and `--max-cost 1` refuses a run that could cost more than
+    one US dollar. With a ceiling of five cents, this project is refused:
 
     {/* sample: build-over-the-ceiling, decktalk build --spend --max-cost 0.05, on the starter with [voices.narrator] id set and no API key, which exits 2 before any request */}
     ```text
@@ -365,8 +314,8 @@ here if you have no account: the film you built is a complete film.
       docs: https://docs.decktalk.ai/reference/errors#APPROVAL
     ```
 
-    On a terminal, `decktalk build` with neither flag prints the price and asks. With no terminal it
-    refuses, and the refusal carries the price.
+    With neither `--spend` nor `--no-spend`, `decktalk build` prints the price and asks. With no
+    terminal it is refused, and the error gives the price.
 
     {/* sample: build-no-terminal, decktalk build --no-input, on the starter with [voices.narrator] id set and no API key, which exits 2 */}
     ```text
@@ -376,11 +325,10 @@ here if you have no account: the film you built is a complete film.
     ```
 
     [What spends and what does not](/requirements#what-spends-and-what-does-not) has the rules, and
-    [the ceiling](/requirements#the-ceiling) says what `--max-cost` is compared against.
+    [the ceiling](/requirements#the-ceiling) explains `--max-cost`.
 
-    The next build voices only the sections whose words or voice changed.
-    [Rebuild one section](/guides/rebuild-one-section#what-makes-a-take-stale) says what counts as a
-    change.
+    The next build voices only the turns whose text or voice changed, as
+    [Rebuild one section](/guides/rebuild-one-section#what-makes-a-take-stale) describes.
   </Step>
 </Steps>
 

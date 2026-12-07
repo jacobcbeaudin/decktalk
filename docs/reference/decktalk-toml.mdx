@@ -1,20 +1,18 @@
 ---
 title: decktalk.toml
-description: Every table of the DeckTalk project file, split into the document it owns and the settings it may also carry.
+description: Every document table of the DeckTalk project file, with its keys, its defaults and the rules a load checks.
 ---
 
-`decktalk.toml` sits in the project root, and every path in it is relative to that directory. It has
-two halves.
+`decktalk.toml` is in the project root, and every path in it is relative to that directory. It has
+two kinds of table.
 
-The **document** is the content of this project: its name, which section plays which page or clip,
-which voice reads it, what the sound is made of and how the cuts behave. This page is its
-reference. `decktalk schema setting` publishes each number's range under `content`.
+The **document** tables describe this project: its name, its sections, its voices, its sound and
+its cuts. This page is their reference.
 
-The **settings** are the keys a project may change, each with a default and a safe range.
+The **settings** tables have keys with a default and a safe range.
 [Configuration](/reference/configuration) is their reference, and
-[Which value wins](/reference/configuration#which-value-wins) says which layer sets a key.
-`decktalk config explain KEY` prints one key whole, and `decktalk config set KEY VALUE` writes one.
-`--set table.key=value` overrides a key for one run and writes nothing.
+[Which value wins](/reference/configuration#which-value-wins) says how a variable, a flag or the
+machine's file overrides a key. `decktalk config explain KEY` prints one key.
 
 ## The first line
 
@@ -22,39 +20,37 @@ The **settings** are the keys a project may change, each with a default and a sa
 #:schema https://raw.githubusercontent.com/jacobcbeaudin/decktalk/main/schemas/v1/decktalk.json
 ```
 
-That comment binds the file to the published JSON Schema. An editor that understands it completes
-every table and key as you type, and marks a value outside a key's safe range before you save.
-`decktalk init` writes the line.
+That comment points an editor at the published JSON Schema. An editor that reads it completes
+tables and keys, and marks a value outside a key's range. `decktalk init` writes the line.
 
 ## Load rules
 
-Every project command loads this file first. The load fails when any of these is true, and the
-refusal names what it read and would not accept.
+Every project command loads this file first. The load fails with an `INPUT` error in each of these
+cases.
 
-- A top-level table is neither a document table nor a settings table.
+- A top-level table is not a document table or a settings table.
 - The file has no `[[section]]` table.
 - A required key is missing, such as a `[[section]]` with no `number`.
 - A value has the wrong type. `duration_seconds = 120.5` under `[score.music]` fails, because that
   key is an integer.
-- A number is `nan` or `inf`. The same refusal meets one in a `DECKTALK_` variable or a `--set`, and
-  it names the file, the variable or the flag that wrote it.
-- Two `[[section]]` tables share a `number`.
-- A section names more than one of `page`, `clip` and `render_command`, or none of them.
-- A `render_command` is not a list of words, or holds an empty word.
-- A number in a document table is outside its range, such as `slate_seconds = -3` or
-  `[mix] music_db = 40`. The refusal names the line that wrote it.
-- `seamless` is set on the first section, which has no previous section.
-- A `[transition] dips` pair or a `[[mix.effect]]` row names a section that does not exist.
-- A settings value is outside its safe range.
-- A `page` sits at the project root. The origin serves a page's whole directory, and the root holds
+- A number is `nan` or `inf`. This also applies to a `DECKTALK_` variable and to `--set`.
+- A number is outside its range, such as `slate_seconds = -3`, `[mix] music_db = 40` or a setting
+  outside its safe range.
+- Two `[[section]]` tables have the same `number`.
+- A section has more than one of `page`, `clip` and `render_command`, or none of them.
+- A `render_command` is not a list of words, or has an empty word.
+- `seamless` is set on the first section.
+- A `[transition] dips` pair or a `[[mix.effect]]` row has the number of a section that does not
+  exist.
+- A `page` is in the project root. The origin serves a page's whole directory, and the root has
   the script, the cue file and the build directory.
-- A path the project names resolves outside the project. That includes a symbolic link inside the
-  project that points out of it. The refusal names the path and never the place it resolved to.
-- A key only a machine may set is written here, such as `record.concurrency` or `tools.ffmpeg`. The
-  refusal names the key and the `config set` line that puts it in the machine's file.
+- A path resolves outside the project. This includes a symbolic link inside the project that
+  points out of it.
+- A key only a machine may set is written here, such as `record.concurrency` or `tools.ffmpeg`.
+  The error gives the `config set` line that writes it to the machine's file.
   [Keys only a machine may set](/reference/configuration#keys-only-a-machine-may-set) lists them.
 
-A refused value names the dotted key that wrote it, the range it missed and the layer it came from.
+The error for a value gives the dotted key, the range and the layer the value came from.
 
 {/* sample: crf-out-of-range, decktalk status, on a fresh decktalk init my-lesson with crf = 99 added under [video], which exits 3 */}
 ```text
@@ -63,24 +59,24 @@ error[INPUT]: video.crf: must be between 0 and 32, got 99 in decktalk.toml.
   docs: https://docs.decktalk.ai/reference/errors#INPUT
 ```
 
-An unknown key inside a known table does not fail the load. DeckTalk warns, names the closest key it
-does read, ignores the key and carries on.
+An unknown key inside a known table does not fail the load. DeckTalk prints a warning with the
+closest key it does read, and ignores the unknown key.
 
 {/* sample: misspelt-key, decktalk status, on a fresh decktalk init my-lesson with stability spelled stabilty under [elevenlabs], the first line */}
 ```text
 decktalk.toml: [elevenlabs]: ignoring unknown key 'stabilty' (did you mean 'stability'?).
 ```
 
-A key written under the wrong table earns the same warning, and the closest key is named with its
-own table.
+A key written under the wrong table gets the same warning, and the closest key is shown with its
+table.
 
 {/* sample: key-in-the-wrong-table, decktalk status, on a fresh decktalk init my-lesson with tail_seconds = 1.0 added under [voices.narrator], the first line */}
 ```text
 decktalk.toml: [voices.narrator]: ignoring unknown key 'tail_seconds' (did you mean 'narration.tail_seconds'?).
 ```
 
-A page section key written on a clip section, or the reverse, gets its own warning. It names the
-kind of section the key belongs to.
+A page section key written on a clip section, or the reverse, gets a warning that says which kind
+of section the key belongs to.
 
 ## The smallest file that loads
 
@@ -91,67 +87,66 @@ page = "deck/index.html"
 ```
 
 `decktalk init` writes a three-section file with comments, and every section is a page section.
-`decktalk init --example NAME` writes a finished project instead.
+`decktalk init --example NAME` writes a finished project.
 
 ## The document
 
-The tables below are the document. A document key publishes no environment variable and does not
-answer to `--set`. The voice tables and the tables this page calls shared carry settings as well.
+The tables below are the document. A document key has no environment variable, and `--set` does
+not change it. The voice tables, `[mix]` and `[score]` also have settings keys.
+`decktalk schema setting` prints the range of each document number under `content`.
 
 ## `[project]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | the project directory's name | What the film is called. The film is `build/final/<name>.mp4`, and the captions, the chapters, the transcript and the poster are named from it too. |
+| `name` | string | the project directory's name | The name of the film. The film is `build/final/<name>.mp4`, and the captions, the chapters, the transcript and the poster use the same name. |
 | `script` | path | `script.md` | The narration script. |
 | `cues` | path | `cues.json` | The cue file. |
-| `build` | path | `build` | Where everything generated goes. |
-| `language` | string | `en` | The BCP 47 tag of the language the film is narrated in. It labels the mp4's streams, and it is the transcript page's own language. |
+| `build` | path | `build` | The directory for everything generated. |
+| `language` | string | `en` | The BCP 47 tag of the narration's language. It labels the mp4's streams and the transcript page. |
 
 ## `[[section]]`
 
-Write one `[[section]]` per section of the film. Sections are sorted by `number`, and the order in
-the file does not matter. One key decides the kind of section.
+Write one `[[section]]` per section of the film. Sections are sorted by `number`, in any order in
+the file. One key sets the kind of section.
 
 | Key | Kind | What it plays |
 |---|---|---|
 | `page` | page section | One scene of an HTML page, recorded. |
-| `render_command` | render section | A picture a program you name draws. It is narrated like a page section. |
+| `render_command` | render section | A picture drawn by a program you choose. It is narrated like a page section. |
 | `clip` | clip section | A video file you already have. |
 
 ### Every section
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `number` | integer | required | The section number. A page or render section is narrated from the `## N.` heading with its number, and one with none plays silent. |
-| `chapter` | string | the script heading, then `Section N` | The chapter title, which names this section in the chapter markers, in the transcript and on the slate a missing clip plays. Consecutive sections with the same title share one marker. |
-| `seamless` | boolean | `false` | This section opens on the picture the section before it ended on. `verify` compares the two frames across the cut and raises `CUT_POP` when the join shows. It may not be set on the first section. |
+| `number` | integer | required | The section number. A page or render section is narrated from the `## N.` heading with its number, and plays silent when there is none. |
+| `chapter` | string | the script heading, then `Section N` | The chapter title. [The chapter title](/reference/script-md#the-chapter-title) says where it appears. |
+| `seamless` | boolean | `false` | This section opens on the picture the section before it ended on. `verify` compares the two frames across the cut and raises `CUT_POP` when the picture changes by more than `verify.cut_change_max_percent`. |
 
 ### A page section
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `page` | path | required | The HTML file to record, such as `deck/index.html`. It sits in a directory of its own, never at the project root. |
+| `page` | path | required | The HTML file to record, such as `deck/index.html`. It must be in a directory of its own, not the project root. |
 | `scene` | integer or string | the section's `number` | Which `data-scene` of that page to play. It reaches the page as a string. |
-| `hold_seconds` | number | `0` | How long the page plays on after the section's narration. The hold is recorded like the rest of the section, and a motion that arrives after the last word lands in it. The next section starts after it. Between 0 and 60. |
+| `hold_seconds` | number | `0` | How long the page plays on after the section's narration. The hold is recorded with the rest of the section, and the next section starts after it. Between 0 and 60. |
 | `lead_seconds` | number | `[narration] lead_seconds` | Silence before the section's first word. Between 0 and 5. |
 | `tail_seconds` | number | `[narration] tail_seconds` | Silence after the section's last word. Between 0 and 10. |
 | `with_ambience` | boolean | `false` | Play the ambience bed under this section. |
-| `params` | table | none | Query parameters the page is opened with, written as `[section.params]`. Every key must be one of [the query keys](/reference/runtime#the-query-keys) a DeckTalk page reads. Every value reaches the page as a string. |
+| `params` | table | none | Query parameters the page is opened with, written as `[section.params]`. Every key must be one of [the query keys](/reference/runtime#the-query-keys). Every value reaches the page as a string. |
 
-Loading the project accepts any `params` key. A command that opens the page, or works out whether
-its recording is current, refuses an unknown key by name as `INPUT`. Those commands are `check` with
-pages, `storyboard`, `status`, `record` and `build`. `narrate`, `cue` and `check --no-pages` never
-read `params`.
+The load accepts any `params` key. A command that opens the page, or checks whether its recording
+is current, refuses an unknown key with an `INPUT` error. Those commands are `check` with pages,
+`storyboard`, `status`, `record` and `build`.
 
-`record` sets `t0` itself, and it fills `cues`, `words` and `turns` from what `cue` and `narrate`
-resolved unless the section names them. A frozen frame, which `storyboard` and `check` draw, sets
-`cues`, `t0`, `freeze`, `after` and `before` itself. Those five are dropped from a section's
+`record` sets `t0` itself. It also fills `cues`, `words` and `turns` from what `cue` and `narrate`
+wrote, unless the section sets them. For a frozen frame, which `storyboard` and `check` draw,
+DeckTalk sets `cues`, `t0`, `freeze`, `after` and `before` itself and ignores those keys in
 `params`.
 
-`lead_seconds` and `tail_seconds` are placed when the takes are joined, and changing either voices
-nothing. A change reaches the clock when `narrate` joins the takes again. Until then `words`, `cue`
-and `record` read the lead the take index holds.
+Changing `lead_seconds` or `tail_seconds` voices nothing. The change takes effect when `narrate`
+next joins the takes.
 [The silence around a section](/reference/script-md#the-silence-around-a-section) has the whole
 rule.
 
@@ -165,32 +160,31 @@ hold_seconds = 2      # the page plays on 2 seconds before section 5
 ```
 
 A page may load only what this file declares. Every page is opened at a local origin. The origin
-answers for the directory each `page` sits in and for the files the document names: each clip, every
-`[mix]` file, every `[[mix.effect]]` file and every `[score]` `out`. Every other file in the
-project is refused, and the script, the cue file, `build/` and `.env` stay out of a page's reach.
+serves the directory each `page` is in. It also serves each clip, every `[mix]` file, every
+`[[mix.effect]]` file and every `[score]` `out`. It refuses every other file in the project,
+including the script, the cue file, `build/` and `.env`.
 
-A declared file is reached by the spelling written here and by no other. `media/Theme.mp3` does not
-answer a request for `media/theme.mp3` on any platform. A declared directory is a place, and every
-name under it is served however the page spells it.
+A declared file is served only under the spelling written here. A request for
+`media/theme.mp3` does not get `media/Theme.mp3` on any platform.
 
 ### A render section
 
-A render section names the program that draws its picture in place of a page. It is narrated as a
-page section is: its take sets its length, and `cue` resolves its cues from its words. It takes the
-page section keys `hold_seconds`, `lead_seconds`, `tail_seconds` and `with_ambience` with the same
-meaning. A `scene` or a `params` table written on it is ignored, with a warning.
+A render section has a program that draws its picture in place of a page. It is narrated as a page
+section is: its take sets its length, and `cue` resolves its cues from its words. It takes the keys
+`hold_seconds`, `lead_seconds`, `tail_seconds` and `with_ambience` with the same meaning. A `scene`
+or a `params` table on it is ignored, with a warning.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `render_command` | list of strings | required | The program and its arguments, run once in an empty scratch folder when `record` draws the section. Each `{name}` in a word is replaced before it runs. A word that names a project file by a relative path is handed over as its absolute path. |
+| `render_command` | list of strings | required | The program and its arguments. `record` runs it once in an empty scratch folder. Each `{name}` in a word is replaced before it runs. A word that is the relative path of a project file is passed as its absolute path. |
 
 | Word | What it becomes |
 |---|---|
-| `{motion}` | The section's motion document, `build/recordings/render/NN/motion.json`. It holds the frame rate, the size, the length, every spoken word and every cue's second on the section clock. |
+| `{motion}` | The section's motion document, `build/recordings/render/NN/motion.json`. It has the frame rate, the size, the length, every spoken word and every cue's second on the section clock. |
 | `{out}` | The video the program writes, which is the section's recording. |
-| `{landings}` | `build/recordings/render/NN/landings.json`, where the program may write the lanes it drew for verify to mask and measure. |
-| `{python}` | The Python DeckTalk is running on. |
-| `{ffmpeg}` | The ffmpeg DeckTalk encodes with. |
+| `{landings}` | `build/recordings/render/NN/landings.json`, where the program may write the lanes it drew for `verify` to measure. |
+| `{python}` | The Python that DeckTalk is running on. |
+| `{ffmpeg}` | The ffmpeg that DeckTalk encodes with. |
 
 ```toml decktalk.toml
 [[section]]
@@ -200,39 +194,41 @@ render_command = ["{python}", "render/draw_bars", "{motion}", "{out}", "{landing
 hold_seconds = 1.0
 ```
 
-A machine refuses a project's programs by default, and `check` raises `PROGRAM_NAMED` for each one
-a project names. [Programs a project names](/reference/trust#programs-a-project-names) says what a
-program can reach and how to allow it. A section whose program writes no landings is drawn and
-played, and verify measures none of its cues.
-[A render section](/guides/motion#a-render-section) shows the whole contract.
+A machine refuses a project's programs by default, and `check` raises `PROGRAM_NAMED` for each one.
+[Programs a project names](/reference/trust#programs-a-project-names) says what a program can
+reach and how to allow it. When the program writes no landings, the section still plays, and
+`verify` measures none of its cues. [A render section](/guides/motion#a-render-section) shows the
+whole contract.
 
 ### A clip section
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `clip` | path | required | Your own video file. It keeps its own audio. |
-| `slate_seconds` | number | `5` | How long the titled slate plays when the file is not there. Above 0, at most 60. |
-| `optional` | boolean | `false` | A missing file is expected here for now. `decktalk status` raises no `FILE_MISSING` for it, and `Project.assemble(strict=True)` plays the slate and does not refuse. Delete the line once the clip is there. |
+| `slate_seconds` | number | `5` | How long the titled slate plays when the file is missing. Above 0, at most 60. |
+| `optional` | boolean | `false` | The file is expected to be missing for now. `decktalk status` raises no `FILE_MISSING` for it, and `Project.assemble(strict=True)` plays the slate. Delete the line when the clip is there. |
 
-A clip whose file is not there plays a titled slate for `slate_seconds`, and `decktalk status`
-raises `FILE_MISSING` unless the section sets `optional`. The voice never reads a clip section, and
-it needs no heading in the script. [Play a clip](/guides/clip-section) shows the whole task.
+When a clip's file is missing, the film plays a titled slate for `slate_seconds`, and
+`decktalk status` raises `FILE_MISSING` unless the section sets `optional`. A clip section is not
+narrated and needs no heading in the script. [Play a clip](/guides/clip-section) shows the whole
+task.
 
-Every media file a project names is read as one file, in one of a closed set of formats. That
-covers a clip, the music, the ambience and each effect.
+Every media file a project sets must be one file in one of these formats. This applies to a clip,
+the music, the ambience and each effect.
 
 - Containers: MP4, MOV, M4A, WebM, MKV and AVI.
 - Audio: MP3, WAV, Ogg, FLAC and AAC.
 - Pictures: PNG, JPEG and WebP.
 
-A file in any other format is refused. So is a playlist, an HLS or DASH manifest, an ffmpeg concat
-list or an image sequence. Each of those opens files or hosts the project never named.
+Any other format is refused. So is a playlist, an HLS or DASH manifest, an ffmpeg concat list or an
+image sequence. Each of those opens other files or hosts.
 
 ## `[voices.NAME]` and `[narration] voice`
 
-Each voice a project reads in is one `[voices.NAME]` table. `[narration] voice` names the default
-voice, which reads every section no `[voice NAME]` line in the script names. A voice name is a
-lower-case letter followed by lower-case letters and digits, such as `narrator`, `guest` or `host2`.
+Each voice is one `[voices.NAME]` table. `[narration] voice` sets the default voice, which reads
+every turn that no `[voice NAME]` line in the script gives to another voice. A voice name is a
+lower-case letter followed by lower-case letters and digits, such as `narrator`, `guest` or
+`host2`.
 
 ```toml decktalk.toml
 [narration]
@@ -257,70 +253,62 @@ similarity_boost = 0.75
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `provider` | string | `elevenlabs` | The speech provider that reads this voice. DeckTalk ships `elevenlabs` and `dtsp`, and one film may mix them. An unregistered name loads, and it fails when a run asks that voice for a take. |
-| `id` | string | empty | The provider's id of this voice. It is a published name and not a credential. `DECKTALK_VOICES_<NAME>_ID` overrides it. |
-| `speed` | number | `1.0` | How fast the voice speaks, as a multiple of its natural pace. Speed is set on each voice alone. |
+| `provider` | string | `elevenlabs` | The speech provider for this voice. DeckTalk ships `elevenlabs` and `dtsp`, and one film may use both. An unregistered name loads, and it fails when a run asks that voice for a take. |
+| `id` | string | empty | The provider's id of this voice. `DECKTALK_VOICES_<NAME>_ID` overrides it. |
+| `speed` | number | `1.0` | How fast the voice speaks, as a multiple of its natural pace. |
 
-Any other key of a voice table is a voice setting of its provider's table, such as `model`,
-`stability` or `output_format`. Its value wins over that table's for this voice. The load refuses
-three kinds of key in a voice table.
+Any other key of a voice table is a key of its provider's table, such as `model`, `stability` or
+`output_format`. Its value overrides that table's value for this voice. The load refuses these
+keys in a voice table.
 
 - A key of another provider's table.
-- The rate a provider charges, which every voice of that provider is billed at.
+- The rate a provider charges.
 - A key only the machine may set, such as `base_url`.
 
-A project that writes no `[voices.NAME]` table is read by the default voice at every default. Once
-one table is written, every voice the project reads in needs its own, the default included, and
-`[narration] voice` must name one of them. A variable or a `--set` for a voice the project does not
-declare is refused. [Write a dialogue](/guides/dialogue) shows a section read by two voices.
+A project with no `[voices.NAME]` table is read by the default voice with every default. Once one
+table is written, every voice needs its own, the default included, and `[narration] voice` must be
+one of them. A variable or a `--set` for a voice the project does not declare is refused.
+[Write a dialogue](/guides/dialogue) shows a section read by two voices.
 
 [What a voiced run needs](/requirements#what-a-voiced-run-needs) says where the API key and the
 voice ids go, and gives the status of the local `dtsp` voice.
 [What makes a take stale](/guides/rebuild-one-section#what-makes-a-take-stale) says which of these
-keys voice a turn again when they change. A voice's name is not one of them.
+keys voice a turn again when they change.
 
-[`[elevenlabs]`](/reference/configuration#elevenlabs) holds the defaults of every ElevenLabs voice
-and the rate your plan charges per thousand characters. The score stage buys from the same API with
-the same key and `base_url`. [`[dtsp]`](/reference/configuration#dtsp) holds the keys of the local
-voice. `base_url` in either table is a machine key.
+[`[elevenlabs]`](/reference/configuration#elevenlabs) has the defaults of every ElevenLabs voice
+and the rate your plan charges per thousand characters. The score stage uses the same key and
+`base_url`. [`[dtsp]`](/reference/configuration#dtsp) has the keys of the local voice.
 
 ## `[score]`
 
-`[score]` holds the prompts that `decktalk score` generates from. It is optional, and no packaged
-project writes one. Every sound it buys is written to the score directory, `[score] dir`, unless
-the item names another path. The directory is `score/` by default, and you commit it. A generated
-file plays in the film once `[mix]` names it.
+`[score]` has the prompts that `decktalk score` generates sound from. It is optional, and
+`decktalk init` writes none. A generated file plays in the film once `[mix]` sets it.
+[The score stage](/concepts/sound#the-score-stage) says where each file is written and what is
+bought again.
 
-Each item's table is shared. Its prompt and its file are the document, and the settings that size
-its request sit beside them. [Configuration](/reference/configuration#score) has every setting with
-its range.
+Each table below has a prompt and a file, which are the document. Its other keys are settings, such
+as the length to request, the model and the rate your plan charges.
+[Configuration](/reference/configuration#score) lists them with their defaults and ranges.
 
 ### `[score.ambience]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `prompt` | string | required | The prompt. |
-| `out` | path | `[mix] ambience`, else `score/ambience.mp3` | Where to write it. |
-| `duration_seconds` | number | `25` | A setting: how long a bed to ask for. The bed loops under every section that sets `with_ambience = true`. |
-| `prompt_influence` | number | `0.3` | A setting: how closely the sound follows the prompt. |
-| `model` | string | `eleven_text_to_sound_v2` | A setting: the sound model to ask. |
-| `dollars_per_minute` | number | `0` | A setting: what your plan charges for a minute of this audio. A spend cap refuses a score while it is still `0`. |
+| `out` | path | `[mix] ambience`, else `score/ambience.mp3` | Where to write the file. |
 
 ### `[score.effects]` and `[score.effects.<name>]`
 
-`[score.effects]` holds the settings every effect shares.
+`[score.effects]` has the settings every effect shares. Each `[score.effects.<name>]` table is one
+effect.
 
-| Key | Default | Meaning |
-|---|---|---|
-| `duration_seconds` | `0.5` | A setting: how long an effect to ask for. |
-| `prompt_influence` | `0.5` | A setting: how closely the sound follows the prompt. |
-| `model` | see [Configuration](/reference/configuration#score-effects) | A setting: the sound model to ask. |
-| `dollars_per_minute` | `0` | A setting: what your plan charges for a minute of effect audio. |
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `prompt` | string | required | The prompt. |
+| `out` | path | `score/<name>.mp3` | Where to write the file. |
+| `duration_seconds`, `prompt_influence`, `model` | | the value in `[score.effects]` | This effect's own value for that setting. |
 
-One `[score.effects.<name>]` table names each effect, and the file is written under `<name>`. It
-takes `prompt`, which is required, and `out`, which is `score/<name>.mp3` by default. It may set
-`duration_seconds`, `prompt_influence` or `model` for itself. A `[[mix.effect]]` row places the
-finished sound in the film.
+A `[[mix.effect]]` row places the finished sound in the film.
 
 ### `[score.music]`
 
@@ -328,60 +316,51 @@ finished sound in the film.
 |---|---|---|---|
 | `prompt` | string | required | The prompt. |
 | `force_instrumental` | boolean | `true` | Ask for no vocals. |
-| `out` | path | `[mix] music`, else `build/score/music.mp3` | Where to write the piece joined from its parts, which are bought into `score/music-part<n>.mp3`. |
-| `duration_seconds` | integer | `360` | A setting: how long a piece to ask for. It is an integer, and `120.5` fails the load. |
-| `model` | string | `music_v2` | A setting: the music model to ask. |
-| `bitrate` | string | `192k` | A setting: the bitrate of the file joined from the parts. |
-| `chunk_max_seconds` | integer | `300` | A setting: the longest one request asks for. A longer piece is asked for in parts. |
-| `crossfade_seconds` | integer | `2` | A setting: the crossfade between two parts. |
-| `dollars_per_minute` | number | `0` | A setting: what your plan charges for a minute of this audio. A spend cap refuses a score while it is still `0`. |
+| `out` | path | `[mix] music`, else `build/score/music.mp3` | Where to write the piece joined from its parts. The parts are bought into `score/music-part<n>.mp3`. |
 
 ## `[mix]`
 
-`[mix]` is shared too. The keys below are the document: the sound files the film plays and the
-level of each. Its settings are the ramps of each layer, which
-[Configuration](/reference/configuration#mix) lists. `[audio]` holds the loudness the final mix is
-mastered to. [Sound](/concepts/sound) explains the mix.
+The keys below are the document: the sound files the film plays and the level of each. The
+settings of `[mix]` are the ramps of each layer, which
+[Configuration](/reference/configuration#mix) lists. [Sound](/concepts/sound) explains the mix.
 
-Without `[mix]` the film carries the narration and the audio of any clip, and nothing else.
+Without `[mix]` the film has the narration and the audio of any clip.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `music` | path | none | Music under the whole film. It loops, and it ducks under speech and under clips. |
+| `music` | path | none | Music under the whole film. It loops, and it is lowered under speech and under clips. |
 | `music_db` | number | `-24` | The music level, between -60 and 0. |
 | `music_duck_db` | number | `-6` | The extra level change under each spoken span and each clip, between -40 and 0. |
-| `music_fade_in_seconds` | number | `2` | The fade in. Above 0, at most 30, because ffmpeg reads a fade of no length as a second long. |
+| `music_fade_in_seconds` | number | `2` | The fade in. Above 0, at most 30. |
 | `music_fade_out_seconds` | number | `3` | The fade out. Above 0, at most 30. |
-| `music_markers` | path | none | A markers file that swells and mutes the music at spoken phrases. |
+| `music_markers` | path | none | A markers file that raises and mutes the music at spoken phrases. |
 | `ambience` | path | none | The ambience bed for every section that sets `with_ambience = true`. |
 | `ambience_db` | number | `-20` | The ambience level, between -60 and 0. |
-| `slate` | path | a rendered slate | A PNG to show for a missing clip, instead of the titled slate DeckTalk renders. |
+| `slate` | path | a rendered slate | A PNG to show for a missing clip, in place of the titled slate DeckTalk renders. |
 
-A missing music or ambience file leaves that layer silent, and the film is still written.
-[The score directory](/concepts/sound#the-score-directory) says what each missing file is reported
-as.
+When a music, ambience or effect file is missing, that layer is silent and the film is still
+written. [The score directory](/concepts/sound#the-score-directory) says how each missing file is
+reported.
 
 ### `[[mix.effect]]`
 
-One table per sound effect, each of which plays at a cue.
+Write one table per sound effect. Each plays at a cue.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `file` | path | required | The audio file to play. |
 | `section` | integer | required | The section whose cue places it. The section must exist. |
-| `cue` | string | required | The cue id of the cue in that section, such as `3.2:expand`. |
+| `cue` | string | required | The cue id of a cue in that section, such as `3.2:expand`. |
 | `db` | number | `-16` | The level, between -60 and 0. |
-| `offset_seconds` | number | `0` | Seconds added to the cue time, between -10 and 10. This offset belongs to the sound and not to the cue. |
-| `caption` | string | none | The line a viewer reads when the sound plays, such as `ball bounces`. `assemble` gives it a line of its own in the captions. |
+| `offset_seconds` | number | `0` | Seconds added to the cue time, between -10 and 10. It moves the sound and not the cue. |
+| `caption` | string | none | The line a viewer reads when the sound plays, such as `ball bounces`. `assemble` writes it as its own caption. |
 
-A missing effect file is reported as a missing music file is. An effect whose cue did not resolve
-is left out, and `assemble` says so. [Put a sound effect on a cue](/guides/effects-on-a-cue) shows
-the whole task.
+[Put a sound effect on a cue](/guides/effects-on-a-cue) shows the whole task.
 
 ### `markers.json`
 
-`[mix] music_markers` names a JSON file that shapes the music under the film. No packaged project
-writes one, and the block below shows the shape only.
+`[mix] music_markers` sets a JSON file that raises and mutes the music at spoken phrases. No
+packaged project has one.
 
 ```json media/markers.json
 {
@@ -396,37 +375,36 @@ writes one, and the block below shows the shape only.
 | Key | Where | Type | Default | Meaning |
 |---|---|---|---|---|
 | `boost_db` | top level | number | `3` | How far each marker raises the music, in dB, between 0 and 12. |
-| `boost_seconds` | top level | number | `2` | How long each swell lasts, between 0 and 30. |
+| `boost_seconds` | top level | number | `2` | How long each rise lasts, between 0 and 30. |
 | `markers` | top level | array | `[]` | The markers. |
 | `name` | marker | string | none | The name a warning uses for it. |
-| `section` | marker | integer | required | The section that holds the phrase. |
+| `section` | marker | integer | required | The section the phrase is spoken in. |
 | `phrase` | marker | string | `$start` | A spoken phrase, `$start` or `$end`. |
 | `offset_seconds` | marker | number | `0` | Seconds added to the matched second, between -10 and 10. |
 | `occurrence` | marker | integer | `1` | Which match of the phrase to take, counting from 1. |
 | `case_sensitive` | marker | boolean | `false` | Whether the match compares case. |
-| `mute_seconds` | marker | number | `0` | Seconds of silence before the swell starts, between 0 and 30. |
+| `mute_seconds` | marker | number | `0` | Seconds of silence before the rise starts, between 0 and 30. |
 
-A marker resolves as a cue does, against the words of its own section. `assemble` reports a marker
-whose phrase is not spoken and skips it.
+A marker's phrase is matched as a cue's phrase is, against the words of its own section.
+`assemble` prints a warning for a marker whose phrase is not spoken, and skips it.
 
 ## `[transition]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `dips` | array of two-integer arrays | every cut | Which boundaries dip to black, written as `[[from, to], ...]` of section numbers. Leave the key out to dip at every cut, and write `dips = []` for none. |
-| `dip_seconds` | number | `0.15` | How long a dip lasts, rounded to whole frames. Above 0, at most 1. ffmpeg reads a fade of no length as a second long, and `dips = []` is how to ask for straight cuts. |
+| `dips` | array of two-integer arrays | every cut | Which cuts dip to black, written as `[[from, to], ...]` of section numbers. Leave the key out to dip at every cut, and write `dips = []` for none. |
+| `dip_seconds` | number | `0.15` | How long a dip lasts, rounded to whole frames. Above 0, at most 1. For straight cuts, write `dips = []`. |
 | `page_fades_in` | boolean | `true` | Pages fade themselves in, and the cut into a page section adds no fade of its own. |
 
-Audio never dips. Leave a pair out of `dips` for a cut that should not show. A `seamless` section
-needs the same.
+Leave a pair out of `dips` for a cut that should not show. A `seamless` section needs the same.
 
 ## The settings
 
-A settings table may be written here with its project keys. Its machine keys go in the per-machine
-file. [Configuration](/reference/configuration) documents every table and key, and
-`decktalk config list` prints every key with the layer that set it.
+A settings table may be written in this file with its project keys.
+[Configuration](/reference/configuration) lists every table and key, and `decktalk config list`
+prints every key with the layer that set it.
 
-Two `[output]` keys change what a build writes for captions. `caption_voices` names the voice of
+Two `[output]` keys change what a build writes for captions. `caption_voices` adds the voice to
 every caption of a dialogue, as [Write a dialogue](/guides/dialogue#show-who-is-speaking) shows.
 `captioned` also writes `<name>-captioned.mp4`, the film with its captions drawn into the picture.
 [Accessible video](/guides/accessible-video#a-captioned-copy-for-a-place-that-cannot-load-a-caption-file)

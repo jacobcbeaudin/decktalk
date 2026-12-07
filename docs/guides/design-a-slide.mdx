@@ -3,25 +3,23 @@ title: Design a slide
 description: Build a slide that reads on screen, says what it changed, and survives every check DeckTalk runs on it.
 ---
 
-A slide has two audiences. A viewer has to see the reveal, and a reader has to be told what it was.
-DeckTalk measures both, by these rules:
+DeckTalk checks four things about a slide:
 
-- Every cued element carries a description.
+- Every cued element has a description.
 - Every reveal changes enough of the frame to be measured.
-- No motion is still playing half a second after its cue.
-- A page that animates for itself drops that motion under reduced motion.
+- No effect is still playing half a second after its cue.
+- A page that animates with its own stylesheet stops that animation under reduced motion.
 
-`decktalk schema page` prints the whole attribute table with each value, default, range and the
-finding it raises. Read it beside this page.
+`decktalk schema page` prints every attribute with its values, default, range and finding.
 
 ## The canvas is the frame's shape
 
 The runtime lays the page out on a canvas, `#dt-canvas`, in the shape of the project's frame. Its
 short side is 1080 CSS pixels: 1920 by 1080 for `wide`, the default, 1080 by 1080 for `square` and
-1080 by 1920 for `vertical`. A size written in your stylesheet is therefore a size on the video
-frame. [CSS hooks](/reference/runtime#css-hooks) lists what the runtime puts on the page.
+1080 by 1920 for `vertical`. A size in your stylesheet is a size on the video frame.
+[CSS hooks](/reference/runtime#css-hooks) lists what the runtime puts on the page.
 
-Place every element absolutely, and one reveal never moves another. Both packaged decks do this.
+Position every element absolutely, and one reveal cannot move another. Both packaged decks do this.
 
 {/* input: src/decktalk/template/starter/deck/index.html */}
 ```css deck/index.html
@@ -29,39 +27,29 @@ Place every element absolutely, and one reveal never moves another. Both package
 .title { left: var(--margin); top: 190px; width: var(--span); font: 700 96px/1.06 var(--sans); letter-spacing: -.03em; }
 ```
 
-The starter lays every box out across `--dt-width`. It stacks its slides for a square or vertical
-frame under a `:root:not([data-dt-shape="wide"])` rule. A square copy of a project is the project
-copied with `size = "square"` and nothing else changed.
+The starter sizes its boxes from `--dt-width`. It stacks its slides for a square or vertical frame
+under a `:root:not([data-dt-shape="wide"])` rule.
 
 | Element | Size that reads on the wide canvas | What the starter uses |
 |---|---|---|
 | Side margin | 96 px or more, and 120 px for a title | 120 px |
 | Body text | 36 px or more | 44 px for the card values in scene 1 |
-| Headline | 64 px or more | 96 px for the titles of scenes 1 and 3 |
+| Headline | 64 px or more | 96 px for the titles |
 | Eyebrow or label | 22 px or more, in the mono face and the muted colour | 24 px mono, in `--mute` |
 
-Keep every cued element out of the bottom 192 px of the canvas, where two lines of caption sit above
-a margin. A player draws captions there, and an element that arrives in that band can be covered as
-it arrives. The starter's lowest band sits at `top: 720px` and ends about 840 px down.
+Keep every cued element out of the bottom 192 px of the canvas. A player draws captions there, and
+they can cover an element as it arrives. The starter's lowest band starts at `top: 720px`.
 
-Keep a slide to about four reveals. A derivation that needs more starts a second slide.
+Keep a slide to about four reveals, and start a second slide for more.
 
-<Note>`[video] size` also takes a width and a height in pixels, such as `"1280x720"`. A smaller or
-larger frame of one shape draws the same slides at another resolution. A frame of another shape lays
-the page out again by its own rules.</Note>
+<Note>`[video] size` also takes a width and a height in pixels, such as `"1280x720"`. A frame of the
+same shape draws the same slides at another resolution.</Note>
 
 ## Describe every cued element
 
-The transcript, the audio description and every reader who cannot see the picture are written from
-`data-describe`. It is a noun phrase naming the subject of the reveal. The runtime supplies the verb
-for each moment.
-
-| Moment | Verb |
-|---|---|
-| An arrival | "appears" |
-| A step back | "steps back" |
-| A return | "comes to the front" |
-| A departure | "leaves" |
+The transcript and the audio description are written from `data-describe`. Write a noun phrase for
+what the reveal shows. The runtime adds the verb for each moment: "appears", "steps back", "comes to
+the front" or "leaves".
 
 ```html deck/index.html
 <div class="title" data-in="title" data-describe="the title, This is DeckTalk">
@@ -70,84 +58,72 @@ for each moment.
 </div>
 ```
 
-An element that has a cue, carries no `data-describe` and draws no text of its own earns
+An element with a cue, no `data-describe` and no text of its own raises
 [`PAGE_NO_DESCRIPTION`](/reference/findings#PAGE_NO_DESCRIPTION), an error. A shape with no words in
 it is the usual cause.
 
-These attributes go with it.
-
-- `data-describe=""` marks a decorative element. An empty description clears the finding and writes
-  no transcript line.
-- `data-describe-out` replaces the departure sentence when leaving means something of its own, such
-  as the lesson's `data-describe-out="the hand-written rules drop away"`.
+- `data-describe=""` marks a decorative element. It clears the finding and writes no transcript
+  line.
+- `data-describe-out` replaces the departure sentence, as in the lesson's
+  `data-describe-out="the hand-written rules drop away"`.
 - `data-describe-class` describes each class change, as `cue:description` pairs separated by a
-  vertical bar. A `data-class` change with no description earns
-  [`PAGE_CLASS_UNDESCRIBED`](/reference/findings#PAGE_CLASS_UNDESCRIBED), because the transcript
-  would lose the change.
+  vertical bar. A `data-class` change with no description raises
+  [`PAGE_CLASS_UNDESCRIBED`](/reference/findings#PAGE_CLASS_UNDESCRIBED).
 
 ## Make the change large enough to measure
 
-DeckTalk compares two frames on brightness alone. A pixel counts as changed when its luma differs by
-more than `verify.probe_diff_luma`, 40 out of 255 by default. The share of the frame those pixels
-cover is what is judged. [Verify](/reference/verify) gives the whole measurement.
+DeckTalk compares two frames by brightness. A pixel counts as changed when its luma differs by more
+than `verify.probe_diff_luma`, 40 out of 255 by default. The check is on the share of the frame
+those pixels cover. [Verify](/reference/verify) describes the whole measurement.
 
 | Changed share of the frame | What is reported |
 |---|---|
-| Under `verify.changed_share_min_percent`, 0.1 percent | [`CUE_NO_CHANGE`](/reference/findings#CUE_NO_CHANGE), an error. Nothing happened that a frame can show. |
-| Under that floor times `verify.thin_change_factor`, so under 0.3 percent | [`CUE_THIN_CHANGE`](/reference/findings#CUE_THIN_CHANGE), a warning. The reveal is there and it is faint. |
-| Above 0.3 percent | Clean. |
+| Under `verify.changed_share_min_percent`, 0.1 percent | [`CUE_NO_CHANGE`](/reference/findings#CUE_NO_CHANGE), an error. |
+| Under that floor times `verify.thin_change_factor`, which is 0.3 percent | [`CUE_THIN_CHANGE`](/reference/findings#CUE_THIN_CHANGE), a warning. |
+| 0.3 percent or more | Clean. |
 
-On a 1920 by 1080 frame, 0.3 percent is about 6,220 pixels and 0.1 percent about 2,073. Those are
-roughly an eighty by eighty solid block and a forty-six by forty-six one. Design against the larger
-number. A reveal that only clears the floor on a frozen frame can fall under it once the encoder has
-been over it.
+On a 1920 by 1080 frame, 0.3 percent is about 6,220 pixels, roughly an 80 by 80 solid block. 0.1
+percent is about 2,073 pixels, roughly 46 by 46. Design for the larger number, because encoding can
+reduce the change a frozen frame shows.
 
-Comparing luma alone has these consequences.
-
-- **A colour swap of the same lightness changes nothing.** It is also invisible to a viewer with low
-  vision. Change the lightness as well as the hue.
-- **A line of text is too thin.** A line of 44 px type is a few hundred pixels of ink. Give a small
-  reveal a filled container that arrives with it. Both packaged decks reveal filled cards, pills and
-  bands for that reason.
+- **A colour swap of the same lightness changes nothing.** Change the lightness as well as the hue.
+  A viewer with low vision needs that too.
+- **A line of text is too thin.** A line of 44 px type is a few hundred pixels of ink. Put a small
+  reveal in a filled container that arrives with it, as both packaged decks do.
 - **An outline is too thin.** Fill the shape.
 
-Raising `verify.probe_diff_luma` does not help. A high value counts only a change that crosses most
-of the range. A reveal that fades in, or a light element on a light slide, then reads as no change
-at all.
+Do not raise `verify.probe_diff_luma` to fix this. A higher value ignores more of a real change. A
+fade, or a light element on a light slide, is then read as no change.
 
 ## Keep every motion under half a second
 
-A cue still moving half a second after it fires cannot be measured, because the next cue is read
-from that frame. [How long a moment may move](/concepts/page-contract#how-long-a-moment-may-move)
-gives the ceiling, the length of every effect and the stagger's arithmetic.
+A cue that is still moving half a second after it fires cannot be measured.
+[How long a moment may move](/concepts/page-contract#how-long-a-moment-may-move) gives the ceiling
+and the stagger's arithmetic.
 
 ### The entrance
 
-`data-in-style` is the closed word that says how an element arrives. Each word declares its own
-length.
+`data-in-style` says how an element arrives.
 
 | `data-in-style` | Length | Travel | Use it for |
 |---|---|---|---|
 | `rise` | 0.32 s | up 10 px | The default. Lines of text, labels and cards. |
-| `settle` | 0.28 s | up 4 px | A large block, where 10 px reads as a jump. |
-| `fade` | 0.24 s | none | Code, tables and grids, where any travel reads as a layout shift. |
+| `settle` | 0.28 s | up 4 px | A large block, where 10 px looks like a jump. |
+| `fade` | 0.24 s | none | Code, tables and grids, where travel looks like a layout shift. |
 | `pop` | 0.20 s | 4 percent overshoot | The one result a section builds to. Use it once a slide. |
 | `draw` | 0.44 s | none | An SVG stroke, drawn at a constant speed. |
 | `cut` | 0 s | none | A cursor or a highlight that must be there on the frame of its cue. |
 
-`data-in-seconds` overrides that length. It governs the entrance alone and never when the entrance
-starts.
+`data-in-seconds` replaces that length. It does not change when the entrance starts.
 
-An element whose measured motion still runs past 0.5 seconds earns
-[`PAGE_MOTION_OVERRUN`](/reference/findings#PAGE_MOTION_OVERRUN), an error. The longest entrance a
-page may write is 0.44 seconds. The two ways to reach the finding are `motion.scale` above one and a
-staggered container.
+The longest entrance a page can write is 0.44 seconds. With `motion.scale` above 1 an entrance can
+reach 0.5 seconds, which raises [`PAGE_MOTION_OVERRUN`](/reference/findings#PAGE_MOTION_OVERRUN), an
+error.
 
 ### The stagger
 
 `data-stagger` spreads one cue across a container's children. The lesson example staggers four tiles
-at 0.04 with a `fade` entrance. Its total is 0.04 × 3 + 0.24, or 0.36 seconds, and clears the
-ceiling.
+at 0.04 with a `fade` entrance. The total is 0.04 × 3 + 0.24, or 0.36 seconds.
 
 {/* input: src/decktalk/template/examples/lesson/deck/lesson.html, slide 1.1 */}
 ```html deck/lesson.html
@@ -160,29 +136,29 @@ ceiling.
 </div>
 ```
 
-The same four tiles at 0.2 with a `draw` entrance would total 0.2 × 3 + 0.44, or 1.04 seconds. That
-earns [`PAGE_STAGGER_OVERRUN`](/reference/findings#PAGE_STAGGER_OVERRUN), an error. Fix it by
-shortening the step, choosing a shorter entrance, or splitting the container across two cues.
+A total of 0.5 seconds or more raises
+[`PAGE_STAGGER_OVERRUN`](/reference/findings#PAGE_STAGGER_OVERRUN), an error. Shorten the step,
+choose a shorter entrance, or split the container across two cues.
 
 ### A line shown one word at a time
 
 `data-words="appear"` shows a line one word at a time from nothing. A line of more than eight words
-takes longer than one cue can carry, and earns
-[`PAGE_APPEAR_TOO_LONG`](/reference/findings#PAGE_APPEAR_TOO_LONG). Shorten the line, or use
+raises [`PAGE_APPEAR_TOO_LONG`](/reference/findings#PAGE_APPEAR_TOO_LONG). Shorten the line, or use
 `highlight`, which starts every word dim and brightens each one as it is said.
 
 ## Honour reduced motion
 
-`motion.reduce` renders the whole film as the variant for a viewer who asks for less motion. The film
-keeps its length, its captions and its cue times.
-[Reduced motion](/reference/runtime#reduced-motion) says what the runtime changes.
+`motion.reduce` renders the film for a viewer who asks for less motion. The film has the same
+length, captions and cue times. [Reduced motion](/reference/runtime#reduced-motion) says what the
+runtime changes.
 
 ```console
 decktalk build --no-spend --set motion.reduce=true
 ```
 
-The runtime can only reduce the motion it owns. A `data-class` hands the change to the page's own
-stylesheet, and that stylesheet owes the reduced form. The lesson example writes both halves.
+The runtime reduces only its own effects. A `data-class` change is animated by the page's
+stylesheet, and that stylesheet has to turn the animation off under `.dt-reduced`. The lesson
+example does:
 
 {/* input: src/decktalk/template/examples/lesson/deck/lesson.html */}
 ```css deck/lesson.html
@@ -192,10 +168,9 @@ stylesheet, and that stylesheet owes the reduced form. The lesson example writes
 :where(.dt-reduced) .l-guess { transition-duration: 0s; }
 ```
 
-DeckTalk lays every slide out once, adds each class named in `data-class`, and reads the longest
-animation or transition the stylesheet gives that element. Under a reduced render, a class that still
-animates earns [`PAGE_CLASS_NOT_REDUCED`](/reference/findings#PAGE_CLASS_NOT_REDUCED), an error that
-names the class. Only a reduced render can raise it. Judge the page that way at least once:
+Under a reduced render, a class in `data-class` that still animates raises
+[`PAGE_CLASS_NOT_REDUCED`](/reference/findings#PAGE_CLASS_NOT_REDUCED), an error. Only a reduced
+render can raise it. Check the page that way at least once:
 
 ```console
 decktalk check --set motion.reduce=true
@@ -208,17 +183,16 @@ decktalk check
 decktalk storyboard --slide 1.2
 ```
 
-`decktalk check` freezes each slide either side of each cue and reports the changed share. Every
-finding on this page comes out of that one command, except `PAGE_APPEAR_TOO_LONG`. That one needs the
-voice's clock and comes from `record`.
+`decktalk check` freezes each slide before and after each cue and reports the changed share. It
+raises every finding on this page except `PAGE_APPEAR_TOO_LONG`, which `record` raises.
 
-`decktalk storyboard` freezes every slide at every cue onto one page, `build/storyboard.html`.
-Unrendered maths, overlapping elements and text running off the frame are obvious there.
+`decktalk storyboard` draws every slide at every cue on one page, `build/storyboard.html`. Look
+there for unrendered maths, overlapping elements and text that runs off the frame.
 [What judges, and what produces](/concepts/how-it-works#what-judges-and-what-produces) covers both
-commands and their flags.
+commands.
 
 ## Next
 
-- **Copy a pattern that already ships:** [Slide recipes](/guides/slide-recipes)
+- **Copy a working pattern:** [Slide recipes](/guides/slide-recipes)
 - **Write the page from nothing:** [Write a page by hand](/guides/page-by-hand)
 - **Choose the words the reveal lands on:** [Writing for the ear](/guides/writing-for-the-ear)

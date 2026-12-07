@@ -7,182 +7,149 @@ description: The closed set of voices, what each one declares, and where word ti
 
 The voices DeckTalk can call are a closed set of adapters inside the engine. Each turn ends as
 audio plus a start and an end time for every word. The words come from the voice, or from an
-aligner run over the audio when the voice sends none. Each adapter declares everything its vendor
-is particular about, and nothing above `speech/` names a vendor.
+aligner when the voice sends none. Each adapter declares everything specific to its vendor, and no
+module above `speech/` names a vendor.
 
 ### The closed set
 
-The engine ships two speech adapters and names each one in `PROVIDERS` in
-`src/decktalk/speech/__init__.py`:
+The engine ships two speech adapters, listed in `PROVIDERS` in `src/decktalk/speech/__init__.py`:
 
 - `elevenlabs`, the cloud voice, over https.
-- `dtsp`, one HTTP client that talks to `decktalk-voice`. That is a separate local server, not part
-  of this repository, which runs the local speech and alignment models. It needs no key and speaks
-  to the address the machine names, `127.0.0.1:9361` by default. The same client is the aligner.
-  [Requirements](/requirements#what-a-voiced-run-needs) says whether the server is available.
+- `dtsp`, an HTTP client for `decktalk-voice`. That is a separate local server, not part of this
+  repository, which runs the local speech and alignment models. The same client is the aligner.
+  [What a voiced run needs](/requirements#what-a-voiced-run-needs) says whether the server is
+  available.
 
-There are no entry points and no plugin loading. A project file names an adapter by its key in
-`PROVIDERS` and can never name code. A host that embeds the library may hand `Machine.of` its own
-table. That table is code the host wrote and imported itself.
+There are no entry points and no plugin loading. A project file selects an adapter by its key in
+`PROVIDERS` and cannot name code. A host that embeds the library may pass `Machine.of` its own
+table, under names of its own. A host factory under a shipped name raises `ValueError`. The spend
+gate reads a voice's billing by its provider name, so a shipped name must mean the shipped adapter.
+A host's own voice has undeclared billing, and `--max-cost` refuses to guard it.
 
-The spend gate reads a voice's bill by its provider name. So a name in `PROVIDERS` holds only the
-adapter shipped under it. A table that puts a host's own factory under one is refused with
-`ValueError` when it is registered. A host's voice goes under a name of its own. Its bill is
-undeclared there, and a run that may not spend never buys from it.
-
-The protocol types are public, in the `decktalk.speech` module. A host, a test and a contributor
-write against them, and a new adapter still arrives as a change to this tree.
+The protocol types are public, in the `decktalk.speech` module.
 
 ### What an adapter declares
 
 | It declares | What that means |
 |---|---|
-| Its settings table | `[elevenlabs]` or `[dtsp]`, layered like every other table, with the adapter's own bounds. Every vendor field lives there. |
-| Its model | Set in its own table alone, so changing `[voices.NAME] provider` never sends one vendor's model id to another. |
-| Its key variable | Such as `ELEVENLABS_API_KEY`, or none. `doctor`, the plan and every hint name it. |
+| Its settings table | `[elevenlabs]` or `[dtsp]`, with the adapter's own bounds. Every vendor field is there. |
+| Its model | Set in its own table, so changing `[voices.NAME] provider` never sends one vendor's model id to another. |
+| Its key variable | Such as `ELEVENLABS_API_KEY`, or none. |
 | Its base URL | `base_url` in its own table. It is machine-scoped, so only the machine decides where the key and the script go. |
 | How it renders pauses | NATIVE or STITCHED, per model where a vendor's models differ. |
 | Its billing | Per character, per second of audio, or free, with the rate in its own table. |
 | Its take identity | The mapping of its own fields that enters the take digest. |
-| Its output format and file suffix | A take is named by what it holds. |
+| Its output format and file suffix | The format of the take file. |
 
-Each `[voices.NAME]` table keeps the keys every voice has: `provider`, `id` and `speed`. It may also
-set a key of its provider's table for itself alone. Each adapter bounds `speed` to its own range.
+Each `[voices.NAME]` table has `provider`, `id` and `speed`, and may set a key of its provider's
+table for that voice. Each adapter bounds `speed` to its own range.
 
 An adapter is built from its settings table, a source of secrets, a timeout and a retry count. It
-is never built from a project, a stage, a path or a build directory. It receives a request and
-answers with audio and, when it has them, timed words.
+never sees a project, a stage or a build directory. It receives a request and returns audio and,
+when it has them, timed words.
 
 ### Pauses are data
 
-A request carries pieces. Each is a run of text and the pause after it in seconds. No request
-carries markup. A NATIVE adapter writes the pause in its own syntax, which for ElevenLabs is a
+A request is a list of pieces. Each piece is a run of text and the pause after it in seconds, with
+no markup. A NATIVE adapter writes the pause in its own syntax, which for ElevenLabs is a
 `<break time="0.7s" />` tag. A STITCHED adapter is sent one piece at a time. DeckTalk joins the
-audio with measured silence and moves each piece's word times by where that piece starts.
+audio with measured silence and shifts each piece's word times by where that piece starts.
 
-`check` refuses a script with pauses on a model whose adapter declares no way to render them. A
-pause is never dropped without a finding. ElevenLabs v3 and v4 do not read `<break>` tags, so they
-are refused on a script with pauses until their adapter renders those pauses STITCHED.
+`check` refuses a script with pauses on a model whose adapter cannot render them. ElevenLabs v3 and
+v4 do not read `<break>` tags, so `check` refuses them on a script with pauses.
 
 ### Credentials
 
-Every credential is a `Secret`, and only the adapter's header builder reveals it. Every request
-names the secrets it carries, and scrubbing works on their values.
+Every credential is a `Secret`, and only the adapter's header builder reveals it.
 [What never leaves](/reference/what-leaves-your-machine#what-never-leaves) says what that keeps out
 of an error and a redirect. [What a voiced run needs](/requirements#what-a-voiced-run-needs) says
-what a user sees.
+where the key and the voice id are set.
 
 ### Take identity and money
 
-The take digest is taken in one place above the boundary, from the take identity the adapter
-declares and the adapter's rendering of the pieces. The protocol carries no `cache_key`.
+One function above the adapters computes the take digest, from the take identity the adapter
+declares and the adapter's rendering of the pieces.
 [What makes a take stale](/guides/rebuild-one-section#what-makes-a-take-stale) lists what enters
-the digest. `tests/contract/test_take_hash.py` holds the digests of really voiced films against
+the digest. `tests/contract/test_take_hash.py` compares the digests with
 `tests/data/take_hash.json`.
 
-A paid request whose reply broke after it was sent is never sent again. It is reported as possibly
-charged. A request is retried only when nothing connected, or on a 408, a 429 or a 5xx.
+A request is retried only when nothing connected, or on a 408, a 429 or a 5xx. A paid request whose
+reply broke after it was sent is not sent again. It is reported as possibly charged.
 
 [What spends and what does not](/requirements#what-spends-and-what-does-not) gives the rule a
-caller sees. These points belong to the adapters:
+caller sees. A free adapter needs no approval and makes every missing take under `--no-spend` too.
+When its server does not answer, each section plays a placeholder with a `TAKE_MISSING` finding.
 
-- The voice is built only when a take must be made. A run that plays what is on disk reads no key.
-- A free adapter never asks for approval. It makes every missing take whether or not the run may
-  spend, so `--no-spend`, a CI job and `--watch` all voice with `dtsp`.
-- A free adapter that nothing answers is a server that is not running. Each section then plays a
-  placeholder, its `TAKE_MISSING` hint says to start `decktalk-voice`, and the run exits 0.
-
-The take identity carries the adapter's name beside the voice id, because an id means something
-only to its vendor.
-
-### Sound is its own seam
+### Sound is its own protocol
 
 `score` buys music, ambience and effects through a `SoundProvider`, a second protocol beside the
-speech one. DeckTalk ships one sound adapter and has no table of them. The score asks for every
-sound as a `SoundRequest` in DeckTalk's own words, and the adapter renders that into its service's
-body. A second sound vendor is a second adapter and never an edit to the score.
+speech one. DeckTalk ships one sound adapter. The score asks for each sound as a `SoundRequest`, and
+the adapter turns that into its service's request body.
 
 Sound is billed by the second of audio, at a rate in US dollars per minute in the sound adapter's
-own table. A sound's ledger digest covers the endpoint as the service publishes it and the body the
-adapter renders. It leaves out the configured `base_url`. Moving to another host of the same
-service buys nothing again.
+own table. A sound's ledger digest covers the endpoint and the body the adapter renders. It leaves
+out the configured `base_url`, so moving to another host of the same service buys nothing again.
 
 ### Alignment
 
-Alignment runs inside `narrate`, not as a seventh stage. Words a voice returns with its audio are
-used as they come and kept beside the take. A take whose voice sent no word times is timed by the
-aligner on the local server `[dtsp] base_url` names.
+Alignment runs inside `narrate`. Words a voice returns with its audio are used as they come. A take
+whose voice sent no word times is timed by the aligner on the local server `[dtsp] base_url` names.
 
-- **When it runs.** After every take is made, on the caller's thread, one take at a time. No worker
-  waits on it, and a Ctrl-C stops the alignment in flight.
+- **When it runs.** After every take is made, on the caller's thread, one take at a time.
 - **The request.** The aligner is sent the take decoded to a mono WAV and the words it should
-  hold. It answers one time per word, spelled as sent.
-- **Where the words live.** Aligned words are kept in `takes/aligned/`, committed with the takes.
-  Their key is the take's audio print, its words, and the aligner with its revision and model
-  digest. A new aligner keeps the old words beside its own.
-- **No server needed for a kept take.** A take whose aligned words are kept plays them without
-  asking the server. `--force` asks the aligner again.
-- **The aligner down.** A take with aligned words kept plays them. A take with none plays words
-  estimated over its sound, with a `TAKE_UNALIGNED` warning. An aligner that answers wrongly fails
-  the run.
+  contain. It returns one time per word.
+- **Where the words are kept.** Aligned words are kept in `takes/aligned/` and committed with the
+  takes. Their key is the take's audio print, its words, and the aligner with its revision and
+  model digest.
+- **A kept take needs no server.** A take whose aligned words are kept plays them. `--force` asks
+  the aligner again.
+- **The aligner down.** A take with no aligned words plays words estimated over its sound, with a
+  `TAKE_UNALIGNED` warning. An aligner that answers wrongly fails the run.
 
-The contract is pinned in this repository. `tests/data/aligner/` holds a copy of `decktalk-voice`'s
-OpenAPI spec and fixtures, and the client and a fake server are tested against them. No adapter
-reads an author's own recording.
+`tests/data/aligner/` has a copy of `decktalk-voice`'s OpenAPI spec and fixtures, and the client
+and a fake server are tested against them.
 
 ## Why
 
-The cut needs a start and an end time for every word, and it needs nothing else. It does not matter
-whether the voice or an aligner supplies them. Forced alignment against a script DeckTalk already holds is accurate well inside the cue tolerance. A
-voice with no timestamps becomes one more source of audio.
+The cut needs a start and an end time for every word, from the voice or from an aligner. A voice
+with no timestamps can then be used like any other.
 
-The set is closed because what a build can call should be exactly what a reader of this tree can
-see. A host that runs projects it did not write must not offer a plugin surface, and an entry point
-is one. The loopback server lets a local model run without adding an adapter to the set. torch, MLX, espeak and
-a model's weights live in another process, behind one reviewed HTTP client. That process boundary
-is also a safety boundary. The espeak front end can call `exit()` on a long data path. Inside
-DeckTalk's process that would end the build with no Python exception. Outside it ends only the
-server, and the adapter reports a provider error.
+The set is closed so that a build can call only code a reader of this tree can see. A host that
+runs projects it did not write must not offer a plugin surface, and an entry point is one. The
+local server lets a local model run without a new adapter. The model and its libraries run in
+another process, behind one HTTP client. A model that crashes ends the server and not the build,
+and the adapter reports a provider error.
 
 Each fact about a vendor is declared on its adapter. Kept anywhere else, it breaks when a second
 vendor arrives:
 
 - A credential header that is not on a list leaks in an error.
-- If every take digest held one vendor's settings, changing a field another vendor ignores would
-  voice the whole film again.
+- If every take digest contained one vendor's settings, changing a field another vendor ignores
+  would voice the whole film again.
 - A pause tag is read aloud.
 - A sound is priced at the speech rate.
 
-Declaring each once lets `check` refuse a mismatch before anything is bought.
+A take digest that changes buys every take again, so a golden test fixes the ElevenLabs rendering
+byte for byte.
 
-A take digest that changes buys every take again. A golden test therefore holds the ElevenLabs
-rendering byte for byte. The digest leaves out the neighbouring text sent for prosody. A take is
-then kept when the section before it changes. That costs a little continuity and saves buying a
-take.
+The aligned words have their own key because the audio does not depend on the aligner. With the
+aligner in the take digest, a new aligner would buy the audio again.
 
-The aligned words have their own key because the audio does not depend on the aligner. Putting the
-aligner in the take digest would buy the audio again to align it again.
-
-Alignment stays inside `narrate` because nobody runs it alone on files another step wrote. When
-`narrate` finds a take's audio and no words for it, it aligns that take again.
+Alignment is part of `narrate` because nobody runs it alone on files another step wrote.
 
 ## What it rules out
 
-- No entry points, no plugin discovery and no adapter named in a project file that is not in the
-  table its machine answers with.
-- No new cloud speech provider before the first public launch. The local server and the aligner
-  supply the new voices.
-- No digest spelled outside the one place takes are named.
-- A build never clones a voice, so a build can never spend on a clone.
-- No licence gate. Each model entry in the local server's registry carries a plain licence field,
-  and nothing in DeckTalk filters on it.
-- No adapter reaches the build directory or caches on its own. Caching is one rule above the
-  boundary.
+- No entry points, no plugin discovery, and no adapter in a project file that its machine's table
+  does not list.
+- No digest computed outside the one function that names takes.
+- No licence gate. The local server's reply may give a model's licence, and DeckTalk does not read
+  it.
+- No adapter reads the build directory or keeps its own cache.
 
 ## What would change it
 
-A model that has to run in DeckTalk's own process, with no way to serve it on loopback, would
-reopen how local voices load. A vendor whose only timing path is a websocket would add a transport
-to `http.py`. A source of phoneme or character times that cues should name directly would widen
-what a word is. [The one idea](https://github.com/jacobcbeaudin/decktalk/blob/main/ARCHITECTURE.md#the-one-idea)
-in ARCHITECTURE.md covers that.
+A model that has to run in DeckTalk's own process would reopen how local voices load. A vendor
+whose only timing path is a websocket would add a transport to `http.py`. A source of phoneme or
+character times is covered by
+[The one idea](https://github.com/jacobcbeaudin/decktalk/blob/main/ARCHITECTURE.md#the-one-idea)
+in ARCHITECTURE.md.

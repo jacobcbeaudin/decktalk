@@ -1,28 +1,25 @@
 ---
 title: Accessible video
-description: What a build writes for a viewer who cannot see or cannot hear the film, what is yours to write, and which findings hold each of them honest.
+description: What a build writes for a viewer who cannot see or cannot hear the film, what you write yourself, and which findings check it.
 ---
 
-Course platforms, company intranets and public sector sites often require captions and a
-transcript. A build writes both, because it knows the spoken words and the second each reveal
-fired. You write what only you know: what a reveal meant, and what a picture is of. A description
-you did not write is reported as a finding.
+Every build writes captions and a transcript from the spoken words and the second each reveal
+fired. You write what a reveal meant and what a picture shows. A reveal you did not describe is
+reported as a finding.
 
 ## What every build writes
 
 A build writes the captions, the words file, the chapter markers, the transcript page and the
-poster into `build/final/`, beside the film. [`build/final/`](/reference/artifacts#build-final)
-lists every file. The chapters are also muxed into the mp4, so a player shows them without the text
-file.
+poster into `build/final/`. [`build/final/`](/reference/artifacts#build-final) lists every file.
+The chapters are also in the mp4 itself.
 
 `[project] language` is the language tag of the narration, and `en` is the default. The transcript
-page takes it as its `lang` attribute. The mp4's audio and video streams are tagged with its
-three-letter form.
+page uses it as its `lang` attribute, and the mp4's streams are tagged with its three-letter form.
 
 ## Captions carry the whole soundtrack
 
-Captions owe the viewer the whole audio, not only the speech. Every cued sound takes a `caption`
-string. The build writes it into the caption files as a cue of its own, wrapped in square brackets.
+Captions cover every sound in the film as well as the speech. Give each cued sound a `caption`
+string. The build writes it into the caption files as a cue of its own, in square brackets.
 
 ```toml decktalk.toml
 [[mix.effect]]
@@ -32,78 +29,76 @@ cue = "2.1:ball"
 caption = "ball bounces"
 ```
 
-A sound with no `caption` is in the film and in no caption file. `assemble` says so on every run,
-naming the file, the cue and the section. No finding code means this.
+A sound with no `caption` is in the film and in no caption file. `assemble` prints a warning for
+it on every run, with the file, the cue and the section. No finding code is raised.
 [Put a sound effect on a cue](/guides/effects-on-a-cue) shows how to cue a sound.
 
 A sound's caption stays on screen for one second. Two captions are never on screen at once:
 
-- A sound that lands inside a speech cue joins that caption as a line of its own.
-- A sound that lands in the short gap before a speech cue joins the cue after it.
-- A sound with a whole second to itself keeps a cue of its own.
+- A sound inside a speech caption is added to that caption as a line of its own.
+- A sound less than a second before a speech caption is added to that caption.
+- A sound with a whole second to itself has a caption of its own.
 
-The captions are built from the narration's word times. A clip section's speech is captioned only
-from a words file beside the clip, as
+The speech captions are built from the narration's word times. The speech in a clip section is
+captioned only from a words file beside the clip, as
 [Caption the speech inside a clip](/guides/clip-section#caption-the-speech-inside-a-clip) shows.
 
-In a section spoken in more than one voice, `[output] caption_voices = true` names the voice of
-every caption. The `.vtt` carries a WebVTT voice span such as `<v guest>`, and the `.srt` carries
+In a section spoken in more than one voice, `[output] caption_voices = true` puts the voice's name
+on every caption. The `.vtt` has a WebVTT voice span such as `<v guest>`, and the `.srt` has
 `guest: ` before the line. It is off by default. The transcript names the voices of a dialogue
-either way. [Write a dialogue](/guides/dialogue) covers the rest.
+with either setting. [Write a dialogue](/guides/dialogue) covers the rest.
 
 ## A captioned copy, for a place that cannot load a caption file
 
-A social feed, a slide embedded in another deck and a screen in a lobby play an mp4 and nothing
-beside it. Ask for a second film with the captions drawn into its picture:
+A social feed or a lobby screen plays an mp4 and cannot load a caption file. Ask for a second film
+with the captions drawn into its picture:
 
 ```toml
 [output]
 captioned = true
 ```
 
-`assemble` then writes `<name>-captioned.mp4` beside the film. The film itself is unchanged and
-keeps its caption files, so a player that can load one still shows captions a viewer can turn off.
+`assemble` then writes `<name>-captioned.mp4` beside the film. The film itself and its caption
+files are unchanged.
 
-Your own page draws each caption, in your deck's fonts. The page is opened with `?caption=1`, which
-clears everything but a band the runtime lays out along the bottom of the frame. Each caption is a
-`<p class="dt-caption">` holding one `<span class="dt-caption-line">` per line. The runtime's rules
-for them carry no specificity, and a rule of your own restyles them:
+Your own page draws each caption, in your deck's fonts. DeckTalk opens the page with `?caption=1`,
+which shows only a band the runtime lays out along the bottom of the frame. Each caption is a
+`<p class="dt-caption">` with one `<span class="dt-caption-line">` per line. The runtime's rules
+for them have no specificity, so any rule of your own restyles them:
 
 ```css
 .dt-caption { font-family: var(--sans); color: var(--ink); }
 .dt-caption[data-voice="guest"] { text-align: right; }
 ```
 
-- A caption carries the voice that says it as `data-voice` and the section's turn as `data-turn`,
-  never as text. The speech inside a clip carries them too, when its words file names them.
-- A line that says what is heard, such as `[ball bounces]`, carries `data-sound`.
-- A caption shows on the same frames a player shows it on from the `.vtt`.
-- A caption over a clip section, or over a section a command renders, is drawn by the first page
-  the film plays. A film that plays no page cannot draw captions, and `assemble` refuses it before
-  anything runs.
+- A caption has the voice that says it in `data-voice` and the section's turn in `data-turn`. The
+  speech inside a clip has them too, when its words file gives them.
+- A line that says what is heard, such as `[ball bounces]`, has `data-sound`.
+- A caption is on the same frames a player shows it on from the `.vtt`.
+- A caption over a clip section or a render section is drawn by the first page the film plays. A
+  project with no page section cannot draw captions, and `assemble` refuses it before it starts.
 
-Each caption is drawn once and kept in `build/stills/`. A rebuild that changed one line draws one
-caption again. The sound and the chapter markers are copied from the film, and only the picture is
-encoded again.
+Each caption is drawn once and kept in `build/stills/`, so a rebuild draws only the captions that
+changed. The sound and the chapter markers are copied from the film.
 
 ## The transcript, and the words a reveal is described in
 
-The transcript page carries these, for every chapter in the order it plays:
+The transcript page has these, for every chapter in the order it plays:
 
 - a heading and the chapter's span in the finished film
-- the spoken text of each section, with one paragraph per turn that opens with the voice's name
-  when a section has more than one voice
-- the speech inside every clip the captions carry, as one paragraph that names nobody
+- the spoken text of each section, as one paragraph per turn with the voice's name first when the
+  section has more than one voice
+- the speech inside every clip that has a words file, as one paragraph with no voice named
 - a list of the chapter's described reveals, with the second each one fired
 
-You write what a reveal meant, in these attributes. The runtime reports each into the recording
-log, and the transcript is built from the log.
+You describe a reveal in these attributes. The runtime reports each into the recording log, and
+the transcript is built from the log.
 
-| Attribute | Where | What it carries |
+| Attribute | Where | What to write |
 |---|---|---|
-| `data-describe` | an element or a slide | The subject of the reveal. The runtime gives it a verb for each moment, so the description is a subject rather than a sentence. An empty phrase means the reveal is decorative. |
-| `data-describe-class` | an element or a container | What each class change means, written as `cue:description` pairs separated by a vertical bar. It is the partner of `data-class`. |
-| `data-describe-out` | an element | The departure sentence, for the case where a thing leaving means something of its own. |
+| `data-describe` | an element or a slide | The subject of the reveal, as a noun phrase. The runtime adds a verb for each moment. An empty value means the reveal is decorative. |
+| `data-describe-class` | an element or a container | What each class change of `data-class` means, as `cue:description` pairs separated by a vertical bar. |
+| `data-describe-out` | an element | The sentence for the element leaving, when that means something of its own. |
 
 ```html
 <figure data-in="error" data-describe="the error curve, falling steeply and then flattening">
@@ -113,64 +108,52 @@ log, and the transcript is built from the log.
 <li data-class="highlight:lit" data-describe-class="highlight:the second row is marked as the answer">
 ```
 
-Describe the reveals that carry meaning. An empty `data-describe` says a flourish is decorative on
-purpose.
+A slide writes each sentence once. A later cue of the same slide may produce the same sentence,
+such as `its tick lights` on every tick of a row. The transcript leaves the repeats out.
 
-A slide writes each sentence once, where it first applies. When a later cue of the same slide would
-write the same sentence, such as `its tick lights` on every tick of a row, the transcript leaves it
-out. The next slide starts with nothing said.
+The starter describes every cued element. `decktalk schema page` prints every attribute, and
+[The page contract](/concepts/page-contract) shows each in context.
 
-The starter writes a description on every cued element. `decktalk schema page` prints every
-attribute, and [The page contract](/concepts/page-contract) shows each in context.
+## The findings that check it
 
-## What holds each of them honest
-
-| What is missing | Code | Severity | Reached by |
+| What is wrong | Code | Severity | Raised by |
 |---|---|---|---|
-| An element changes the picture and describes nothing | [`PAGE_NO_DESCRIPTION`](/reference/findings#PAGE_NO_DESCRIPTION) | error | `decktalk check`, from the page's own catalog |
-| `data-class` names a class with no description in `data-describe-class` | [`PAGE_CLASS_UNDESCRIBED`](/reference/findings#PAGE_CLASS_UNDESCRIBED) | error | any command that opens the page, reported by the runtime |
-| A class change declares no reduced form, so a reduced render would animate anyway | [`PAGE_CLASS_NOT_REDUCED`](/reference/findings#PAGE_CLASS_NOT_REDUCED) | error | any command that opens the page, reported by the runtime |
-| The mixed film misses the loudness it was mastered to | [`MIX_LOUDNESS`](/reference/findings#MIX_LOUDNESS) | warning | `decktalk assemble`, measured on the finished mix |
-| A reveal did not land on the word it was cued to | [`CUE_OFF`](/reference/findings#CUE_OFF) | error | `decktalk verify`, measured on the finished film |
-| A reveal cannot be told from the frame before it | [`CUE_NO_CHANGE`](/reference/findings#CUE_NO_CHANGE) | error | `decktalk verify` and `decktalk check` |
+| An element changes the picture and describes nothing | [`PAGE_NO_DESCRIPTION`](/reference/findings#PAGE_NO_DESCRIPTION) | error | `decktalk check` |
+| `data-class` names a class with no description in `data-describe-class` | [`PAGE_CLASS_UNDESCRIBED`](/reference/findings#PAGE_CLASS_UNDESCRIBED) | error | `decktalk check` and `decktalk record`, and `decktalk verify` repeats it |
+| A class change still animates in a reduced-motion render | [`PAGE_CLASS_NOT_REDUCED`](/reference/findings#PAGE_CLASS_NOT_REDUCED) | error | `decktalk check` |
+| The mix misses its loudness target | [`MIX_LOUDNESS`](/reference/findings#MIX_LOUDNESS) | warning | `decktalk assemble` |
+| A reveal did not land on its word | [`CUE_OFF`](/reference/findings#CUE_OFF) | error | `decktalk verify` |
+| A reveal does not change the picture | [`CUE_NO_CHANGE`](/reference/findings#CUE_NO_CHANGE) | error | `decktalk verify` and `decktalk check` |
 
-A cue that landed on the wrong word is an accessibility failure too. A viewer reading the captions
-meets the reveal at the wrong moment. [Verify](/reference/verify) says how the film is measured,
-and [Which findings fail a run](/agents/json#which-findings-fail-a-run) covers `--fail-on` and
+[Verify](/reference/verify) says how the film is measured, and
+[Loudness](/concepts/sound#loudness) gives the loudness target.
+[Which findings fail a run](/agents/json#which-findings-fail-a-run) covers `--fail-on` and
 `--allow`.
-
-## The loudness the mix is mastered to
-
-`assemble` masters the mix to a loudness target under a true-peak ceiling, then measures the
-result. A film that misses is reported as `MIX_LOUDNESS`, a warning.
-[Loudness](/concepts/sound#loudness) gives the target, the keys and when the code is raised.
 
 ## Reduced motion
 
-Some viewers ask their own machine for less motion. DeckTalk renders that film itself:
+To build the film for viewers who ask for less motion:
 
 ```console
 decktalk build --set motion.reduce=true --no-spend
 ```
 
 `motion.reduce=true` renders every slide as its reduced-motion variant.
-[Reduced motion](/reference/runtime#reduced-motion) says what the page must honour. A class change
-whose stylesheet animates anyway is reported as `PAGE_CLASS_NOT_REDUCED`.
+[Reduced motion](/reference/runtime#reduced-motion) says what the page must do.
 
-A reduced build never reuses a full-motion recording. The film is written to the same name. Copy
-the one you want to keep out of `build/final/` before you build the other, or give the reduced
-build its own `[project] build` directory.
+A reduced build records every section again and writes the film to the same name. Copy the film
+you want to keep out of `build/final/` before you build the other, or give the reduced build its
+own `[project] build` directory.
 
-## What the author still owes
+## What you still have to do
 
-- **Give every image its alt text.** A slide image is ordinary HTML, and nothing writes its `alt`
-  attribute for you.
-- **Change lightness, not only hue.** `decktalk verify` measures luma alone. A reveal that changes
-  colour without changing lightness fails the check, and it fails a viewer with low vision.
-- **Say the thing you show.** A reveal the narration never names has no word to start on and no
-  place in the transcript.
-- **Keep what matters out of the bottom of the frame.** A player draws captions across the bottom
-  of the picture, and DeckTalk does not measure that.
+- **Give every image its alt text.** A slide image is ordinary HTML, and DeckTalk does not write
+  its `alt` attribute.
+- **Change lightness as well as hue.** `decktalk verify` measures luma. A reveal that changes
+  colour at the same lightness fails the check, and a viewer with low vision can miss it.
+- **Say the thing you show.** A reveal the narration never names has no word to start on.
+- **Keep what matters out of the bottom of the frame.** A player draws captions there, and DeckTalk
+  does not check for it.
 
 ## How to check it
 
@@ -180,31 +163,28 @@ build its own `[project] build` directory.
     decktalk check --fail-on warning
     ```
 
-    `check` opens the pages. It reports a missing description, an undescribed class change and a
-    class that animates under reduced motion.
+    `check` reports a missing description, an undescribed class change and a class that animates
+    under reduced motion.
   </Step>
   <Step title="Measure the finished film">
     ```console
     decktalk verify
     ```
-
-    A reveal that did not land on its word is a reveal a caption reader meets at the wrong moment.
   </Step>
   <Step title="Read the transcript with the film closed">
-    Open `build/final/<name>-transcript.html` and read it on its own. A chapter whose list of
-    reveals is short or missing needs descriptions written on its page.
+    Open `build/final/<name>-transcript.html`. A chapter whose list of reveals is short or missing
+    needs descriptions on its page.
   </Step>
   <Step title="Watch it with the sound off">
-    Play the film with the captions on and the sound off. Anything you learn only from the audio is
-    a caption line that is not there.
+    Play the film with the captions on and the sound off. Anything you learn only from the audio
+    needs a caption.
   </Step>
 </Steps>
 
 ## Publishing
 
-Serve the film from a plain `<video>` element with a `<track>` for the captions. Put the poster on
-the element and link the transcript page next to the film. Give that link text that says what it
-is, not the word "transcript" on its own.
+Serve the film from a `<video>` element with a `<track>` for the captions. Put the poster on the
+element and link the transcript page next to the film, with link text that says what it is.
 
 ## Related
 

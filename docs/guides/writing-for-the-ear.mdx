@@ -3,25 +3,23 @@ title: Writing for the ear
 description: Write a script the voice can say, and a cue phrase the spoken words can match.
 ---
 
-Every reveal takes its time from the words in the script. Nothing on a deck page says when a cue fires. To move a reveal, change the
-words it waits for or nudge it off them. This guide covers the sentences in `script.md` and the
-phrase each row of `cues.json` names. [Design a slide](/guides/design-a-slide) covers the picture.
+Every reveal is timed by words in the script. To move a reveal, change the phrase it waits for or
+give it an offset. This guide covers the sentences in `script.md` and the phrase in each row of
+`cues.json`. [Design a slide](/guides/design-a-slide) covers the picture.
 
 ## Write the script before the slides
 
-Write the whole script, then read it aloud once. The words that carry the argument are the words the
-reveals start on, and you need them before you decide what appears. A slide drawn first usually
-needs a sentence nobody would say.
+Write the whole script, then read it aloud once. Reveals start on the words that make the
+argument, and you need those words before you decide what appears.
 
-Give each idea one reveal and each reveal one sentence. A lesson reads best at about one reveal every
-ten to fifteen seconds. Three reveals in one breath read as an animation, and a minute with no
-reveal leaves the viewer nothing new to look at.
+Give each idea one reveal and each reveal one sentence. A lesson reads best at about one reveal
+every ten to fifteen seconds.
 
 ## Write numbers and symbols the way you want them said
 
-The voice reads what it is given, and a cue phrase is matched against the words it said. The voice
-may read "41" as "forty-one" or as "four one", and one cue phrase cannot match both. Write the
-words, and show the digits on the slide.
+A cue phrase is matched against the words the voice said. The voice may read "41" as "forty-one" or
+as "four one", and one cue phrase cannot match both. Write the words, and show the digits on the
+slide.
 
 | Write this in the script | Not this | Show this on the slide |
 |---|---|---|
@@ -33,37 +31,35 @@ words, and show the digits on the slide.
 | x bar equals the mean of x | `\bar{x}` | the typeset formula |
 
 `decktalk check --no-pages` reads the script with no browser. It raises
-[`SCRIPT_SPOKEN_SYMBOL`](/reference/findings#SCRIPT_SPOKEN_SYMBOL) for a section whose words hold a
-digit or a symbol. The finding is a warning. Rewrite the word in almost every case, because that is
-also the only way a cue phrase can match. [script.md](/reference/script-md#the-findings-a-script-can-earn)
+[`SCRIPT_SPOKEN_SYMBOL`](/reference/findings#SCRIPT_SPOKEN_SYMBOL), a warning, for a section whose
+words have a digit or a symbol. [script.md](/reference/script-md#the-findings-about-a-script)
 lists the symbols and the flags that accept the finding.
 
-A respelling meant to steady the voice becomes the spoken word, the cue phrase and the caption
-together. Say so in the project when you respell a name.
+If you respell a name so that the voice says it correctly, the cue phrase must match the
+respelling, and the captions show it.
 
 ## The beat marker and the timed pause
 
-A short silence before a reveal draws the eye to it. A bracketed direction is the only way a
-script asks for one, and it is never spoken.
+A short silence before a reveal draws the eye to it. A bracketed direction asks for one, and it is
+not spoken.
 
 | Direction | Use it for |
 |---|---|
-| `[beat]` | Use it freely, before any reveal that should land on its own. |
-| `[pause 4]` | Use it where the viewer should stop and think, and use it rarely. Frequent measured silences unsettle the voice. |
-| Any other bracketed note, on a line of its own | Use it as a note to yourself, such as which scene a section plays. It makes a beat. |
+| `[beat]` | Any reveal that should land on its own. Use it freely. |
+| `[pause 4]` | A place where the viewer should stop and think. Use it rarely, because frequent timed pauses unsettle the voice. |
+| Any other bracketed note, on a line of its own | A note to yourself, such as which scene a section plays. It makes a beat. |
 
-Every model renders a beat. Only some models render a timed pause.
-[Directions and placeholders](/reference/script-md#directions-and-placeholders) names the models,
-says how directions in a row combine, and lists what a paragraph may not hold.
+Every model renders a beat, and some do not render a timed pause.
+[Directions and placeholders](/reference/script-md#directions-and-placeholders) lists the models,
+says how directions in a row combine, and lists what a paragraph may not contain.
 
 Write a bracketed word in capitals, such as `[CUSTOMER_COUNT]`, wherever a claim is not confirmed
-yet. A voiced run would otherwise buy the claim as it stands.
-[`SCRIPT_UNFINISHED`](/reference/findings#SCRIPT_UNFINISHED) is an error, and it fails a run until
-the blank is filled.
+yet. `check` reports it as [`SCRIPT_UNFINISHED`](/reference/findings#SCRIPT_UNFINISHED), an error,
+until you fill it in.
 
 ## Choose a phrase the voice really says
 
-A cue row names a [cue id](/concepts/cues#the-cue-id) and a phrase from that section of `script.md`.
+A cue row has a [cue id](/concepts/cues#the-cue-id) and a phrase from that section of `script.md`.
 
 {/* input: src/decktalk/template/examples/lesson/cues.json, section 1 */}
 ```json cues.json
@@ -73,34 +69,33 @@ A cue row names a [cue id](/concepts/cues#the-cue-id) and a phrase from that sec
 The script says "So it steps downhill, again and again, and the steps shrink as the ground flattens".
 The steps on the slide arrive as the word "steps" is said.
 
-Four rules decide whether a phrase works.
+A phrase works when it follows these rules.
 
-1. **It has to be spoken.** The match is against the words of that section alone. It sees no
-   heading, no bracketed direction and no word in another section.
-2. **It starts on the word that names the thing.** A cue time is the start of the phrase's first
-   word, and a phrase beginning "and then" lands the picture on nothing. A noun such as
-   `box of dials` works, and so does a verb with its object, such as `steps downhill`.
-3. **It is two or three words long.** A single common word such as "the", "one" or "it" matches early
-   and lands on the wrong sentence.
-4. **It is copied, not retyped.** `Four files` matches "four files", and `project` does not match
-   "project's". [Matching rules](/concepts/cues#matching-rules) gives the whole rule.
+1. **It is spoken in that section.** A heading, a bracketed direction or a word in another section
+   does not match.
+2. **It starts on the word for the thing shown.** A cue time is the start of the phrase's first
+   word. A noun such as `box of dials` works, and so does a verb with its object, such as
+   `steps downhill`. A phrase that begins "and then" lands the picture on "and".
+3. **It is two or three words long.** A single common word such as "the", "one" or "it" matches
+   earlier in the section than you meant.
+4. **It is copied from the script.** `Four files` matches "four files", and `project` does not
+   match "project's". [Matching rules](/concepts/cues#matching-rules) gives the whole rule.
 
-A phrase that is never spoken is [`CUE_UNRESOLVED`](/reference/findings#CUE_UNRESOLVED). Fix it by
-quoting the script again.
+A phrase the section does not speak is [`CUE_UNRESOLVED`](/reference/findings#CUE_UNRESOLVED). Copy
+the phrase from the script again.
 
 ### When the phrase is not unique
 
-A repeated phrase matches every run of it, and the first match is usually too early. `occurrence`
-picks which one, counting from 1.
+A cue takes the first match of its phrase, which may be too early. `occurrence` picks another
+match, counting from 1.
 
 ```json cues.json
 { "id": "3.2:zero", "phrase": "Zero", "occurrence": 2 }
 ```
 
-That row lands on the second time section 3 says "zero". Prefer changing the phrase to naming an
-occurrence, because a later edit to the script changes the count without telling you. Every row of
-the lesson example names its occurrence anyway. A phrase the script repeats later then cannot move a
-picture by accident.
+That row lands on the second time section 3 says "zero". Prefer a longer phrase to a higher
+`occurrence`, because a later edit to the script can change the count. A row that sets
+`occurrence` gets no warning when its phrase is spoken more than once.
 
 ## Move a cue off the start of its word
 
@@ -115,25 +110,26 @@ picture by accident.
   <img className="hidden dark:block" src="/images/cue-offset-dark.svg" alt="The words &quot;it steps downhill&quot; sit in boxes as long as each word is spoken. A line at the start of &quot;steps&quot; marks the cue time with offset_seconds 0. An accent line 0.2 s later marks offset_seconds 0.2. An arrow pointing earlier marks a negative offset_seconds, for text read aloud." />
 </Frame>
 
-- **A positive offset of 0.1 to 0.2 seconds.** The reveal lands while the word is still being said,
-  which reads as the narrator pointing at something.
-- **A small negative offset.** Use it only where the viewer has to read along, such as a line of code
-  the voice reads out. The text must be on screen before its first word is spoken.
+- **A positive offset of 0.1 to 0.2 seconds.** The reveal lands while the word is still being said.
+- **A small negative offset.** Use it where the viewer reads along, such as a line of code the
+  voice reads out. The text is then on screen before its first word is spoken.
 
 Keep an offset under half a second. A reveal that needs more belongs on a different word. The
-starter writes no offset at all, and every reveal in a new project starts on its word.
+starter writes no offset.
 
 ## Land a summary as the voice stops
 
-Give the last reveal of a section the anchor `$end`, and it lands as the voice stops.
+The anchor `$end` is the end of the section's last spoken word. Give it to the last reveal of a
+section.
 
 ```json cues.json
 { "id": "3.4:end", "phrase": "$end", "offset_seconds": 0.3 }
 ```
 
-`$end` is the end of speech and not the end of the section's audio. Silence after the last word
-belongs to `hold_seconds` on that `[[section]]`. [Cues](/concepts/cues#the-keys-of-one-row) lists
-every key a row may carry and both anchors.
+The section must run longer than the offset after its last word, or the cue is
+[`CUE_PAST_END`](/reference/findings#CUE_PAST_END). Set `tail_seconds` or `hold_seconds` on that
+`[[section]]` to lengthen it. [Cues](/concepts/cues#the-keys-of-one-row) lists every key of a row
+and both anchors.
 
 ## Prove it before you spend anything
 
@@ -145,10 +141,10 @@ decktalk words --section 1
 decktalk check
 ```
 
-1. `decktalk narrate --no-spend` keeps every take on disk and writes a placeholder with its words
-   for each section that has none. On a project never built, `words` has no clock until this runs.
-2. `decktalk words` prints every spoken word with its start and its end. Before a voiced run the
-   times are estimated from the text. After one they are the times the voice took.
+1. `decktalk narrate --no-spend` keeps every take on disk and writes a placeholder take for each
+   turn that has none. `words` needs this run on a project that was never built.
+2. `decktalk words` prints every spoken word with its start and its end. The times are estimated
+   for a placeholder take and measured for a voiced one.
 3. `decktalk check` judges `script.md`, `cues.json` and the pages together.
    [Cue mismatches](/concepts/cues#cue-mismatches) lists what it can report about a cue.
 

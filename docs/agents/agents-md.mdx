@@ -1,19 +1,19 @@
 ---
 title: AGENTS.md
-description: The short file decktalk init writes so a coding agent knows where it stands, and the four calls that tell it everything else.
+description: The short file decktalk init writes for a coding agent, and the four calls that print everything else.
 ---
 
-`AGENTS.md` is a plain Markdown file that a coding agent loads at the start of every session. Codex,
-Cursor, Copilot, VS Code, Zed, Aider and many others read it. Every session pays for its length in
-context. DeckTalk's is four short paragraphs that point at the command line.
+`AGENTS.md` is a Markdown file that a coding agent loads at the start of every session. Codex,
+Cursor, Copilot, VS Code, Zed, Aider and many others read it. Its length costs context in every
+session, and the one DeckTalk writes is four short paragraphs.
 
-A fact copied into `AGENTS.md` can disagree with the tool. A fact the agent reads from
-`decktalk schema` cannot.
+The file lists commands and copies no flag, default or code. A copy goes out of date, and
+`decktalk schema` prints the current ones.
 
 ## What `decktalk init` writes
 
-`decktalk init DIR` writes `AGENTS.md` only when the directory has none. It never replaces one that
-is already there. The project's title fills the heading.
+`decktalk init DIR` writes `AGENTS.md` when the directory has none, and leaves an existing one as it
+is. The project's title is the heading.
 
 {/* sample: agents-md, AGENTS.md as decktalk init my-lesson writes it */}
 ```markdown AGENTS.md
@@ -38,68 +38,63 @@ The craft a command line cannot teach is in `.agents/skills/`: writing for the e
 phrases, slide patterns, reading a finding, and the scope of a revision.
 ```
 
-The first paragraph orients. The second names the calls. The third states the one rule in the file,
-about money. The fourth says where the craft lives. The spend rule is there because a harness that
-loads no skills meets no other guard.
+The third paragraph is the spend rule. It is in this file because an agent that loads no skills
+reads the rule nowhere else.
 
 ## The four calls that tell an agent everything
 
-Every fact about DeckTalk is published by one of these four calls. The first prints the help as
-text. The other three print JSON.
+These calls print the command line, the settings, the state of a project and the state of the
+machine. `decktalk --help` prints text. The others print JSON.
 
-| Call | What it answers |
+| Call | What it prints |
 |---|---|
 | `decktalk --help` | The command tree, the global flags and the exit codes. |
-| `decktalk schema` | Every command with every flag, its type and its default. Also the globals, the exit codes, the error codes, the finding codes and the stages. It is one object. |
-| `decktalk schema setting` and `decktalk config explain KEY` | Every setting with its default, its safe range, its unit, the findings it moves and its hazard. Then one setting whole, with the layer that set it. |
+| `decktalk schema` | Every command with every flag, its type and its default. Also the global flags, the exit codes, the error codes, the finding codes and the stages, in one object. |
+| `decktalk schema setting` and `decktalk config explain KEY` | Every setting with its default, its safe range, its unit, the findings it decides and its hazard. `config explain` prints one setting, with the layer that set it. |
 | `decktalk status --json` and `decktalk doctor --json` | Where this project stands, and what this machine has installed. |
 
-A name after `decktalk schema` narrows it to one document:
+A name after `decktalk schema` selects one document:
 
 - `decktalk schema page` prints every page attribute.
 - `decktalk schema cues` prints the shape of `cues.json`.
 - `decktalk schema finding`, `error` and `event` print the three shared models.
-- `decktalk schema NAME` with a command name prints that command's result.
+- `decktalk schema NAME` with a command name prints the schema of that command's result.
 
 ## What an agent should do with it
 
-1. Run `decktalk status --json`. It gives the project's name, its script, its cue file and every
-   section with what is voiced, recorded and cut. Its `next` field is the whole command to run next.
+1. Run `decktalk status --json`. It lists every section with what is voiced, recorded and assembled.
+   Its `next` field is the whole command to run next.
 2. Run `decktalk check --json` before anything that spends. It judges the written files and the
-   pages, makes no film, and its `cost` object prices the narration a voiced build would buy. The
-   score is not in that price: `decktalk score --no-spend --json` prices it.
-3. Dispatch on `findings[].code`. Read `location.file` and `location.line` to know what to open.
-4. Load a skill from `.agents/skills/` when the change needs craft and no flag covers it.
+   pages and makes no film. Its `cost` object prices the narration a voiced build would buy.
+   `decktalk score --no-spend --json` prices the score.
+3. Branch on `findings[].code`. `location.file` and `location.line` say what to open.
+4. Load a skill from `.agents/skills/` for work no flag covers, such as writing a script or choosing
+   a cue phrase.
 
-Read a setting with `decktalk config explain KEY` before changing it. The published range is the
-safe range. The loader refuses a value outside it and names the file and the line.
+Run `decktalk config explain KEY` before you change a setting. The loader refuses a value outside
+the published range and gives the file and the line.
 
-[The JSON contract](/agents/json) describes what each of those calls gives back.
+[The JSON contract](/agents/json) describes what each call returns.
 
 ## Adding DeckTalk to an `AGENTS.md` you already have
 
-`init` leaves an existing `AGENTS.md` untouched. Add a heading of your own and put the four
-paragraphs above under it.
-
-In your own file, name the calls. Do not copy a flag, a default or a finding code into prose that
-nothing regenerates.
+`init` leaves an existing `AGENTS.md` as it is. Add a heading of your own and put the four
+paragraphs above under it. List the calls, and do not copy a flag, a default or a finding code.
 
 ## Harnesses that read a different file
 
-Claude Code reads `CLAUDE.md`. The usual arrangement is a `CLAUDE.md` whose whole content is a line
-pointing at `AGENTS.md`. Gemini CLI reads `GEMINI.md` by default, and reads `AGENTS.md` when its
-context file setting names it.
-
-For a harness that loads no skills, `AGENTS.md` is the only DeckTalk instruction in the session.
+Claude Code reads `CLAUDE.md`. Write a `CLAUDE.md` with one line that points at `AGENTS.md`.
+Gemini CLI reads `GEMINI.md` by default, and reads `AGENTS.md` when its context file setting lists
+it.
 
 ## The repository's own `AGENTS.md`
 
 The DeckTalk repository has its own `AGENTS.md`, which describes the tool's source and not a
-project. `scripts/build_agents_doc.py` generates its command list from the same command tree
+project. `scripts/build_agents_doc.py` generates its command list from the command tree that
 `decktalk schema` prints.
 
 ## Related
 
-- [Agent skills](/agents/skills) for the six skills and the folders they land in.
-- [The JSON contract](/agents/json) for what every `--json` call gives back.
+- [Agent skills](/agents/skills) for the six skills and the folders `init` writes them to.
+- [The JSON contract](/agents/json) for what every `--json` call returns.
 - [CLI](/reference/cli) for every command, flag and code.

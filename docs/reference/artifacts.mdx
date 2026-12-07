@@ -3,51 +3,35 @@ title: Build artifacts
 description: Every file DeckTalk keeps under build/ today, what each one is for, and how the engine reads it. The promised part is the stability promise.
 ---
 
-Everything a run generates lives under one directory. `[project] build` names it, and it is `build/`
-by default. Nothing under it is written by hand. Deleting all of it costs only the time to make it
-again.
+A run writes its files under the build directory, which is `build/` unless `[project] build` names
+another. You can delete all of it. A build makes it again and buys nothing.
 
-The paid records never live under `build/`. The takes directory holds the voiced takes and their
-words files, and the score directory holds the bought sounds and their ledger. You commit both.
+The paid records are not under `build/`. The takes directory has the voiced takes and their words
+files, and the score directory has the bought sounds and their ledger. Commit both.
 [The paid records](/reference/stability#the-paid-records) lists them.
 
-Most of this page describes a private cache, and a shape here can change in any release. What a
-caller may rely on is [the stability promise](/reference/stability).
+Most of this page describes a private cache, and its shapes can change in any release.
+[The stability promise](/reference/stability) lists what a caller can rely on.
 
-These rules hold for every file a stage writes.
-
-- Each file is a frozen model. The field names below are its JSON keys.
-- A file is written under a temporary name and renamed over the target. A reader never opens a
-  half-written file, and an interrupted run leaves the previous file whole.
-- A cache file that does not parse is built again by the stage that writes it. A paid record that
-  does not parse is refused with a sentence and left where it is, because building it again would
-  buy it again.
+- Each JSON file is a frozen model, and the field names below are its keys.
+- DeckTalk writes a file under a temporary name and then renames it. A reader does not see a
+  half-written file, and an interrupted run leaves the earlier file whole.
+- A cache file that does not parse is built again. A paid record that does not parse is refused
+  with an error and left in place, because building it again would buy it again.
 
 ## Finding an artifact without knowing a path
 
-Every result whose command writes files carries `written`: the project-relative path of each file
-that run wrote, in order. Read it to find an artifact without spelling a path.
+The result of every command that writes files has `written`, the list of files that run wrote, in
+order. Each path is relative to the project root and uses forward slashes on every platform.
 [The JSON contract](/agents/json) describes the rest of a result.
 
 ```bash
 decktalk narrate --json | python -c "import json,sys; print(json.load(sys.stdin)['written'])"
 ```
 
-```python
-import decktalk
-
-project = decktalk.open("my-lesson")
-result = project.narrate()
-for path in result.written:
-    print(path)
-```
-
-A path DeckTalk publishes is relative to the project root, with forward slashes on every platform.
-
 ## The tree
 
-The takes a voice spoke and the sounds the score bought sit in the takes directory and the score
-directory:
+The voiced takes and the bought sounds are in the takes directory and the score directory:
 
 ```
 my-lesson/takes/
@@ -67,13 +51,13 @@ my-lesson/score/
   ledger.json                   what this project has already bought, keyed by the request that made it
 ```
 
-Each sound is named by its item, and `--replace-score` with `--spend` writes over the same file.
+`--replace-score` with `--spend` writes each new sound over the old file.
 
-A take stays in the takes directory after the script moves on from it. `decktalk status` lists the
-takes no section plays, with their size, and `--json` carries them as `unplayed`. With no voice
-named, `unplayed` is null. DeckTalk never deletes a take: remove the ones you no longer want with
-`git rm`. The `rejected/` folder is not listed, because each take in it was set aside on purpose.
-See [Voice one turn again](/guides/rebuild-one-section#voice-one-turn-again).
+A take stays in the takes directory after the script stops using it. `decktalk status` lists the
+takes that no section plays, with their size, and `--json` has them as `unplayed`. `unplayed` is
+null when no voice is named. DeckTalk does not delete a take. Remove the ones you do not want with
+`git rm`. `status` does not list the `rejected/` folder.
+[Voice one turn again](/guides/rebuild-one-section#voice-one-turn-again) describes that folder.
 
 Everything else a run writes is under the build directory:
 
@@ -120,17 +104,16 @@ my-lesson/build/
   .lock.owner                   the process and the run holding the lock, removed when it ends
 ```
 
-When `[output] timestamped_copy` is on, `final/` also keeps `<name>-<YYYYMMDD-HHMM>.mp4`, a copy of
-the film named with the minute it was taken.
+When `[output] timestamped_copy` is on, `final/` also has `<name>-<YYYYMMDD-HHMM>.mp4`, a copy of
+the film named with the minute it was made.
 
-`<name>` is `[project] name`. `NN` is a section's key: its number padded to two digits, and section
-3 is `03`. `<run>` is the twelve hex characters that name one run.
+`<name>` is `[project] name`. `NN` is the section's key, which is its number padded to two digits.
+`<run>` is the run id, which is twelve hex characters.
 
 ## `build/narrate/takes.json`
 
-The take index says which turn plays which take. Every later stage measures against it. It is a
-cache and not a paid record: `narrate` builds an index that does not parse again from the takes on
-disk, and buys nothing.
+The take index lists which take each turn plays. It is a cache. When it does not parse, `narrate`
+builds it again from the takes on disk and buys nothing.
 
 {/* sample: takes-json, build/narrate/takes.json after decktalk narrate --no-spend on a fresh decktalk init my-lesson read by a local dtsp voice, cut to the first section */}
 ```json build/narrate/takes.json
@@ -168,32 +151,31 @@ disk, and buys nothing.
 | Field | Meaning |
 |---|---|
 | `script` | The script these takes were made from, project-relative. |
-| `model` | The model the default voice of the last run that wrote this index asked for, which no stage reads. Each row names its own voice. |
-| `output_format` | The audio format the default voice of the last run that wrote this index asked for, which no stage reads. |
-| `sections[].section` | The section this row is about, as the author numbered it. |
-| `sections[].turn` | The turn of that section this row reads, counted from 1 in script order. A section in one voice is one turn. |
-| `sections[].key` | The section's key, which names its files under the build directory. |
-| `sections[].chapter` | The section's title, which the film's chapter marker carries. |
-| `sections[].digest` | The digest of the inputs this take was made from, which names its files. |
+| `model` | The model the default voice asked for in the last run that wrote this index. No stage reads it. |
+| `output_format` | The audio format the default voice asked for in that run. No stage reads it. |
+| `sections[].section` | The section number. |
+| `sections[].turn` | The turn of that section, counted from 1 in script order. A section in one voice is one turn. |
+| `sections[].key` | The section's key. Its files under the build directory are named with it. |
+| `sections[].chapter` | The section's title, which is the film's chapter marker. |
+| `sections[].digest` | The digest of the inputs this take was made from. The take's files are named with it. |
 | `sections[].voiced` | True when a provider spoke this take, false on a placeholder. |
 | `sections[].word_count` | How many words this take speaks. |
-| `sections[].characters` | How many characters were sent to the voice, which a per-character bill counts. |
+| `sections[].characters` | How many characters were sent to the voice, which is what a per-character bill counts. |
 | `sections[].estimated_seconds` | How long the script said this take would run. |
-| `sections[].duration_seconds` | How long the audio file runs, measured from its own bytes. |
+| `sections[].duration_seconds` | How long the audio file runs. |
 | `sections[].speech_end_seconds` | Where the last word ends, or null. |
 | `sections[].sound_end_seconds` | Where the take's sound ends, or null. |
-| `sections[].lead_seconds` | Silence placed before the take, which is not in the file, on a section's first turn alone. |
-| `sections[].tail_seconds` | Silence placed after the take's sound, which is also not in the file: the gap before the next turn, or the section's tail after its last. |
-| `sections[].spoken` | The words the voice says, with the script's punctuation, which the captions borrow. |
+| `sections[].lead_seconds` | Silence placed before the take, on a section's first turn only. It is not in the audio file. |
+| `sections[].tail_seconds` | Silence placed after the take's sound: the gap before the next turn, or the section's tail after its last turn. It is not in the audio file. |
+| `sections[].spoken` | The words the voice says, with the script's punctuation. The captions use it. |
 | `sections[].voice` | The voice that reads this turn, by its `[voices.NAME]` name. |
-| `sections[].timed_by` | Who timed this take's words: `provider`, `aligned` for an aligner, or `estimated` for DeckTalk from the script's pace. |
-| `sections[].alignment` | The key of the aligned words this take plays, in the takes directory's `aligned/` folder, or null when no aligner timed it. |
-| `sections[].model_digest` | The digest of the model the voice served this take with, when it named one, or null. |
-| `sections[].audio_blake3` | The BLAKE3 of the audio this row was measured on, as the take's words file records it, or null on a placeholder. A take bought again keeps its digest, so a row whose print is not the take's on disk is measured again by the next `narrate`, whichever sections it names. |
+| `sections[].timed_by` | What timed this take's words: `provider`, `aligned` for an aligner, or `estimated` for a placeholder. |
+| `sections[].alignment` | The key of the aligned words file in the takes directory's `aligned/` folder, or null when no aligner timed the take. |
+| `sections[].model_digest` | The digest of the model the voice used, when the voice reported one, or null. |
+| `sections[].audio_blake3` | The BLAKE3 of the audio this row was measured on, or null on a placeholder. When it differs from the take on disk, the next `narrate` measures the row again. |
 
 A section runs for its lead, then its turns, then its tail. Each turn plays up to its sound end,
-and a gap follows every turn but the last. The sections run in section order. Where a section sits in
-the joined narration is arithmetic over these rows.
+and a gap follows every turn but the last.
 
 ### A take is named by a digest of its inputs
 
@@ -201,31 +183,31 @@ The index maps a turn to a take by its digest. Renumbering a section rewrites on
 file. [What makes a take stale](/guides/rebuild-one-section#what-makes-a-take-stale) lists the
 inputs of the digest.
 
-- The inputs are joined by newlines, with the text last. Every other input refuses a newline before
-  anything is sent, and no two sets of inputs share a take.
-- The take's file is named by the digest, under the suffix of the format it holds. That is `.mp3`
-  for every ElevenLabs format.
-- A placeholder is named by a digest of its own inputs. They are the pace it is sized at, how long
-  a declared pause is held, and the text it stands in for. Its name carries the prefix
-  `placeholder-`, and a placeholder can never overwrite a voiced take.
+- The inputs are joined by newlines, with the text last. A newline in any other input is refused
+  before anything is sent.
+- The take's file is the digest with the suffix of its audio format, which is `.mp3` for every
+  ElevenLabs format.
+- A placeholder is named `placeholder-` and a digest of its pace, the length of a declared pause
+  and its text. It cannot overwrite a voiced take.
 
-Each turn has one of these take states. A section takes the worst state of its turns. `status`,
-`check`, `narrate` and `build --watch` all read them.
+Each turn has one of these take states, and a section has the worst state of its turns. `status`,
+`check`, `narrate` and `build --watch` all use them.
 
-| State | What is held |
+| State | What is on disk |
 |---|---|
 | `voiced` | A voiced take of the current inputs. |
-| `unchecked` | A voiced take of this text, with no voice named to match it. |
-| `stale` | The take index's voiced take for the turn or its text, under another digest. |
+| `unchecked` | A voiced take of this text, with no voice named to match it against. |
+| `stale` | A voiced take in the take index for this turn or its text, under another digest. |
 | `placeholder` | Only a placeholder of the current text. |
 | `missing` | Nothing the turn could play. |
 
-`stale` lasts until a run that does not spend rewrites the take index to the placeholder it plays.
+A turn stays `stale` until a run with `--no-spend` rewrites the take index to the placeholder it
+plays.
 
 ## `takes/<digest>.words.json`
 
-Beside every take sits its words file, under the same digest. A cue resolves against it, the
-captions are built from it, and the clicks of a placeholder sit at each `start`.
+Each take has a words file with the same digest. `cue` resolves each phrase against it, the captions
+are built from it, and a placeholder has a click at each `start`.
 
 {/* sample: words-json, the words file of section 1's take after the same run, cut to its first three words */}
 ```json takes/1e039d03eff9853a.words.json
@@ -241,35 +223,34 @@ captions are built from it, and the clicks of a placeholder sit at each `start`.
 }
 ```
 
-`start` and `end` are seconds after the take starts. That is not the section's clock, which begins
-at the section's lead.
+`start` and `end` are seconds after the take starts. The section's clock starts earlier, at the
+section's lead.
 
-The words a provider sends back with a voiced take are a paid record. They are written in one step
-with the take. `audio` records the take's size, its BLAKE3 and the suffix it was written under. The
-print tells a truncated or swapped take from a good one.
+The words a provider sends with a voiced take are a paid record, written in one step with the take.
+`audio` records the take's size, its BLAKE3 and its suffix, and DeckTalk uses it to detect a
+truncated or swapped take.
 
-- A copy whose words do not read, or whose take does not match them, is skipped. It is moved aside
-  as `<name>.unreadable` when a good copy replaces it. It is never copied or deleted.
-- When no copy anywhere is good, the run is refused with a sentence, because the next step would
-  buy the take again.
-- A words file that records no audio print cannot be told good, and its take counts as not held. A
-  run that may spend buys it again and moves the old pair aside.
-- Words DeckTalk estimated for a placeholder are a cache under `build/narrate/`.
+- A copy whose words file does not read, or does not match its audio, is skipped. When a good copy
+  replaces it, it is renamed `<name>.unreadable`. It is not deleted.
+- When no copy is good and a damaged one has its audio, the run is refused, because the next step
+  would buy the take again.
+- A words file that records no `audio` cannot be checked, and its take counts as absent. A run
+  that may spend buys the take again and moves the old pair aside.
+- The estimated words of a placeholder are a cache under `build/narrate/`.
 
-The join cuts every take at its sound end, and every reader of a take's words reads them cut
-there. The words file itself keeps what its voice sent.
+The join cuts every take at its sound end, and every reader of the words applies the same cut. The
+words file keeps what the voice sent.
 
-- A word that ends past the sound end ends at it.
-- A word that starts at or past the sound end plays with no length at the sound end.
-- `narrate` reports a word that starts there, or one that runs more than a twentieth of a second
-  past it, as [`TAKE_WORD_CUT`](/reference/findings#TAKE_WORD_CUT).
-- A voiced take with no sound at all plays silence of its placed length. The run that makes it
-  reports [`TAKE_SILENT`](/reference/findings#TAKE_SILENT), naming the turn to buy again.
+- A word that ends after the sound end is cut to end there.
+- A word that starts at or after the sound end has no length.
+- `narrate` reports a word that starts there, or one that runs more than 0.05 seconds past it, as
+  [`TAKE_WORD_CUT`](/reference/findings#TAKE_WORD_CUT).
+- A voiced take with no sound plays silence for its length, and `narrate` reports
+  [`TAKE_SILENT`](/reference/findings#TAKE_SILENT).
 
 ## `build/cue-times.json`
 
-One block per section, holding every cue that section declares, resolved against the words it
-speaks.
+One block per section, with every cue of that section resolved against its words.
 
 {/* sample: cue-times-json, build/cue-times.json after decktalk build --no-spend on a fresh decktalk init my-lesson, cut to the first section's first two cues */}
 ```json build/cue-times.json
@@ -291,31 +272,30 @@ speaks.
 
 | Field | Meaning |
 |---|---|
-| `sections[].estimated` | True when the seconds come from estimated words rather than a voiced take. |
-| `sections[].cues[].id` | The cue's cue id, which is its slide, a colon and the cue name the page writes. |
-| `sections[].cues[].phrase` | The phrase in the script this cue lands on. |
-| `sections[].cues[].seconds` | When it lands, in seconds after its section starts, or null when it did not resolve. |
-| `sections[].cues[].nudge_seconds` | The author's own nudge in seconds, which is already inside `seconds`. |
-| `resolved_from` | For each section by its number, the digest of the words and the rows of `cues.json` its seconds were resolved from. |
+| `sections[].estimated` | True when the seconds come from the estimated words of a placeholder. |
+| `sections[].cues[].id` | The cue id: the slide, a colon and the cue name the page writes. |
+| `sections[].cues[].phrase` | The phrase in the script that this cue waits for. |
+| `sections[].cues[].seconds` | When the cue fires, in seconds after its section starts, or null when it did not resolve. |
+| `sections[].cues[].nudge_seconds` | The author's nudge in seconds. It is already included in `seconds`. |
+| `resolved_from` | For each section number, the digest of the words and the `cues.json` rows its seconds came from. |
 
-`record` and `assemble` compare `resolved_from` with the words and the rows on disk before they
-play the seconds. They refuse a section whose words or rows changed since `cue` last ran, and name
-`decktalk cue`. `verify` reports the same condition as
-[`CUE_STALE`](/reference/findings#CUE_STALE).
+`record` and `assemble` compare `resolved_from` with the words and the rows on disk. They refuse a
+section whose words or rows changed since `cue` last ran, and name `decktalk cue`. `verify` reports
+the same condition as [`CUE_STALE`](/reference/findings#CUE_STALE).
 
-The recorder passes these seconds to the page as the `cues` query. A cue with no second is left out
-of that value.
+The recorder passes these seconds to the page in the `cues` query key and leaves out a cue that has
+no second.
 
 ## `build/recordings/`
 
 `record` writes two files per page section, both named by the section's key.
 
-- `NN.mp4` is the recording: one frame for each step of the section clock at `video.fps`. It is
-  losslessly encoded, because `assemble` encodes it once more at the film's quality.
+- `NN.mp4` is the recording, with one frame for each step of the section clock at `video.fps`. It
+  is encoded losslessly, and `assemble` encodes it again at the film's quality.
 - `NN.json` is the recorder's log of that section, written when the section is finished.
 
-The sample below was recorded with `record.concurrency = 4`. Its `pieces` and `steps` follow the
-number of recorders, and a machine that runs fewer writes fewer of each.
+The sample below was recorded with `record.concurrency = 4`. A machine with fewer recorders writes
+fewer `pieces` and fewer `steps`.
 
 {/* sample: recording-json, build/recordings/01.json after decktalk build --no-spend on a fresh decktalk init my-lesson, with the report's catalog, cues and words cut to [] */}
 ```json build/recordings/01.json
@@ -373,88 +353,52 @@ number of recorders, and a machine that runs fewer writes fewer of each.
 | Field | Meaning |
 |---|---|
 | `section` | The section this recording plays. |
-| `made_from` | What this section was recorded from, part by part, each part's name with the digest of what it held, which is what a skip is keyed on. |
-| `recording` | What the recorder knew, as the browser driver read it. |
+| `made_from` | Each part the section was recorded from, with the digest of the part. `record` skips a section whose parts are unchanged. |
 | `recording.url` | The page URL the recorder opened, with its cues and its words. |
 | `recording.assets` | Every project file the page loaded, project-relative. |
-| `recording.external` | Every other origin the page reached for while recording. |
-| `recording.missing` | Every project file the page asked for that is not there. |
+| `recording.external` | Every other origin the page sent a request to while recording. |
+| `recording.missing` | Every project file the page asked for that is not on disk. |
 | `recording.requested_seconds` | How many seconds of section clock the page was stepped through. |
-| `recording.fps` | The rate the section clock was stepped at, which is one frame of the video a step. |
+| `recording.fps` | The rate the section clock was stepped at. One step is one frame of the video. |
 | `recording.load_seconds` | How long the page took to load and paint before its first step. |
-| `recording.page_errors` | Uncaught exceptions, or the one line for no runtime at all. |
-| `recording.report` | What the page said about itself, read once as it was recorded. |
-| `recording.undeclared` | Every element a script changed the picture in with nothing declared to explain it, with `what`, `at` and `frames`. |
-| `recording.pieces` | The first frame of each piece the video was joined from, one piece when one page recorded it whole. |
-| `recording.steps` | How many times the pages that recorded it were stepped, or 0 when a command drew it. |
-| `findings` | Every judgement the page and the frames made, each a whole finding. |
-| `checks` | What the frames measured, or null when none were. A log with no checks is a recording that never finished, and the next run records it again. |
+| `recording.page_errors` | Uncaught exceptions, or one line when the page has no runtime. |
+| `recording.report` | What the page reported about itself. |
+| `recording.undeclared` | Every element a script changed with no declared motion, each with `what`, `at` and `frames`. |
+| `recording.pieces` | The first frame of each piece the video was joined from. A section recorded whole has one piece. |
+| `recording.steps` | How many times the pages that recorded the section were stepped, or 0 when a program drew it. |
+| `findings` | The findings from the page and the frames. |
+| `checks` | What the frames measured, or null. A log with null `checks` is a recording that did not finish, and the next run records it again. |
 
-`made_from` decides whether a section is recorded again. [What makes a recording
-stale](/guides/rebuild-one-section#what-makes-a-recording-stale) lists every part.
+[What makes a recording stale](/guides/rebuild-one-section#what-makes-a-recording-stale) lists
+every part of `made_from`.
 
-`report` is what the page answered `window.__decktalkProbe.report()` with, kept whole.
-[Runtime](/reference/runtime) gives every field of it.
-
-`report.motions` is the lane of every motion, loop and region the page declared. `verify` masks and
-measures these lanes. A deck that declares none has an empty list, as the starter's log above does.
-
-```json build/recordings/01.json
-"motions": [
-  {
-    "id": "motion-1",
-    "kind": "motion",
-    "box": { "x": 120, "y": 352, "w": 1680, "h": 140 },
-    "size": { "w": 140, "h": 140 },
-    "departs": 6.12,
-    "arrives": 8.4,
-    "landings": [
-      { "cue": "1.1:go", "kind": "depart", "at": 6.12 },
-      { "cue": "1.1:now", "kind": "arrive", "at": 8.4 }
-    ]
-  }
-]
-```
-
-The lane above is from `decktalk init --example motion`. Its seconds show the shape and are not
-from a real run.
-
-| Field | Meaning |
-|---|---|
-| `motions[].id` | The lane's own name, numbered in the order the page declared it. |
-| `motions[].kind` | `motion`, `loop` or `region`. |
-| `motions[].box` | The union of every box the element filled on every frame it was alive, in the recording's pixels, or null when it was never seen. |
-| `motions[].size` | The element's own width and height. |
-| `motions[].departs` | The first second on the section clock the recorder saw the lane alive, or null. |
-| `motions[].arrives` | The last such second, or null. |
-| `motions[].landings[]` | Each cue a motion lands on, with `cue`, `kind` as `depart` or `arrive`, and `at`, the second the cue was due. |
+`report` is what `window.__decktalkProbe.report()` returned. [Runtime](/reference/runtime) lists its
+fields. `report.motions` has one lane for each motion, loop and region the page declared, and
+[The lane report](/concepts/page-contract#the-lane-report) lists the fields of a lane. The starter
+declares none, and its list is empty.
 
 ### A render section's files
 
-A render section is drawn by its `render_command`, and it still leaves `NN.mp4` and `NN.json`.
+A render section is drawn by its `render_command`, and `record` still writes `NN.mp4` and `NN.json`
+for it.
 
 - Its `recording.url` is `render:` followed by the command.
-- Its report carries only `motions`, which are the landings its program wrote.
-- Its `made_from` holds its turns' words, voices and word times. It also holds the command, the
-  content of every project file the command names, the motion document and the engine.
+- Its report has only `motions`, which are the landings its program wrote.
+- Its `made_from` has its turns' words, voices and word times, the command, every project file the
+  command names, the motion document and the engine.
 
-Under `build/recordings/render/NN/` are the two files the program trades with `record`.
-
-| File | Written by | What it holds |
-|---|---|---|
-| `motion.json` | `record`, before the program runs | `fps`, `width`, `height`, `seconds`, `frames`, `words` as `{ word, start, end }` and `cues` as cue id against second, every second on the section clock. |
-| `landings.json` | the program, if it chooses | A list of lanes in the shape of `report.motions`. `record` deletes it before the program runs, so a file left by an earlier run is never read. |
-
-[A render section](/guides/motion#a-render-section) shows a program that writes both.
+`build/recordings/render/NN/` has `motion.json`, which `record` writes before the program runs, and
+`landings.json`, which the program may write. `record` deletes an old `landings.json` before the
+program runs. [A render section](/guides/motion#a-render-section) describes both files.
 
 ## `score/ledger.json`
 
-The score directory holds one audio file per sound the `[score]` table declares. The ambience bed
-is `ambience.mp3`, and each effect is named after the key it is declared under. The music bed is
-bought in parts, `music-part1.mp3` and on, which are joined into `build/score/music.mp3`. A run
-that finds the parts and not the joined piece joins them again, which buys nothing.
+The score directory has one audio file per sound that `[score]` declares. The ambience bed is
+`ambience.mp3`, and each effect is named after its key. The music bed is bought in parts,
+`music-part1.mp3` and on, and the parts are joined into `build/score/music.mp3`. Joining the parts
+again buys nothing.
 
-Beside them is `ledger.json`, the record of what this project has bought.
+`ledger.json` records what this project has bought.
 
 ```json score/ledger.json
 {
@@ -474,105 +418,90 @@ Beside them is `ledger.json`, the record of what this project has bought.
 
 | Field | Meaning |
 |---|---|
-| `items[].name` | What the author calls this item in `decktalk.toml`. |
+| `items[].name` | The item's name in `decktalk.toml`. |
 | `items[].kind` | `music`, `ambience` or `effect`. |
-| `items[].digest` | The digest of the request this file was made from, which is the endpoint as the sound provider publishes it and the body, and never `base_url`. |
+| `items[].digest` | The digest of the request this file was made from: the provider's endpoint and the body. `base_url` is not part of it. |
 | `items[].file` | The audio this request produced, project-relative. |
 | `items[].seconds` | How long that audio runs, or null when unmeasured. |
-| `items[].parts` | The digest of each music part, in the order they are joined, and empty for a single request. A part still to buy is the empty string in the row of a piece that is not finished. |
-| `items[].request` | The request body as compact JSON with its keys sorted, so a reader sees what was asked for. |
+| `items[].parts` | The digest of each music part, in the order they are joined. It is empty for a single request, and a part not bought yet is an empty string. |
+| `items[].request` | The request body as compact JSON with sorted keys. |
 
-A row whose digest still matches the request the project asks for now is kept, and its sound is not
-bought again. A ledger that does not parse is refused with a sentence and left on disk. DeckTalk
-never reads it as a project that has bought nothing.
+`score` keeps a sound whose row has the digest of the request the project makes now. A ledger that
+does not parse is refused with an error and left on disk.
 
 ## `build/sections/`
 
-One section video per section, encoded to the span the take index gives it. `assemble` concatenates
-them into the film. A section video left behind by a renumbering belongs to no section, and
-`assemble` names each such file.
+One video per section, encoded to the section's span in the take index. `assemble` concatenates
+them into the film, and it reports a section video that belongs to no section after a renumbering.
 
-Beside each section video, `NN.json` holds the key it was encoded from.
+`NN.json` has the key the section video was encoded from.
 
 {/* sample: section-json, build/sections/01.json after decktalk build --no-spend on a fresh decktalk init my-lesson */}
 ```json build/sections/01.json
 { "digest": "c30502dbcf26efbfa8e2583b5e2e251dc29ff2f7ee77f5a9969b9c7a590bb625" }
 ```
 
-The digest is a sha256 over the whole argument list of the encode, the BLAKE3 digest of every file
-it read and the engine version. `assemble` keeps a section video whose key still matches. An edit
-to one section encodes that section again, and a new engine version encodes every section again.
+The digest is a sha256 of the encode's argument list, the BLAKE3 of every file it read and the
+engine version. `assemble` keeps a section video whose key still matches.
 
 ## `build/stills/`
 
-Every frozen frame that `check`, `storyboard`, the poster and the captioned copy draw is kept
-here. One state of a page is drawn once, whichever of them asks first.
+`check`, `storyboard`, the poster and the captioned copy all draw frozen frames, and each frame is
+kept here. One state of a page is drawn once.
 
-- `<key>.png` is named by a digest of everything known before the page opens. That is the URL, the
-  frame size, the color scheme, the motion settings, the page file's content and the engine version.
-- `<key>.json` names every project file the page went on to load, with its digest then.
+- `<key>.png` is named by a digest of the URL, the frame size, the color scheme and the motion
+  settings. The digest also covers the page file's content and the engine version.
+- `<key>.json` lists every project file the page loaded, with its digest.
 
-A still is used only when its key matches and every file its manifest names still has that digest.
-A second `check` on an unchanged deck opens no page for a frame it already has.
+A still is used again when its key matches and every file in its manifest still has that digest. A
+still that nothing has used for 14 days is removed the next time a still is kept.
 
-The slate that stands in for a missing clip is kept here too. Its key holds the chapter title, the
-lines above and below it, the frame size and `[video] slate_color`. It also holds the page policy
-and the engine version.
-
-A frame nobody has found or kept for a fortnight is removed whenever another is kept.
+The slate that replaces a missing clip is kept here too.
 
 ## `build/kept.json`
 
-The record a build leaves of its last `assemble` and `verify`. The next build reads it to decide
-whether to keep them.
+A build writes this record of its last `assemble` and `verify`. The next build reads it to decide
+whether to run them again.
 
 | Field | Meaning |
 |---|---|
-| `assemble.digest`, `verify.digest` | The digest of everything the stage read, with the options it was run with. |
-| `assemble.options`, `verify.options` | The options the stage was run with, as the build passed them. |
-| `assemble.outputs`, `verify.outputs` | Each file the stage wrote, project-relative, against the digest of its bytes. |
-| `assemble.findings`, `verify.findings` | What the stage found, which a build that keeps the stage reports again. |
+| `assemble.digest`, `verify.digest` | The digest of everything the stage read, with its options. |
+| `assemble.options`, `verify.options` | The options the build passed to the stage. |
+| `assemble.outputs`, `verify.outputs` | Each file the stage wrote, project-relative, with the digest of its bytes. |
+| `assemble.findings`, `verify.findings` | The stage's findings, which a build that skips the stage reports again. |
 
-A build keeps a stage when its digest matches and its outputs still hold those bytes. The stage is
-reported with the outcome `kept`, its findings are reported again, and `--force` runs it anyway.
+A build skips a stage when its digest matches and its outputs still have those bytes. It reports
+the stage as `kept`, and `--force` runs it anyway.
 
-The digests are over file contents and never over file times. Only `build` writes this file: after
-a `verify` run on its own, `status` still names `verify`. A record this version cannot read keeps
-nothing, which costs one assemble and one verify.
+The digests are of file contents, not file times. Only `build` writes this file. After a `verify`
+run on its own, `status` still names `verify` as the next command.
 
 ## `build/final/`
 
-Everything a viewer receives. `<name>` is the project name.
+The files a build delivers. `<name>` is the project name.
 
 | File | What it is |
 |---|---|
-| `<name>.mp4` | The film, written under a work name and renamed into place only once it is whole. |
-| `<name>.srt` | The captions as SubRip, built from the words files with a bracketed line for each sound the mix adds. |
+| `<name>.mp4` | The film. It is written under a work name and renamed when it is whole. |
+| `<name>.srt` | The captions as SubRip, with a bracketed line for each sound the mix adds. |
 | `<name>.vtt` | The same captions as WebVTT. |
-| `<name>.chapters.txt` | The chapter markers as ffmetadata, muxed into the film. Two sections sharing one chapter share one marker. |
-| `<name>-transcript.html` | The media alternative: one page with a heading per chapter, what was said, the speech inside every clip the captions carry, in the order the film plays it, and the description of each reveal the page reported. |
-| `<name>-poster.png` | The opening slide as a lossless PNG, drawn by the page rather than taken out of the mp4. |
-| `<name>-captioned.mp4` | The captioned copy, only when `[output] captioned` is on: the film's picture with every caption drawn over it by the page, and its sound and chapters copied. Every assemble removes the copy of the film it replaces before it publishes the new one, so a build with the key off, or one that fails before the new copy is drawn, leaves no copy of an earlier film. |
-| `<name>.words.json` | Every word the film says, the narration's and every clip's, as its captions show it, with its voice and its turn, on the film's clock. |
+| `<name>.chapters.txt` | The chapter markers as ffmetadata, which are also muxed into the film. |
+| `<name>-transcript.html` | One page with a heading per chapter, what was said, and the description of each reveal. |
+| `<name>-poster.png` | The opening slide as a lossless PNG, drawn by the page. |
+| `<name>-captioned.mp4` | The film with every caption drawn over the picture. It is written only when `[output] captioned` is on, and every `assemble` removes the copy from the build before. |
+| `<name>.words.json` | Every word the film says, from the narration and from every captioned clip, on the film's clock. |
 | `placements.json` | Where every section sits in the finished film. |
-
-`output.timestamped_copy` writes a second copy of the film beside the first, named with the date
-and the minute the copy was taken.
 
 ### `build/final/<name>.words.json`
 
-Every word the film says, in the order the words start, on the film's own clock. It holds the
-narration's words, spelled and punctuated as the captions show them, each with its voice and its
-turn. It also holds every word inside a clip section the film captions.
+One object with a `words` list, in the order the words start. Each word of the narration is spelled
+as the captions show it and has its voice and its turn.
 
-It is one object with a `words` list, in the shape of a clip's words file. Put it beside the film
-under the film's own name, such as `media/larkbill.words.json`. Another film that plays this one as
-a clip section then captions its speech.
+The file has the shape of a clip's words file. Another film can play this film as a clip section.
+To caption it there, put the file beside the film under the film's name, such as
+`media/larkbill.words.json`.
 
 ### `build/final/placements.json`
-
-The one record of the shape of a film. The transcript page, a caption reader and anything that
-jumps to a section read it.
 
 {/* sample: placements-json, build/final/placements.json after decktalk build --no-spend on a fresh decktalk init my-lesson, cut to the first section */}
 ```json build/final/placements.json
@@ -598,23 +527,22 @@ jumps to a section read it.
 | Field | Meaning |
 |---|---|
 | `fps` | The rate the film was encoded at. |
-| `sections[].kind` | `page` for a recorded page, `clip` for a video file the author supplied. |
+| `sections[].kind` | `page` for a recorded page, `clip` for a video file you supplied. |
 | `sections[].start` | When this section starts in the film, in seconds. |
 | `sections[].end` | When this section ends in the film, in seconds. |
 | `sections[].source` | The recording or the clip this section was cut from. |
-| `sections[].chapter` | The section's title, which the film's chapter marker carries. |
-| `sections[].substitute` | `slate` or `black` when the real thing was missing, and null otherwise. |
+| `sections[].chapter` | The section's title, which is the film's chapter marker. |
+| `sections[].substitute` | `slate` or `black` when the source was missing, and null otherwise. |
 | `sections[].dip_in` | True when the picture dips to black on the way into this section. |
 | `sections[].dip_out` | True when the picture dips to black on the way out of it. |
 
-`substitute` says where a slate or a black frame stood in for something the project does not have.
-A Python call to `assemble` or `build` with `strict=True` refuses such a section, unless it is a
-clip whose section declares `optional = true`.
+A Python call to `assemble` or `build` with `strict=True` refuses a section that needs a
+substitute. A clip section with `optional = true` is the exception.
 
 ## `build/events/<run>.jsonl`
 
-Every run appends one JSON object per line to its own file, named by its run id. A file is never
-truncated. `--events` prints the same lines on stderr as they happen.
+Every run appends one JSON object per line to its own file, named by its run id. `--events` prints
+the same lines on stderr as they happen.
 
 {/* sample: cue-events, decktalk cue, on a starter built with --no-spend, the whole events file it wrote */}
 ```jsonl build/events/6d88acc994a4.jsonl
@@ -629,47 +557,34 @@ truncated. `--events` prints the same lines on stderr as they happen.
 {"event":"run.done","time":"2026-12-06T19:32:50.089157Z","seq":8,"run":"6d88acc994a4","outcome":"ran","elapsed_seconds":0.012,"error":null,"dropped":0}
 ```
 
-[The event stream](/agents/json#the-event-stream) gives every event and every field.
+[The event stream](/agents/json#the-event-stream) lists every event and every field.
 
-`events.keep_runs` prunes the oldest files as a run opens. It defaults to 20.
-
-```bash
-decktalk config set events.keep_runs 50
-```
-
-`decktalk status --json` reports the unfinished run that holds the build directory. A caller uses
-it to find a build running in the background. A run that was killed holds nothing and is never
-reported as running.
+When a run opens, it deletes the oldest files beyond `events.keep_runs`, which is 20 by default.
 
 ## `build/frames/` and `build/storyboard.html`
 
-`check` freezes each slide either side of a cue and compares the two pictures. It writes them to
-`build/frames/<key>/<state>.png`, where `<state>` names the URL that drew it, such as
-`freeze-2.1-after-2.1_formula.png`. Each state is drawn once, and copied from `build/stills/` when
-a still of it is kept there.
+`check` freezes each slide before and after a cue and compares the two pictures. It writes them to
+`build/frames/<key>/<state>.png`, where `<state>` comes from the URL that drew the picture, such as
+`freeze-2.1-after-2.1_formula.png`. A picture already in `build/stills/` is copied from there.
 
-`storyboard` writes its own stills under `build/storyboard/<key>/` with the same naming.
+`storyboard` writes its stills under `build/storyboard/<key>/` with the same names.
 
-Both commands lay their panels out on one page, `build/storyboard.html`. It needs nothing to open
-it. Each panel is one figure, captioned with its section, its slide, its moment and its second.
+Both commands lay their panels out on one page, `build/storyboard.html`. Each panel is captioned
+with its section, its slide, its moment and its second.
 
 ## `build/.lock`
 
-A run that writes holds an operating system lock on this file for its whole length. That is `flock`
-on Linux and macOS and a byte-range lock on Windows. The system releases it the moment the holder
-ends, however it ends.
+A run that writes holds an operating system lock on this file until it ends. The lock is `flock` on
+Linux and macOS and a byte-range lock on Windows, and the system releases it when the process ends.
 
-While the lock is held, `build/.lock.owner` names the process id and the run id. A second writer is
-refused with a sentence that names the run in the way.
+While the lock is held, `build/.lock.owner` has the process id and the run id. A second run that
+writes is refused with an error that gives the first run's id.
 
-`.lock` stays on disk after the run, empty. Never delete it. The holder removes `.lock.owner` when
-it ends, and a holder that crashed leaves it behind. A run that finds `.lock.owner` while nobody
-holds the lock takes the lock and says so.
+`.lock` stays on disk, empty, after the run. Do not delete it. A run that crashed leaves
+`.lock.owner` behind, and the next run takes the lock and says so.
 
 ## Related
 
-- **What a caller may rely on:** [The stability promise](/reference/stability)
+- **What a caller can rely on:** [The stability promise](/reference/stability)
 - **Read these files from Python:** [Python API](/reference/python-api)
-- **Run the stages that write them:** [CLI](/reference/cli)
-- **Move the take store or prune the event files:** [Configuration](/reference/configuration)
-- **Look up what the page reports into a recording log:** [Runtime](/reference/runtime)
+- **Move the take store or keep more event files:** [Configuration](/reference/configuration)
