@@ -65,6 +65,16 @@ def sound_end_of(inputs: Inputs, path: Path) -> float:
     )
 
 
+def sound_start_of(inputs: Inputs, path: Path) -> float:
+    """Where one take's sound starts, read from its own bytes at the levels `[narration]` names."""
+    cfg = inputs.settings.narration
+    return audio.sound_start(
+        path,
+        noise_dbfs=cfg.sound_end_noise_dbfs,
+        min_run_seconds=cfg.sound_end_min_run_seconds,
+    )
+
+
 def place(inputs: Inputs, row: Take, *, gap: float | None) -> Take:
     """The row with its placement filled in: its lead, and its tail or gap.
 
@@ -114,7 +124,7 @@ def first_words(inputs: Inputs, spoken: str, digest: str, sound_end: float) -> t
 def take_row(inputs: Inputs, section: ScriptSection, turn: Turn, chapter: str, digest: str) -> Take:
     """The take index row for one turn whose take is on disk, placed, with the fields every kind of take shares.
 
-    Where the take's sound ends is measured here, once, from its own bytes. The row plays the take's
+    Where the take's sound starts and ends is measured here, once, from its own bytes. The row plays the take's
     `first_words`, which say who timed it and, cut at its sound end, where its last word ends. The
     take's own words file names the model its voice served and the BLAKE3 of the audio it came with,
     and a placeholder has none. The row names the voice that reads the turn, as a label.
@@ -135,6 +145,7 @@ def take_row(inputs: Inputs, section: ScriptSection, turn: Turn, chapter: str, d
         estimated_seconds=turn.estimated_seconds(inputs.settings.narration),
         duration_seconds=ffmpeg.probe_duration(audio_path),
         sound_end_seconds=end,
+        sound_start_seconds=sound_start_of(inputs, audio_path),
         spoken=turn.spoken,
         voice=inputs.voice_of(turn).name,
         timed_by=timed_by,
@@ -348,6 +359,7 @@ __all__ = [
     "retimed",
     "silent_takes",
     "sound_end_of",
+    "sound_start_of",
     "take_label",
     "take_row",
     "write_placeholder_take",

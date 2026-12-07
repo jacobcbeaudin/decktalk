@@ -222,6 +222,26 @@ def test_a_row_says_who_timed_its_words_and_the_model_that_spoke(inputs: Inputs)
     assert (row.voiced, row.timed_by, row.model_digest) == (False, TimedBy.ESTIMATED, None)
 
 
+@pytest.mark.usefixtures("fake_ffmpeg", "measured")
+def test_a_row_holds_where_its_take_sound_starts_and_its_first_word_starts_there(
+    inputs: Inputs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The voice timed "A" from the take's first sample, and the take is silent for its first 0.12 s."""
+    monkeypatch.setattr(audio, "sound_start", lambda _path, **_levels: 0.12)
+    hold(inputs, ProviderWords(words=SAID, audio=AudioPrint.of(b"take", suffix=TAKE_SUFFIX)))
+    (section,) = [s for s in inputs.spoken() if s.number == 1]
+    row = take_row(inputs, section, section.turns[0], "Open", VOICED)
+    assert row.sound_start_seconds == 0.12
+    heard = inputs.take_words_of(row).words
+    assert SAID[0].start == 0.0
+    assert heard[0] == Word(word=SAID[0].word, start=0.12, end=SAID[0].end)
+    assert heard[1:] == SAID[1:]
+    assert all(word.start <= word.end for word in heard)
+    # The record the voice sent is read and never rewritten, so no later reading moves the word again.
+    kept = ProviderWords.read(inputs.workspace.takes / words_file(VOICED))
+    assert kept is not None and kept.words == SAID
+
+
 def test_a_row_ends_its_speech_where_the_take_sound_ends_when_its_last_word_runs_on(
     inputs: Inputs, fake_ffmpeg: FakeFfmpeg, monkeypatch: pytest.MonkeyPatch
 ) -> None:

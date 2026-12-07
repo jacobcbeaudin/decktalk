@@ -230,6 +230,12 @@ class Take(Model):
     duration_seconds: float = Field(ge=0, description="How long the audio file runs, measured from its own bytes.")
     speech_end_seconds: float | None = Field(None, ge=0, description="Where the last word ends, or null.")
     sound_end_seconds: float | None = Field(None, ge=0, description="Where the take's sound ends, or null.")
+    sound_start_seconds: float = Field(
+        0.0,
+        ge=0,
+        description="Where the take's sound starts, which is where its first word starts however early its voice "
+        "timed it.",
+    )
     lead_seconds: float = Field(
         0.0, ge=0, description="Silence placed before the take, which is not in the file, and only a first turn has."
     )

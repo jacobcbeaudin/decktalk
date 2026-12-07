@@ -28,6 +28,7 @@ from decktalk.artifacts import (
 from decktalk.errors import InputError
 from decktalk.inputs import Inputs
 from decktalk.inputs.script import ScriptSection, estimated_words, spoken_words
+from decktalk.media import audio
 from decktalk.results import TakeOutcome, TakeState, Word
 from decktalk.speech import canonical_text
 from decktalk.stages.cost import cost_of
@@ -605,6 +606,23 @@ def test_planned_words_of_a_held_take_end_where_its_sound_ends(inputs: Inputs) -
     write_takes(inputs, row(inputs, 1, digest).model_copy(update={"sound_end_seconds": TAIL_TAKE_SOUND_END}))
     words = take_states(inputs).planned_words(1)
     assert words.words[-1].end == round(inputs.lead_seconds(1) + TAIL_TAKE_SOUND_END, 3)
+
+
+def test_planned_words_of_a_held_take_start_where_its_sound_starts(
+    inputs: Inputs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The row's sound start is read when the row names the take, and the take is measured when none does."""
+    digest = digest_of(inputs, 1)
+    hold_take(inputs, digest, words=SAID)
+    lead = inputs.lead_seconds(1)
+    assert SAID[0].start == 0.1
+    monkeypatch.setattr(audio, "sound_end", lambda _path, **_levels: SAID[-1].end)
+    monkeypatch.setattr(audio, "sound_start", lambda _path, **_levels: 0.15)
+    assert take_states(inputs).planned_words(1).words[0].start == round(lead + 0.15, 3)
+    write_takes(inputs, row(inputs, 1, digest).model_copy(update={"sound_start_seconds": 0.21}))
+    words = take_states(reload(inputs)).planned_words(1).words
+    assert words[0].start == round(lead + 0.21, 3)
+    assert words[1:] == tuple(replace_start(word, lead) for word in SAID[1:])
 
 
 def replace_start(word: Word, lead: float) -> Word:

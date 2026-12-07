@@ -466,18 +466,19 @@ class Inputs:
         return tuple(out)
 
     def take_words_of(self, take: Take) -> Words:
-        """One row's words on its take's own clock, as the kind that timed them, cut at the take's sound end.
+        """One row's words on its take's own clock, as the kind that timed them, held to the take's sound.
 
         The join plays each take to its sound end, so a word its provider or its aligner gave to the
-        take's trailing silence ends where the sound does, as `Words.cut_at` says, and every reader of a
-        take's words hears where its words really end.
+        take's trailing silence ends where the sound does, as `Words.cut_at` says. A first word its
+        provider gave the silence the take opens on starts where the sound does, as `Words.heard_from`
+        says, so every reader of a take's words hears where its words really start and end.
         """
-        return self.timed_words_of(take).cut_at(take.sound_seconds)
+        return self.timed_words_of(take).heard_from(take.sound_start_seconds).cut_at(take.sound_seconds)
 
     def timed_words_of(self, take: Take) -> Words:
         """One row's words on its take's own clock, as the kind that timed them sent them.
 
-        No word is cut here, which is what `narrate` reads to say how far past the sound end a word runs.
+        No word is moved or cut here, which is what `narrate` reads to say how far past the sound end a word runs.
         """
         aligned = self._aligned(take.alignment) if take.alignment is not None else None
         if aligned is not None:

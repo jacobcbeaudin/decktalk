@@ -313,7 +313,8 @@ class NarrationConfig:
     )
     sound_end_noise_dbfs: float = tune(
         -35.0,
-        "Level under which the tail of a take counts as silence, which is where the take's sound ends.",
+        "Level under which the opening and the tail of a take count as silence, which is where the take's sound "
+        "starts and ends.",
         unit="dBFS",
         bounds=Bounds(ge=-60, le=-25),
         decides=(Code.CUT_SPEECH, Code.TAKE_WORD_CUT, Code.TAKE_SILENT),
@@ -325,7 +326,7 @@ class NarrationConfig:
     )
     sound_end_min_run_seconds: float = tune(
         0.05,
-        "Shortest run under the noise level that counts as the end of a take's sound.",
+        "Shortest run under the noise level that counts as the silence before or after a take's sound.",
         unit="seconds",
         bounds=Bounds(ge=0.02, le=0.5),
         decides=(Code.CUT_SPEECH, Code.TAKE_WORD_CUT, Code.TAKE_SILENT),

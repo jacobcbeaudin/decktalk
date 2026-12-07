@@ -6,9 +6,9 @@ corrects loudness here, and `verify` reads the samples of one span here. Every c
 edit says what ffmpeg said rather than leaving an empty file behind.
 
 Every number a verdict depends on arrives as an argument. The sample rate comes from `[audio]`, the
-two bounds that decide where a take stops sounding come from `[narration]`, the click level is the
-published number `verify.click_floor_dbfs` is derived from, and what is left here is a fact about
-audio rather than a choice about a film.
+two bounds that decide where a take starts and stops sounding come from `[narration]`, the click
+level is the published number `verify.click_floor_dbfs` is derived from, and what is left here is a
+fact about audio rather than a choice about a film.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import tempfile
 import wave
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 from pydantic_core import from_json
 
@@ -105,19 +106,46 @@ def sound_end(path: Path, *, noise_dbfs: float, min_run_seconds: float) -> float
     `noise_dbfs` and `min_run_seconds` are `[narration] sound_end_noise_dbfs` and
     `sound_end_min_run_seconds`, because between them they place every cut in the film.
     """
+    found = _silences(path, noise_dbfs=noise_dbfs, min_run_seconds=min_run_seconds)
+    if found.starts and (len(found.ends) < len(found.starts) or found.ends[-1] >= found.closes):
+        return round(found.starts[-1], 3)
+    return round(found.duration, 3)
+
+
+def sound_start(path: Path, *, noise_dbfs: float, min_run_seconds: float) -> float:
+    """Where the sound in an audio file starts: the end of the silence it opens on, or 0 when it opens on sound.
+
+    A voice can open a take on a moment of silence and still time its first word from the take's
+    first sample, so the word is heard this much later than its time says. The silence is judged at
+    the levels `sound_end` reads, so a take's first sound and its last are found by one rule, and a
+    run under the noise level shorter than `min_run_seconds` is no silence, which leaves the start
+    at 0. A file that holds no sound at all starts at 0 as well, which is where its sound ends.
+    """
+    found = _silences(path, noise_dbfs=noise_dbfs, min_run_seconds=min_run_seconds)
+    if not found.starts or found.starts[0] > 0 or not found.ends or found.ends[0] >= found.closes:
+        return 0.0
+    return round(found.ends[0], 3)
+
+
+class _Silences(NamedTuple):
+    """Every silence silencedetect found in one file, with what says whether one runs to the file's end."""
+
+    duration: float  # The container length, which includes the encoder padding.
+    starts: list[float]
+    ends: list[float]  # One shorter than `starts` when the last silence was still running at the end.
+    closes: float  # A silence that ends at or past this second counts as running to the end of the file.
+
+
+def _silences(path: Path, *, noise_dbfs: float, min_run_seconds: float) -> _Silences:
+    """One silencedetect pass over a file, which `sound_start` and `sound_end` both read their answer from."""
     duration = ffmpeg.probe_duration(path)
     detect = f"silencedetect=noise={noise_dbfs}dB:d={min_run_seconds}"
     err = ffmpeg.stderr(*ffmpeg.source(path), "-af", detect, "-f", "null", "-")
-    starts = re.findall(r"silence_start: ([0-9.]+)", err)
-    ends = re.findall(r"silence_end: ([0-9.]+)", err)
-    if not starts:
-        return round(duration, 3)
+    starts = [float(at) for at in re.findall(r"silence_start: (-?[0-9.]+)", err)]
+    ends = [float(at) for at in re.findall(r"silence_end: ([0-9.]+)", err)]
     rate = re.search(r"Audio: [^\n]*?(\d+) Hz", err)
     frame = MP3_FRAME_SAMPLES / int(rate.group(1)) if rate and int(rate.group(1)) > 0 else 0.0
-    tolerance = max(SILENCE_END_TOLERANCE_SECONDS, frame)
-    if len(ends) < len(starts) or float(ends[-1]) >= duration - tolerance:
-        return round(float(starts[-1]), 3)
-    return round(duration, 3)
+    return _Silences(duration, starts, ends, duration - max(SILENCE_END_TOLERANCE_SECONDS, frame))
 
 
 def write_clicks(path: Path, duration: float, times: list[float], *, sample_rate: int, bitrate: str) -> None:
