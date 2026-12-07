@@ -804,6 +804,71 @@ def test_the_scaffold_build_judges_a_release_after_it_is_cut() -> None:
     assert check.BY_NAME["scaffold"].when == ("schedule",)
 
 
+# ---- the one row that buys speech ----------------------------------------------------------------
+
+LIVE_NEED = "elevenlabs"
+KEY_SECRET = "secrets.ELEVENLABS_API_KEY"
+SPENDING_EVENTS = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
+"""The two events a run may spend on, as the workflow's condition spells them."""
+
+
+def test_the_live_row_gates_no_pull_request_and_no_push() -> None:
+    """It spends money on every run, so it is planned weekly and by hand, exactly as the scaffold row is."""
+    live = check.BY_NAME["live"]
+    assert live.when == check.BY_NAME["scaffold"].when == ("schedule",)
+    assert live.commands == (check.Suite(marker=tools.LIVE),)
+    assert check.INSTALL in live.preparations
+
+
+@pytest.mark.parametrize("when", ["pr", "main"])
+def test_no_row_a_change_gates_on_runs_the_live_test_or_is_handed_a_key(when: str) -> None:
+    gating = check.selected([], when)
+    assert gating
+    for group in gating:
+        assert LIVE_NEED not in group.tools, group.name
+        assert not [suite for suite in suites(group) if suite.marker == tools.LIVE], group.name
+    assert not [row for row in check.legs(gating) if LIVE_NEED in row["tools"]]
+
+
+def test_the_live_test_runs_in_the_live_row_and_in_no_other() -> None:
+    rows = [group.name for group in check.GROUPS if any(suite.marker == tools.LIVE for suite in suites(group))]
+    assert rows == ["live"]
+    assert [group.name for group in check.GROUPS if LIVE_NEED in group.tools] == ["live"]
+
+
+def test_the_key_reaches_one_step_which_runs_only_weekly_or_by_hand_for_the_row_that_needs_it() -> None:
+    """Every workflow is read, so a second step that names the secret anywhere fails here."""
+    holding = [
+        step
+        for path in sorted((REPO / ".github").rglob("*.yml"))
+        for job in (yaml.safe_load(path.read_text(encoding="utf-8")).get("jobs") or {}).values()
+        for step in job.get("steps", [])
+        if KEY_SECRET in json.dumps(step)
+    ]
+    assert len(holding) == 1
+    (step,) = holding
+    assert step["env"]["ELEVENLABS_API_KEY"] == f"${{{{ {KEY_SECRET} }}}}"
+    condition = " ".join(step["if"].split())
+    assert condition == f"${{{{ contains(matrix.tools, '{LIVE_NEED}') && {SPENDING_EVENTS} }}}}"
+    for path in sorted((REPO / ".github").rglob("*.yml")):
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert KEY_SECRET not in json.dumps(document.get("env") or {}), path.name
+        for name, job in (document.get("jobs") or {}).items():
+            assert KEY_SECRET not in json.dumps(job.get("env") or {}), (path.name, name)
+
+
+def test_every_leg_still_runs_its_group_when_the_spending_step_is_skipped() -> None:
+    """The two steps that run a group are each other's complement, so no leg passes having run nothing."""
+    running = [step for step in steps() if step.get("run", "").endswith('check.py --group "$GROUP"')]
+    plain = [step for step in running if KEY_SECRET not in json.dumps(step) and "contains" in step.get("if", "")]
+    assert len(plain) == 1
+    condition = " ".join(plain[0]["if"].split())
+    assert condition == (
+        f"${{{{ !contains(matrix.tools, '{LIVE_NEED}') "
+        "|| (github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') }}"
+    )
+
+
 # ---- one row per contract ------------------------------------------------------------------------
 
 

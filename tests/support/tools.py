@@ -2,7 +2,8 @@
 
 A suite that needs a tool is only collected when a run names its marker, so a run that reaches one
 of these checks asked for that suite by name. Skipping it then would report a green run that proved
-nothing. So a missing tool fails, and the failure names the one command that fetches it.
+nothing. So a missing tool fails, and the failure names the one command that fetches it. The `live`
+suite is the one that skips, because what it lacks is a key and no command fetches one.
 """
 
 from __future__ import annotations
@@ -34,7 +35,14 @@ They are lint rather than behaviour, so they run once, where every other lint ru
 suite they would run on three Pythons for one answer and count as a fifth of the tests it claims.
 """
 
-SUITE_MARKERS = (*INSTALLED, *BUILT, LINT)
+LIVE = "live"
+"""The marker of the one test that buys speech from the real ElevenLabs API, which needs a key and a voice id.
+
+It is the one suite that skips rather than fails when what it needs is absent, because a key is an
+account and not a tool a command can fetch, and no machine may fail for holding none.
+"""
+
+SUITE_MARKERS = (*INSTALLED, *BUILT, LINT, LIVE)
 """The markers that name what a test needs beyond Python. Every one is registered in `pyproject.toml`.
 
 `tests/conftest.py` selects by these and nothing else is one.

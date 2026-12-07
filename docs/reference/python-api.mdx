@@ -646,9 +646,9 @@ them from the process and sets `dotenv` to true. A machine also has these member
 | `tables` | The per-machine settings file, as tables. |
 | `toolchain` | A `Toolchain`, with `tools`, `ffmpeg`, `ffprobe`, `cache_dir`, `complete`, `paths()` and `fetch()`. |
 | `events` | The stream that every run on this machine writes to. |
-| `api_keys` | One `ProviderKey` per shipped provider that needs a key. Each has its `provider`, the `variable` the key is read from and a `state` of `ApiKeyState.SET` or `MISSING`. The key itself is not included. `doctor` reports the same list. |
+| `api_keys` | One `ProviderKey` per shipped provider that needs a key. Each has its `provider`, the `variable` the key is read from and a `state` of `ApiKeyState.SET` or `MISSING`. It also has the `source` the key was found in. The key itself is not included. A machine has no project, so this reads the environment alone. |
 | `install(*, cancel=None)` | Fetches Chromium and ffmpeg. |
-| `doctor(*, threshold=Threshold(), cancel=None)` | Reports what the machine has installed and what a run would use. `threshold` sets which findings make `ok` false. |
+| `doctor(*, threshold=Threshold(), cancel=None, project=None)` | Reports what the machine has installed and what a run would use. `threshold` sets which findings make `ok` false. `project` names the project directory the report is for, found as `decktalk.open` finds it. Its `api_keys` count that project's `.env`. A key from `.env` has a `source` of `KeySource.DOTENV`, and one from the environment has `KeySource.ENVIRONMENT`. |
 
 ```python
 import decktalk

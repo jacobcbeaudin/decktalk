@@ -1,0 +1,29 @@
+{
+ "kind": "speech",
+ "method": "POST",
+ "endpoint": "/v1/text-to-speech/VOICE_ID/with-timestamps",
+ "query": "output_format=mp3_44100_128",
+ "request_body": {
+  "text": "Please press the button and then stop.",
+  "model_id": "eleven_multilingual_v2",
+  "voice_settings": {
+   "stability": 0.55,
+   "similarity_boost": 0.75,
+   "style": 0.0,
+   "use_speaker_boost": true,
+   "speed": 1.0
+  },
+  "previous_text": "If x < 10, we stop. Otherwise we carry on.",
+  "next_text": "He filled the glass."
+ },
+ "request_headers_sent": [
+  "xi-api-key (value not saved)",
+  "Content-Type",
+  "Accept"
+ ],
+ "response_headers": "not captured",
+ "voice": "account voice (placeholder VOICE_ID)",
+ "reply_file": "speech-92016-03.reply.json",
+ "reply_bytes": 38562,
+ "tag": "fixtures"
+}

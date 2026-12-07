@@ -1,0 +1,28 @@
+{
+ "kind": "speech",
+ "method": "POST",
+ "endpoint": "/v1/text-to-speech/VOICE_ID/with-timestamps",
+ "query": "output_format=mp3_44100_128",
+ "request_body": {
+  "text": "Yes.",
+  "model_id": "eleven_multilingual_v2",
+  "voice_settings": {
+   "stability": 0.55,
+   "similarity_boost": 0.75,
+   "style": 0.0,
+   "use_speaker_boost": true,
+   "speed": 1.0
+  },
+  "next_text": "When the script changes by a single sentence, only the turn that holds that sentence is voiced again, and every other take in the project stays exactly as it was, byte for byte, so the cost of an edit is the cost of the words that actually changed and nothing more than that."
+ },
+ "request_headers_sent": [
+  "xi-api-key (value not saved)",
+  "Content-Type",
+  "Accept"
+ ],
+ "response_headers": "not captured",
+ "voice": "account voice (placeholder VOICE_ID)",
+ "reply_file": "speech-92016-01.reply.json",
+ "reply_bytes": 12758,
+ "tag": "fixtures"
+}

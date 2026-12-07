@@ -53,6 +53,30 @@ def test_get_refuses_a_key_that_is_not_one(run, project_dir) -> None:
     assert "not a settings key" in ran.err
 
 
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("narration.sound_end_noise_dbfs", "-25"), ("audio.target_lufs", "-16.5"), ("verify.cut_max_dbfs", "-35")],
+)
+def test_set_takes_a_negative_number_as_a_value(run, project_dir, key: str, value: str) -> None:
+    """Every legal value of these keys is negative, so a word that reads as one is the value and not a flag."""
+    ran = run("-p", str(project_dir), "config", "set", key, value, "--json")
+    assert ran.exit_code == 0, ran.err
+    assert json.loads(ran.out)["value"] == float(value)
+    name = key.split(".")[1]
+    assert f"{name} = {value}" in (project_dir / "decktalk.toml").read_text(encoding="utf-8")
+
+
+def test_set_still_reads_a_flag_after_a_negative_value_and_refuses_one_it_does_not_take(run, project_dir) -> None:
+    dry = run("-p", str(project_dir), "config", "set", "audio.target_lufs", "-18", "--dry-run", "--json")
+    assert dry.exit_code == 0, dry.err
+    assert "target_lufs" not in (project_dir / "decktalk.toml").read_text(encoding="utf-8")
+    refused = run("-p", str(project_dir), "config", "set", "audio.target_lufs", "-18", "--bogus")
+    assert refused.exit_code == 2
+    assert "--bogus is not a flag of this command" in refused.err
+    short = run("-p", str(project_dir), "config", "set", "audio.target_lufs", "-x")
+    assert short.exit_code == 2 and "is not a flag of this command" in short.err
+
+
 def test_set_writes_the_project_file_through_the_loader(run, project_dir) -> None:
     ran = run("-p", str(project_dir), "config", "set", "video.crf", "20", "--json")
     assert ran.exit_code == 0

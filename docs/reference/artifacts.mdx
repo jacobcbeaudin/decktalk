@@ -239,13 +239,18 @@ truncated or swapped take.
   that may spend buys the take again and moves the old pair aside.
 - The estimated words of a placeholder are a cache under `build/narrate/`.
 
+A word ends at its last letter or digit. ElevenLabs stretches the punctuation after a word over the
+silence that follows, and that silence is not part of the word. An aligner, or a take voiced by an
+older DeckTalk, can still run a take's last word into its trailing silence.
+
 The join cuts every take at its sound end, and every reader of the words applies the same cut. The
 words file keeps what the voice sent.
 
 - A word that ends after the sound end is cut to end there.
 - A word that starts at or after the sound end has no length.
-- `narrate` reports a word that starts there, or one that runs more than 0.05 seconds past it, as
-  [`TAKE_WORD_CUT`](/reference/findings#TAKE_WORD_CUT).
+- `narrate` reports a word that starts there, or one that runs more than 0.15 seconds past it, as
+  the warning [`TAKE_WORD_CUT`](/reference/findings#TAKE_WORD_CUT). Only a listener can say whether
+  the word sounds whole.
 - A voiced take with no sound plays silence for its length, and `narrate` reports
   [`TAKE_SILENT`](/reference/findings#TAKE_SILENT).
 

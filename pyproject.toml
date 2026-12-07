@@ -222,6 +222,7 @@ markers = [
     "platform: needs the machine it runs on, whose filesystem and fetched toolchain are what it asserts",
     "wheel: needs the wheel `python -m build` writes into dist/, and is given to tests/contract/test_wheel.py by its path",
     "lint: needs nothing beyond Python, and reads the repository's files as text, so it runs once as lint rather than on every Python",
+    "live: needs an ElevenLabs key and a voice id in the environment, with Chromium and ffmpeg, and buys one sentence of real speech",
 ]
 # Selection is `tests/conftest.py`'s collection hook rather than an `-m` here, because a person's own
 # `-m` replaces this line whole and would admit every suite it did not name.

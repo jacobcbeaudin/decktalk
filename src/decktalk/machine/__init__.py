@@ -47,8 +47,8 @@ from decktalk.findings import (
     Threshold,
     judge,
 )
-from decktalk.inputs import Inputs
-from decktalk.inputs.env import reading_dotenv
+from decktalk.inputs import ENV_FILE, Inputs
+from decktalk.inputs.env import Env, reading_dotenv
 from decktalk.inputs.paths import relative
 from decktalk.inputs.workspace import EVENTS_SUFFIX
 from decktalk.logs import logging_into
@@ -62,10 +62,11 @@ from decktalk.results import (
     InitResult,
     InstalledTool,
     InstallResult,
+    KeySource,
     ProviderKey,
 )
 from decktalk.secret import register_environment
-from decktalk.settings import NarrationConfig, ToolsConfig
+from decktalk.settings import PROJECT_FILE, PROJECT_VARIABLE, NarrationConfig, ToolsConfig
 from decktalk.settings import Scope as SettingScope
 from decktalk.settings.layers import (
     env_warnings,
@@ -338,15 +339,39 @@ class Machine:
         A machine has no project, so it cannot know which voices a run will read, and it names the key
         of every provider DeckTalk ships that declares one.
         """
-        return tuple(
-            ProviderKey(
-                provider=name,
-                variable=declared.key_variable,
-                state=ApiKeyState.SET if self.environ.get(declared.key_variable) else ApiKeyState.MISSING,
-            )
-            for name, declared in DECLARED.items()
-            if declared.key_variable is not None
-        )
+        return self._keys(None)
+
+    def _keys(self, project: Path | None) -> tuple[ProviderKey, ...]:
+        """Whether a run in `project` would find each shipped provider's key, and where, never the key.
+
+        With a project the question is put to the same `Env` a run asks, so the answer is the run's
+        own: the environment wins, a value still unfilled counts as unset, and the project's `.env`
+        counts only on a machine that reads one, inside a run of it. With none, only the environment
+        can hold a key.
+        """
+        secrets = Env(project / ENV_FILE, self.environ) if project is not None else None
+        found: list[ProviderKey] = []
+        for name, declared in DECLARED.items():
+            variable = declared.key_variable
+            if variable is None:
+                continue
+            exported = bool(self.environ.get(variable))
+            held = exported if secrets is None else bool(secrets.get(variable))
+            source = (KeySource.ENVIRONMENT if exported else KeySource.DOTENV) if held else None
+            state = ApiKeyState.SET if held else ApiKeyState.MISSING
+            found.append(ProviderKey(provider=name, variable=variable, state=state, source=source))
+        return tuple(found)
+
+    def _project(self, path: Path | None) -> Path | None:
+        """The project directory a run started here would open, or None when no `decktalk.toml` is there.
+
+        It is the one `path` names, the one `DECKTALK_PROJECT` names, or the directory the process
+        started in, which is how `decktalk.open` finds a project.
+        """
+        named = path if path is not None else self.environ.get(PROJECT_VARIABLE)
+        root = self.cwd / Path(named).expanduser() if named else self.cwd
+        root = root.parent if root.is_file() else root
+        return root if (root / PROJECT_FILE).is_file() else None
 
     # ---- opening a run ------------------------------------------------------------------
 
@@ -456,13 +481,17 @@ class Machine:
             tools = (browser, *_encoder_rows(self.toolchain.fetch(cancel=run.cancel), fetched=not held))
             return run.result(InstallResult, tools=tools, cache=self.cache_dir)
 
-    def doctor(self, *, threshold: Threshold = ERRORS_FAIL, cancel: Cancel | None = None) -> DoctorResult:
+    def doctor(
+        self, *, threshold: Threshold = ERRORS_FAIL, cancel: Cancel | None = None, project: Path | None = None
+    ) -> DoctorResult:
         """Report what this machine holds and what a run on it would use, fetching nothing.
 
         The encoder row looks for executables already on disk, because asking for them would
         download the pinned build, and the browser row launches the one this machine already has.
         No variable's value is reported, because a variable may hold a credential. `threshold` is
-        which of its findings make `ok` false, as it is for a project's calls.
+        which of its findings make `ok` false, as it is for a project's calls. The report is for
+        the project a run started here would open, found as `decktalk.open` finds it from `project`,
+        so a key that project's `.env` holds is reported as that run would find it.
         """
         with self._run(cancel=cancel, threshold=threshold) as run:
             tools = (self._browser_row(), *_encoder_rows(self.toolchain), self._katex_row())
@@ -474,7 +503,7 @@ class Machine:
                 cache=self.cache_dir,
                 python=f"{sys.version.split()[0]} ({sys.executable})",
                 platform=f"{platform.platform()} ({sys.platform})",
-                api_keys=self.api_keys,
+                api_keys=self._keys(self._project(project)),
             )
 
     # ---- the rows `doctor` reports ---------------------------------------------------------

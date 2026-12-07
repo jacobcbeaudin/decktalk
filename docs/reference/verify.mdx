@@ -99,7 +99,10 @@ the cut fades a section in over a `[transition] dip_seconds` longer than it.
 The narration plays each take to its sound end and cuts it there. For each take of a section,
 `verify` measures the RMS level of the take's own file in the window after its sound end. The
 window is `verify.cut_window_seconds`, or what is left of the file when that is shorter. A level
-above `verify.cut_max_dbfs` raises `CUT_SPEECH`.
+above `verify.cut_max_dbfs` raises `CUT_SPEECH`. The level is measured on decoded samples.
+
+`CUT_SPEECH` is a warning. The cut is found at `narration.sound_end_noise_dbfs`, only a few
+decibels above this limit. The level alone cannot tell a sliced word from the quiet end of one.
 
 Each row has the loudest of its section's takes as `speech_dbfs`. It also has `step_dbfs`, the jump
 in the film's level across the cut, which has no limit. A clip section has no row.

@@ -26,6 +26,12 @@ rows, the weekly `scaffold` row and the Linux rows. A slower runner records the 
 because the recorder steps the section clock. `tests/support/timing_policy.py` has that rule and
 the time budgets.
 
+The `scaffold` and `live` rows gate no pull request and no push. They run weekly, or when a manual
+run of `ci.yml` chooses the `schedule` moment. `scaffold` records every packaged project several
+times. `live` buys one sentence from the real ElevenLabs API and builds a film from it. It is the
+one check that would notice the service changing what it sends. Only its step is given the key,
+and that step names the two events it may run on, so no pull request can reach it.
+
 Coverage has one floor, measured on Linux. `uv run python scripts/check_coverage.py --write` writes
 it, and nobody edits it by hand. The floor only rises, and a run fails when it measures more than
 one point below it. A suite that left no coverage data fails by name.
@@ -38,6 +44,9 @@ one point below it. A suite that left no coverage data fails by name.
   required reviewer.
 - On GitHub, under Settings, Actions, General, Workflow permissions, allow GitHub Actions to create
   and approve pull requests.
+- On GitHub, under Settings, Secrets and variables, Actions, add the secret `ELEVENLABS_API_KEY` and
+  the variable `ELEVENLABS_VOICE_ID`. Only the weekly `live` row reads them, and without them its
+  test skips.
 
 The names `release.yml` and `pypi` are registered with the trusted publisher, so neither may be
 renamed. Every action is pinned to a commit SHA with its version in a comment. Every workflow

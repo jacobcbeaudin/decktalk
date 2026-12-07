@@ -51,11 +51,12 @@ plays them without asking the server, and `--force` asks again. A take with none
 answering plays estimated words with a `TAKE_UNALIGNED` finding.
 
 A take whose voice or aligner placed a word after the take's sound ends, where the join cuts it,
-plays that word with no length, and one that runs a word well past it loses the end of that word.
-Either is a `TAKE_WORD_CUT` finding on every run that joins the take. A voiced take with no sound at
-all, whose sound ends where it starts, plays silence of its placed length, with a `TAKE_SILENT`
-finding that names the turn to buy again. Both are errors, so a run that raises one writes its
-narration and does not pass.
+plays that word with no length, and one that runs a word well past it may lose the end of that word.
+Either is a `TAKE_WORD_CUT` finding on every run that joins the take. It is a warning, because the
+times alone cannot say whether the word sounds whole, so a run that raises it still passes. A voiced
+take with no sound at all, whose sound ends where it starts, plays silence of its placed length, with
+a `TAKE_SILENT` finding that names the turn to buy again. That one is an error, so a run that raises
+it writes its narration and does not pass.
 
 `TAKE_MISSING`, `TAKE_UNALIGNED`, `TAKE_WORD_CUT` and `TAKE_SILENT` are the four judgements this stage
 makes. What a script says badly is `check`'s to report, because a judgement belongs where an author can

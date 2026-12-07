@@ -36,8 +36,10 @@ names, runs every row's preparation once and installs the git hooks, so the clon
 row and no second place spells a command this table owns.
 
 The first run may download headless Chromium and ffmpeg through `decktalk install`, once per machine.
-No check needs an ElevenLabs key. After `--setup`, a row needs the network only when it names the
-`network` need, and the table prints that need beside the row.
+No check a pull request or a push gates on needs an ElevenLabs key. The `live` row is the one
+exception: it buys one sentence from the real service, it runs only weekly or when a person starts
+it, and without a key its one test skips. After `--setup`, a row needs the network only when it
+names the `network` need, and the table prints that need beside the row.
 """
 
 from __future__ import annotations
@@ -277,8 +279,12 @@ NEEDS: dict[str, Need] = {
         workflow=True,
     ),
     "network": Need(
-        why="The network, for a row that reads a package index each time it runs.",
+        why="The network, for a row that reads a package index or a service each time it runs.",
         runner=True,
+    ),
+    "elevenlabs": Need(
+        why="An ElevenLabs key and a voice id, which the workflow hands the one row that buys speech and no other.",
+        workflow=True,
     ),
 }
 """Every need a row may declare. The project environment is not one of them, because every run starts in it."""
@@ -661,6 +667,21 @@ GROUPS: tuple[Group, ...] = (
         runners=(LINUX,),
         tools=("chromium", "ffmpeg"),
         timeout=30,
+        when=("schedule",),
+    ),
+    Group(
+        name="live",
+        why="One sentence bought from the real ElevenLabs API and built into a film that verifies.",
+        # Every other row answers the voice from a stand-in or a recorded reply, so this is the one
+        # that would notice the service changing what it sends. It spends money, a few cents a run,
+        # so it gates no pull request and no push: it runs weekly beside the scaffold row, and a
+        # manual run of ci.yml that chooses the `schedule` moment runs it on demand. The workflow
+        # hands the key and the voice id to this row alone, and never on a pull request. Its one
+        # test skips where either is absent, so the row passes on a machine that holds no key.
+        commands=(Suite(marker="live"),),
+        runners=(LINUX,),
+        tools=("chromium", "ffmpeg", "elevenlabs", "network"),
+        timeout=20,
         when=("schedule",),
     ),
 )

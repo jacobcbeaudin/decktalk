@@ -188,6 +188,13 @@ class ApiKeyState(Enum):
     MISSING = "missing"
 
 
+class KeySource(Enum):
+    """Where a run would read an API key from, which is named and never the key itself."""
+
+    ENVIRONMENT = "environment"
+    DOTENV = "dotenv"
+
+
 class TakeOutcome(Enum):
     """What one run did about one section's take."""
 
@@ -1007,11 +1014,15 @@ class InstallResult(Result):
 
 
 class ProviderKey(Model):
-    """Whether the key one shipped provider is bought with is set on this machine, asked and never revealed."""
+    """Whether a run would find the key one shipped provider is bought with, and where, asked and never revealed."""
 
     provider: str = Field(description="The speech provider DeckTalk ships that the key buys from.")
     variable: str = Field(description="The variable the key is read from.")
-    state: ApiKeyState = Field(description="Whether that variable is set.")
+    state: ApiKeyState = Field(description="Whether a run would find that variable set.")
+    source: KeySource | None = Field(
+        None,
+        description="Where a run would read it from: the environment, or the project's .env. Null when it is missing.",
+    )
 
 
 class VoiceStatus(Model):
@@ -1035,8 +1046,9 @@ class DoctorResult(Result):
     python: str = Field(description="The Python this DeckTalk runs on.")
     platform: str = Field(description="The operating system and processor this machine reports.")
     api_keys: tuple[ProviderKey, ...] = Field(
-        description="Every key a shipped provider is bought with, and whether it is set. A machine has no project, "
-        "so it names every provider's that needs one."
+        description="Every key a shipped provider is bought with, whether a run would find it and where. In a "
+        "project directory that counts the project's .env, which a run there reads. It names every provider's that "
+        "needs one, whichever voices the project declares."
     )
 
 
@@ -1348,6 +1360,7 @@ __all__ = [
     "InitResult",
     "InstallResult",
     "InstalledTool",
+    "KeySource",
     "Layer",
     "LayerValue",
     "LiveRun",

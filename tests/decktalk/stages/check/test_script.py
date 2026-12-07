@@ -82,6 +82,13 @@ def test_a_spoken_symbol_is_named_without_the_punctuation_after_it() -> None:
     assert "speaks 2 words holding a digit or a symbol, which are 41, R&D." in found.message
 
 
+def test_a_list_cut_short_says_it_names_the_first_few() -> None:
+    """Six words are counted and five are named, so the sentence says the five are the first of them."""
+    (section,) = parse_script("## 3. Three\n\nWe sold 5 and 3 and 7 for $9 or 50% off in version 2.\n")
+    (found,) = symbol_findings([section], script=WHERE)
+    assert "speaks 6 words holding a digit or a symbol, the first 5 of which are $9, 2, 3, 5, 50%." in found.message
+
+
 def test_a_section_written_out_in_words_is_left_alone() -> None:
     (section,) = parse_script("## 3. Three\n\nAbout forty one percent of them.\n")
     assert symbol_findings([section], script=WHERE) == []

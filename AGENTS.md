@@ -71,5 +71,8 @@ Run them all, or cut one piece out:
   once, in the model or the registry the generators read.
 - **Comments and docstrings** are complete declarative sentences with no semicolons and no em
   dashes. They say why, not what.
-- **No paid calls.** No check needs an ElevenLabs key, and no test may call a speech API.
+- **No paid calls.** No check that gates a pull request or a push needs an ElevenLabs key, and no
+  test may call a speech API. The one exception is the `live` row, which buys one sentence from the
+  real service. It runs weekly or when a person starts it. It does not run on a pull request, and
+  its test skips without a key.
 - **Commits** follow Conventional Commits, and the commit hook checks each one.

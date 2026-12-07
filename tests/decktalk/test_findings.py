@@ -156,10 +156,20 @@ def test_a_null_offset_is_a_warning_rather_than_a_passing_row() -> None:
     assert Code.CUE_NO_ONSET.severity is Severity.WARNING
 
 
-@pytest.mark.parametrize("code", [Code.TAKE_SILENT, Code.TAKE_WORD_CUT])
-def test_a_take_that_plays_silence_or_loses_a_word_fails_the_run(code: Code) -> None:
+def test_a_take_that_plays_silence_fails_the_run() -> None:
     """The film plays without sound a viewer was meant to hear, which a default run must not pass."""
-    assert code.severity is Severity.ERROR
+    assert Code.TAKE_SILENT.severity is Severity.ERROR
+
+
+def test_a_take_that_sounds_past_its_cut_is_reported_and_does_not_fail_the_run() -> None:
+    """The cut is found at a floor a few decibels above this limit, so the level cannot tell a sliced word from a
+    quiet release."""
+    assert Code.CUT_SPEECH.severity is Severity.WARNING
+
+
+def test_a_word_timed_past_the_cut_is_reported_and_does_not_fail_the_run() -> None:
+    """Whether the word sounds whole is for a listener to say, so the times alone never stop a paid build."""
+    assert Code.TAKE_WORD_CUT.severity is Severity.WARNING
 
 
 def test_a_finding_takes_its_severity_and_its_page_from_its_code() -> None:

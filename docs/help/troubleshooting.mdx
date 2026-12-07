@@ -42,7 +42,7 @@ fix. [The JSON contract](/agents/json) gives both shapes under
 
 | Command | What it reports |
 |---|---|
-| `decktalk doctor` | Whether this machine has Chromium, ffmpeg, ffprobe and KaTeX, and whether the key of each provider bought with one is set. |
+| `decktalk doctor` | Whether this machine has Chromium, ffmpeg, ffprobe and KaTeX. Whether a run here would find each provider's key, in the environment or in the project's `.env`. |
 | `decktalk status` | What is written, what is built and what is stale in this project. |
 | `decktalk check` | Whether `script.md`, `cues.json` and the pages agree, and what the narration of a voiced run would cost. |
 
@@ -345,7 +345,7 @@ These codes mean a picture did not arrive on its word, or a cut is wrong.
 |---|---|---|
 | [CUE_OFF](/reference/findings#CUE_OFF) | error | The picture arrives on the wrong word, or visibly after the right one. |
 | [CUE_NO_ONSET](/reference/findings#CUE_NO_ONSET) | warning | Nothing yet. The cue has no onset that can be measured. |
-| [CUT_SPEECH](/reference/findings#CUT_SPEECH) | error | A word is cut in half where its take ends. |
+| [CUT_SPEECH](/reference/findings#CUT_SPEECH) | warning | A word may be cut in half where its take ends. |
 | [CUT_POP](/reference/findings#CUT_POP) | error | The picture jumps at a cut that a section declared seamless. |
 
 **`CUE_OFF`.** The message says how far off the change landed and what the limit is. The code's row
@@ -358,6 +358,10 @@ as late as it was.
 `PAGE_MOTION_OVERRUN`, `PAGE_STAGGER_OVERRUN` and `PAGE_APPEAR_TOO_LONG` report a moment that runs
 longer. Declare anything meant to move for longer as a motion or a loop, as
 [Things that move](/guides/motion) shows.
+
+**`CUT_SPEECH`.** A take was still sounding just past its sound end. Listen to the cut. If a word
+is sliced, lower `narration.sound_end_noise_dbfs` and run `decktalk narrate` again. If the cut
+sounds clean, change nothing.
 
 ## A motion verify cannot measure
 
@@ -469,10 +473,17 @@ the findings. [What a voiced run needs](/requirements#what-a-voiced-run-needs) c
 
 ## A take that plays silence or cuts a word
 
-`TAKE_SILENT`, `TAKE_WORD_CUT` and `TAKE_UNALIGNED` come from `narrate`, on the run that makes the
-take. Each message names the turn.
-[Voice one turn again](/guides/rebuild-one-section#voice-one-turn-again) shows how to buy a single
-turn.
+`TAKE_SILENT`, `TAKE_WORD_CUT` and `TAKE_UNALIGNED` come from `narrate`. Each message names the
+turn. [Voice one turn again](/guides/rebuild-one-section#voice-one-turn-again) shows how to buy a
+single turn.
+
+`TAKE_WORD_CUT` is a warning, so a build that raises it still passes. It means the voice timed a
+word more than 0.15 seconds past the take's sound end. Listen to the end of the take first. If a
+word is cut, lower `narration.sound_end_noise_dbfs` and run `decktalk narrate` again. That costs
+nothing. Or buy the turn again with `decktalk narrate --turn N.T --spend`.
+
+A take voiced by an older DeckTalk can raise the warning on a word that sounds whole. Buying that
+turn again clears it.
 
 ## When there is no code
 

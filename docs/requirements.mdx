@@ -153,7 +153,8 @@ A build voiced by ElevenLabs needs two values from your ElevenLabs account.
 wins over the file. A value that starts with `<`, such as `<your-elevenlabs-key>`, counts as unset.
 
 DeckTalk never prints the key. It does not appear in `--json` output, in a log line or in an error
-message. `decktalk doctor` reports whether the key is set, without its value.
+message. `decktalk doctor` reports whether a run would find the key and where, in the environment
+or in the project's `.env`. It does not report the value.
 
 **The voice id.** Commit it with the project. `DECKTALK_VOICES_<NAME>_ID` in the environment, such
 as `DECKTALK_VOICES_NARRATOR_ID`, overrides the file. A take is named by its voice id among other

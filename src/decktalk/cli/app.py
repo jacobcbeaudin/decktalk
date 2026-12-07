@@ -18,6 +18,7 @@ import difflib
 import functools
 import inspect
 import itertools
+import re
 import signal
 import sys
 import textwrap
@@ -37,6 +38,7 @@ import typer
 from typer._click import Context, HelpFormatter, Parameter
 from typer._click.core import Command
 from typer._click.exceptions import ClickException, NoSuchOption, UsageError
+from typer._click.parser import _OptionParser, _ParsingState
 from typer.core import TyperCommand, TyperGroup, TyperOption
 from typer.main import get_command
 
@@ -161,6 +163,33 @@ class DeckTalkCommand(Quiet, TyperCommand):
             _write_block(formatter, self.epilog, indent=False)
 
 
+NEGATIVE_NUMBER = re.compile(r"-\.?\d.*")
+"""A word that opens with a minus sign and a digit, which is a value, because no flag opens with a digit."""
+
+
+class TakesNegativeNumbers(DeckTalkCommand):
+    """A command whose VALUE may be a negative number, such as the -25 of `narration.sound_end_noise_dbfs`.
+
+    Click reads every word that opens with a dash as a flag, and a key whose every legal value is
+    negative could then never be set from the command line. A word that reads as a negative number is
+    handed on as an argument, and every other word that opens with a dash is still a flag.
+    """
+
+    def make_parser(self, ctx: Context) -> _OptionParser:
+        """The command's parser, with a negative number kept as an argument in the place it was typed."""
+        parser = super().make_parser(ctx)
+        as_flag = parser._process_opts
+
+        def as_value_or_flag(word: str, state: _ParsingState) -> None:
+            if NEGATIVE_NUMBER.fullmatch(word):
+                state.largs.append(word)
+            else:
+                as_flag(word, state)
+
+        parser._process_opts = as_value_or_flag  # ty: ignore[invalid-assignment]
+        return parser
+
+
 class DeckTalkGroup(Quiet, TyperGroup):
     """The root command, whose subcommands are printed under the five headings of the tree."""
 
@@ -236,6 +265,7 @@ def command[F: Callable[..., object]](
     epilog: str = "",
     short_help: str = "",
     helps: Mapping[str, str] | None = None,
+    cls: type[DeckTalkCommand] = DeckTalkCommand,
 ) -> Callable[[F], F]:
     """Register one command, whose parameters are its own and whose shared flags are derived.
 
@@ -244,7 +274,8 @@ def command[F: Callable[..., object]](
     from the model it names. `epilog` is the command's own lead sentence, which the closing
     paragraph follows with the fields of that model and the command's docs link. `helps` gives a
     flag this command's own sentence, because a flag that means something narrower here has to say
-    so on the one help screen a reader of this command sees.
+    so on the one help screen a reader of this command sees. `cls` is the command's class, for the
+    one command that parses its line differently.
     """
 
     def register(fn: F) -> F:
@@ -262,7 +293,7 @@ def command[F: Callable[..., object]](
         path = (str(to.info.name), called) if to is not None else (called,)
         (to or app).command(
             called,
-            cls=DeckTalkCommand,
+            cls=cls,
             rich_help_panel=group.value,
             epilog=_epilog(epilog, result, path),
             short_help=short_help or None,
