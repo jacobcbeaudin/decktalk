@@ -9,8 +9,8 @@ on:
   push:
     branches: [main]
   schedule:
-    # The container installer runs and the scaffold build runs once a week, because both judge the
-    # world outside this repository and both are too slow to gate a pull request.
+    # The container installer runs, the scaffold build runs and the one live voiced build runs once
+    # a week, because each judges the world outside this repository and none may gate a pull request.
     - cron: "0 7 * * 1"
   # A manual run plans what a push to `main` gates, or the weekly rows when `moment` says
   # `schedule`, so the slow rows can be run on demand without gating a pull request on them.
@@ -168,9 +168,30 @@ jobs:
         # The shell is named because the default on a Windows runner is PowerShell, where `$GROUP`
         # is not a reference to an environment variable and expands to nothing, so a Windows leg
         # would ask for no group and run every group that gates the current moment.
+        #
+        # A row that lists `elevenlabs` is run by the next step instead, on the weekly run and on a
+        # manual one. On any other event it runs here with no key, and its test skips.
+        if: >-
+          ${{ !contains(matrix.tools, 'elevenlabs')
+          || (github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') }}
         shell: bash
         env:
           GROUP: ${{ matrix.group }}
+        run: uv run --locked python scripts/check.py --group "$GROUP"
+      - name: Run the group that buys speech
+        # The one row that lists `elevenlabs` buys a sentence from the real service, so this step
+        # alone is handed the key and the voice id. The table plans that row for the weekly run and
+        # for a manual run that chooses it. The condition names those two events itself, so a pull
+        # request and a push are refused whatever the table says, and code nobody has reviewed is
+        # never run with the key.
+        if: >-
+          ${{ contains(matrix.tools, 'elevenlabs')
+          && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        shell: bash
+        env:
+          GROUP: ${{ matrix.group }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          DECKTALK_VOICES_NARRATOR_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
         run: uv run --locked python scripts/check.py --group "$GROUP"
       - name: Keep the Node packages
         # Saved on `main` only and only after the row passed, as uv's download cache is.

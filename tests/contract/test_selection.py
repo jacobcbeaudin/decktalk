@@ -43,6 +43,10 @@ def test_builds_every_example():
 @pytest.mark.platform
 def test_asks_this_machine():
     pass
+
+@pytest.mark.live
+def test_buys_speech():
+    pass
 """
 
 
@@ -72,17 +76,19 @@ def suite(pytester):
         pytest.param(("-m", "platform"), id="the platform suite is reached the same way"),
         # `-m "not e2e"` collects no other marked suite, so it never starts the five-minute scaffold build.
         pytest.param(("-m", "not e2e"), id="naming one marker never admits another"),
+        # The live test buys speech, so no run reaches it but the one that names it.
+        pytest.param(("-m", "live"), id="the live test is reached by its own marker alone"),
     ],
 )
 def test_each_selection_runs_exactly_one_test(suite, args):
-    suite.runpytest(*args).assert_outcomes(passed=1, deselected=5)
+    suite.runpytest(*args).assert_outcomes(passed=1, deselected=6)
 
 
 def test_the_wheel_test_is_marked_by_its_path_and_runs_only_when_named(suite):
     """It reads the wheel `python -m build` wrote into `dist/`, which a fresh clone does not have."""
     assert "test_reads_the_built_wheel" not in suite.runpytest("-v").stdout.str()
     named = suite.runpytest("-v", "-m", "wheel")
-    named.assert_outcomes(passed=1, deselected=5)
+    named.assert_outcomes(passed=1, deselected=6)
     named.stdout.fnmatch_lines(["*contract/test_wheel.py::test_reads_the_built_wheel PASSED*"])
 
 

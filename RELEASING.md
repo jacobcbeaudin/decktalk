@@ -30,12 +30,21 @@ that already arrived. The files are attached to the GitHub release after the upl
   required reviewer, because a PyPI version can never be uploaded again.
 - On GitHub, under Settings, Actions, General, Workflow permissions, allow GitHub Actions to create
   and approve pull requests.
+- On GitHub, under Settings, Secrets and variables, Actions, add the secret `ELEVENLABS_API_KEY` and
+  the variable `ELEVENLABS_VOICE_ID`. Only the weekly `live` row reads them, and without them its
+  test skips.
 
 Every action is pinned to a commit SHA with its version in a comment, every workflow grants
 `contents: read` at the top and more only per job, and the `zizmor` hook, at the version uv.lock
 pins, audits every workflow and the local action at every commit and in the `lint` group. The name
 `release.yml` and the environment name `pypi` are registered with the trusted publisher, so neither
 may be renamed.
+
+Two rows gate no pull request and no push, and run weekly or when a manual run of `ci.yml` chooses
+the `schedule` moment. `scaffold` records every packaged project several times over. `live` buys one
+sentence from the real ElevenLabs API and builds a film from it, which is the one check that would
+notice the service changing what it sends. It is the only step handed the key, and the step names
+the two events it may run on, so no pull request can reach it.
 
 Every leg holds a reveal to its own frame, the hosted macOS and Windows rows and the weekly
 `scaffold` row as much as the Linux ones, because the recorder steps the section clock and a slower
