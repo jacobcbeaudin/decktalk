@@ -3,83 +3,48 @@ title: FAQ
 description: Answers about cost, the voice, other tools, what comes out of a build, and running DeckTalk where you work.
 ---
 
-This page answers the questions a stranger asks before trying DeckTalk. If a command has already
-printed a code at you, [Troubleshooting](/help/troubleshooting) takes that code to a fix.
+If a command printed a code, see [Troubleshooting](/help/troubleshooting).
 
 ## What does it cost?
 
-A build without a voice costs nothing at all. Two stages spend money, and both of them tell you the
-price before they start.
-
-- `narrate` sends each turn's text to ElevenLabs and is billed by the character. A turn whose text
-  has not changed is served from the take on disk, so an edit to one sentence pays for the whole turn
-  it is in, which is the whole section when one voice reads it.
-- `score` generates the music, the ambience bed and the effects the project describes, and is
-  billed by the second of audio. It runs after `record`, so a run that stops at the recorder never
-  reaches it.
-- `decktalk check` prices the narration of a voiced run before anything is bought, the way the voice
-  declares it bills. ElevenLabs bills per character, so the price uses
-  `[elevenlabs] dollars_per_1000_characters` from `decktalk.toml` as what your own plan charges.
-- No run spends without being told to. On the command line that is `--spend`, and `--max-cost N`
-  refuses the run before the first call if the most it could cost is over N US dollars. In the
-  library it is `spend=True`, and `ApprovalRequired` is raised rather than money
-  being spent.
-
-[Requirements and costs](/requirements) lists every command that spends.
+A build without a voice costs nothing. `narrate` buys speech by the character, and `score` buys
+music and effects by the second of audio. `decktalk check` prices the narration first, and no run
+spends without approval. [Requirements and costs](/requirements#what-spends-and-what-does-not) has
+the rules.
 
 ## Do I need an account to try it?
 
-No. `decktalk init my-deck` and then `decktalk build --no-spend` writes a complete film with
-placeholder narration whose words are timed by estimate, so every cue lands somewhere and the cues
-and the cuts are real. Nothing contacts a paid speech service, and no key is read. `--no-spend` gates money only, so a
-project whose voice is the free local `dtsp` is still voiced by it.
-
-A build voiced by ElevenLabs needs an ElevenLabs API key in `.env` and a voice id as `[voices.narrator] id`
-in `decktalk.toml`. The voice id is a published name rather than a credential: it says which voice reads
-the script, the way a model name says which model answers, and a cloned voice is usable only with its
-own account's key, so the id is committed with the project.
+No. `decktalk init my-deck` and then `decktalk build --no-spend` make a complete film with
+[placeholder narration](/concepts/how-it-works#the-build-that-does-not-spend). A build voiced by
+ElevenLabs needs an API key and a voice id, as
+[What a voiced run needs](/requirements#what-a-voiced-run-needs) describes.
 
 ## Can I use a voice other than ElevenLabs?
 
-Not yet. Today every voice is ElevenLabs. DeckTalk ships two voices: `elevenlabs`, the cloud voice, and `dtsp`, which speaks
-the DeckTalk speech protocol to `decktalk-voice`, a separate local server that is not part of this
-repository and is in development, not yet public. Once it is available, set `provider = "dtsp"` under the voice's `[voices.NAME]` table. It needs no key and costs nothing, so it makes
-its takes with or without `--spend`, `--no-spend` included. The server's address is
-`[dtsp] base_url`, `http://127.0.0.1:9361` by default, and only this machine sets it, so a project
-someone else wrote cannot send its script anywhere else. When the server is not running, each missing take plays a placeholder with a
-`TAKE_MISSING` finding that says to start it, and the build still exits 0.
+Not yet. DeckTalk has a second provider, `dtsp`, for a local speech server that is not yet public.
+[What a voiced run needs](/requirements#what-a-voiced-run-needs) gives its status. You cannot add a
+provider with a plugin.
 
-The set is closed. There is no plugin path and nothing is read from entry points, so the voices a
-build can call are the ones a reader of the code can see.
-
-What that does not lock up is your project. `script.md`, `cues.json`, `decktalk.toml` and the deck
-pages name no service, and a build with `--no-spend` needs none, so the files outlive the choice.
-The one thing DeckTalk asks of any voice is a start and an end time for every word, because the cut
-is made on words, and that requirement is what a second provider would have to meet.
+`script.md`, `cues.json` and the deck pages do not mention the provider. In `decktalk.toml`, only a
+voice's `provider` key and that provider's own table do.
 
 ## Can two voices read one film?
 
-Yes. Declare each voice as its own `[voices.NAME]` table, and a line holding only `[voice NAME]` in
-`script.md` hands the turns after it to that voice until the next such line or the next section. The
-voices may be on different providers, and `decktalk check` prices each provider's turns on a row of
-its own. [Write a dialogue](/guides/dialogue) shows the whole task, and
-`decktalk init --example interview` writes a project that does it.
+Yes. Declare each voice in its own `[voices.NAME]` table. A line that contains only `[voice NAME]`
+in `script.md` gives the turns after it to that voice. [Write a dialogue](/guides/dialogue) shows
+how, and `decktalk init --example interview` writes a project that does it.
 
 ## How does the voice sound?
 
-It sounds like the ElevenLabs voice you pick. Any voice id works, including a clone of your own.
+It sounds like the ElevenLabs voice you pick, which can be a clone of your own. The `[elevenlabs]`
+table in `decktalk.toml` has the voice settings, and `[voices.NAME] speed` sets the pace.
+[Configuration](/reference/configuration#elevenlabs) lists each key.
 
-`[elevenlabs]` in `decktalk.toml` sets `stability`, `similarity_boost`, `style` and `speaker_boost`,
-and `[voices.NAME] speed` sets the pace. DeckTalk also sends up to `[narration] context_characters` of the text before and after each
-section with the request, so the rhythm and the tone stay even across a cut that the listener never
-hears as one.
+## Why not record the screen?
 
-## Why not just record the screen?
-
-A screen recording needs a new take after every edit, and you time every reveal again by hand.
-DeckTalk takes each reveal's second from the spoken words, so rewriting a sentence moves the
-pictures with it and nobody touches a timeline.
-[Rebuild one section](/guides/rebuild-one-section) shows what a change runs again.
+After you edit a screen recording's script, you record again and time every reveal again by hand.
+DeckTalk takes the time of each reveal from the spoken words, so the pictures move when you rewrite
+a sentence. [Rebuild one section](/guides/rebuild-one-section) shows what a change runs again.
 
 ## How is this different from the other tools?
 
@@ -87,15 +52,14 @@ DeckTalk takes its timing from the spoken words, and the slides are your own HTM
 
 | Tool | Timing comes from | Slides are | After you edit one sentence |
 |---|---|---|---|
-| **DeckTalk** | the spoken words, one time per word | your HTML | DeckTalk voices one section again. `build --section N` records only that section. |
+| **DeckTalk** | the spoken words, one time per word | your HTML | DeckTalk voices the changed turn again and records its section again. |
 | Remotion, Motion Canvas | frame numbers or seconds in code, by default | code | You time the change again by hand and render again. |
 | Manim | seconds in code, or bookmarks in the narration with manim-voiceover | code | With manim-voiceover, bookmarks follow the new text. You still render the scene again in Python. |
 | reveal.js plus a text-to-speech track | a fixed delay per slide, or a timing track you make by hand | your HTML | You time every slide again after the change. |
-| Descript | a recording you made | your screen | Overdub voices the new words. The screen recording does not move with them. |
+| Descript | a recording you made | your screen | An AI voice speaks the new words. The screen recording does not move with them. |
 | Synthesia, HeyGen | the avatar's speech | their avatar and scenes | You generate the video again. |
 
-Choose DeckTalk when the timing must come from the words and the slides are yours. Other tools fit
-other jobs.
+Other tools suit other jobs.
 
 - For frame-by-frame animation, use Remotion, Motion Canvas or Manim.
 - To edit a recording you already made, use Descript.
@@ -103,83 +67,41 @@ other jobs.
 
 ## Is generated music required?
 
-No. Every part of the score is off until the project asks for it. `[score.music]`,
-`[score.ambience]` and `[score.effects.<name>]` describe what `decktalk score`
-generates, and `[mix]` names the files that are mixed under the voice. You can point `[mix]` at
-audio files of your own and never run that stage at all. [Sound](/concepts/sound) explains both
-ways.
+No. A project has no score until it asks for one. You can also point `[mix]` at audio files of your
+own and not run `decktalk score`. [Sound](/concepts/sound) explains both.
 
 ## What comes out besides the video?
 
-Every build writes the deliverables beside the film in `build/final/`.
-
-| File | What it is |
-|---|---|
-| `<name>.mp4` | The film, with its chapters written into the container. |
-| `<name>.srt` and `<name>.vtt` | Captions built from the word times, with the script's punctuation. |
-| `<name>.chapters.txt` | An ffmetadata chapters file. Consecutive sections with the same chapter share one entry. |
-| `<name>-transcript.html` | The whole film as a page: one heading per chapter, the speech, and what each reveal showed. |
-| `<name>-poster.png` | A still frame for a player or a thumbnail. |
-| `<name>.words.json` | Every word the film says, on the film's clock. |
-| `<name>-captioned.mp4` | The film with its captions drawn into the picture, when `[output] captioned` is true. |
-
-`decktalk status` reports where the film is and what is stale.
-[Build artifacts](/reference/artifacts) gives every format.
+Captions, chapters, a transcript page, a poster frame and a words file, all in `build/final/`.
+[Build artifacts](/reference/artifacts#build-final) lists every file.
 
 ## Does another HTML framework work?
 
 Yes. A page can be any HTML that follows the [page contract](/concepts/page-contract).
+[Write a page by hand](/guides/page-by-hand) shows the smallest page that records. KaTeX is
+optional.
 
-- [Write a page by hand](/guides/page-by-hand) shows the smallest page that records.
-- The runtime is one file with no dependencies, and it adds only its own stage element to your
-  markup.
-- KaTeX is optional. DeckTalk serves the packaged KaTeX at `/__decktalk/katex/`, and a page that
-  needs no equations can drop its two tags.
-
-A page that loads an asset from another origin still records, and `PAGE_CDN_ASSET` reports each
-origin it reached for, because a film that depends on somebody else's server cannot be rebuilt the
-same way in a year.
+Keep a page's assets in the project. A page that loads one from another origin gets a
+[`PAGE_CDN_ASSET`](/reference/findings#PAGE_CDN_ASSET) finding.
 
 ## Does it run on Windows?
 
-Yes. DeckTalk runs on Linux, macOS and Windows.
+Yes. DeckTalk runs on Linux, macOS and Windows, and the [quickstart](/quickstart#part-1-install)
+installs it the same way on all three.
 
-- `uv tool install decktalk` installs it from PyPI on all three, as the [quickstart](/quickstart)
-  shows.
-- Paths in `decktalk.toml` use forward slashes on every platform, and every path DeckTalk reports
-  back is project-relative with forward slashes.
-- What DeckTalk fetches goes under `%LOCALAPPDATA%` on Windows, and `[tools] cache_dir` moves it.
-  Chromium is fetched by the first command that needs it, or up front by `decktalk install`. If a
-  proxy blocks the download, set `PLAYWRIGHT_DOWNLOAD_HOST` as Playwright documents, or point
-  `[tools] chromium` at a browser the machine already has, with
-  `decktalk config set tools.chromium PATH --scope machine`.
-- The groups that drive a real browser or a real ffmpeg run on macOS and Windows when a change
-  merges and when a release is cut. Those legs report cue timing rather than fail on it, because a
-  hosted runner presents frames late. The Linux `e2e` leg reports it too, until its own runs show the
-  runner can be trusted.
-  [What CI runs](https://github.com/jacobcbeaudin/decktalk/blob/main/RELEASING.md#what-ci-runs)
-  says how each leg is judged, and `uv run python scripts/check.py --list` names every one.
+- A path inside the project is printed relative to it, with forward slashes.
+- [What DeckTalk downloads](/requirements#what-decktalk-downloads) says where Chromium and ffmpeg
+  are kept, and what to set behind a proxy.
+- The checks that use a real browser or a real ffmpeg run on macOS and Windows for every pull
+  request. [What CI runs](https://github.com/jacobcbeaudin/decktalk/blob/main/RELEASING.md#what-ci-runs)
+  lists them.
 
 ## Can an agent drive it?
 
-That is what it is built for. The command line is the instruction set and it documents itself, so
-four calls tell an agent everything: `decktalk --help`, `decktalk schema`, `decktalk schema setting`
-beside `decktalk config explain KEY`, and `decktalk status --json` beside `decktalk doctor --json`.
-Every command under `--json` prints one flat object with the same four reserved keys. `decktalk
-init` also writes six skills into the project, which hold the craft a help screen cannot say.
-[The agent path](/agents/json) is the whole story, and DeckTalk ships no MCP server.
-
-## What does the lesson example mean by error?
-
-The "error" in `decktalk init my-lesson --example lesson` is what machine learning calls the loss. The lesson
-uses "error" because the everyday word already says that lower is better.
-
-- **One guess.** A loss function scores one guess. For a category guess, such as seal or otter, the
-  usual loss is cross-entropy. It is large when the model gives the right answer a low probability.
-- **The height of the bowl.** Training lowers the average loss over many examples. Gradient descent
-  moves the dials down the slope of that average.
-- **Not the error rate.** The error rate is the share of wrong guesses. It changes in jumps, so it
-  has no useful slope to follow.
+Yes. Every command prints one JSON object under `--json`.
+[AGENTS.md](/agents/agents-md#the-four-calls-that-tell-an-agent-everything) lists the calls an agent
+starts with, and [the agent path](/agents/json) describes the JSON. `decktalk init` also writes the
+[packaged skills](/agents/skills) into the project. DeckTalk has no MCP server.
 
 ## Where does the name come from?
 

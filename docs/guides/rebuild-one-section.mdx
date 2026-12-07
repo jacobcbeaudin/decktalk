@@ -3,16 +3,8 @@ title: Rebuild one section
 description: What an edit makes a build do again, how to name the sections yourself, and how to watch the project while you write.
 ---
 
-The edit loop is the whole argument for DeckTalk. You change one sentence, run the build again, and
-the run does the work that sentence made necessary and nothing else. Every other section keeps the
-take it was voiced from and the recording it was captured in, so the second build of a film costs a
-fraction of the first and the sections you did not touch are byte for byte the ones you already
-watched.
-
-Two caches carry that. A take is named by the digest of what was sent to the voice, and a recording
-is keyed on everything that decides what its pixels look like. Neither is a flag. This page is what
-those two keys hold, how to read them before a run, and the three ways to ask for work you were not
-offered.
+Change one sentence and build again. The build makes a new take for the section you changed and
+records that section again. Every other section keeps its take and its recording.
 
 <Frame caption="An edit to one sentence of section 2: a plain build voices and records section 2, keeps the take and the recording of sections 1 and 3, and joins every section into one mp4.">
   <img className="block dark:hidden" src="/images/edit-cycle-light.svg" alt="Three section columns of one project. In script.md, the word &quot;numbers&quot; in section 2 becomes &quot;values&quot;, which edits one sentence, and sections 1 and 3 are unchanged. A plain build then runs three lanes. In the narrate lane, section 2 is voiced and sections 1 and 3 are cached. In the record lane, section 2 is recorded and sections 1 and 3 keep their recordings. In the assemble lane, one bar spans every section, which is cut and joined into one mp4." />
@@ -21,10 +13,8 @@ offered.
 
 ## Name the sections with `--section`
 
-`--section` is the one selector, and it means the same thing on `build`, `narrate`, `cue`, `record`,
-`score`, `assemble`, `verify`, `words`, `storyboard` and `check`. It takes one number, a comma list
-or a range, and it repeats, so these four lines name the same kind of thing. `clip` takes
-`--section N` too, and there it names exactly one section.
+`build`, every stage command, `check`, `words` and `storyboard` take `--section`. It takes one
+number, a comma list or a range, and it repeats. `clip` takes exactly one section.
 
 ```console
 decktalk build --section 3
@@ -33,182 +23,123 @@ decktalk build --section 7-9
 decktalk build --section 3 --section 5
 ```
 
-A value that is not a number or a run of them is refused as a usage error, which exits 2. A number
-that no section carries is refused on every command as an `INPUT` error, which exits 3, before the
-command does any work or prices anything. The hint names the sections there are. A selection is
-never widened to the whole project: naming a section that is not there never means every section.
+- A value that is not a number, a list or a range is a usage error, and the command exits 2.
+- A number that no section has is an `INPUT` error. The command exits 3 before it does any work,
+  and the hint lists the sections.
+- `narrate` voices spoken sections and `record` records page sections. Each refuses a selection
+  with no section of its kind.
 
-A section that is there but is not the kind a command acts on is refused by that command: `narrate`
-and `words` name the spoken sections, and `record` names the page sections. `build` hands each stage
-the selected sections it can act on and skips a stage that has none, so `build --section N` on a clip
-section skips `narrate` and `record`, and `assemble` cuts that clip again when it changed.
+`build` gives each stage the selected sections that the stage can act on.
 
-What the flag does depends on the stage, and the difference is the point of the flag.
+- `record` always records a section you name, changed or not. Use it to redo a bad recording.
+- Every other stage skips a named section that has not changed.
+- `assemble` always writes the whole film.
 
-- On `record` it is an order. A named section is recorded whether or not its inputs moved, which is
-  how you take a bad recording again.
-- On every other stage it is a narrowing. A named section still keeps its take, its generated sound
-  or its section video when nothing about it changed, because naming a section says which sections a
-  run is about and never that its work has to be redone.
-- On `assemble` it never shortens the film. A film is always whole, so every section is in the
-  answer, and every section video is kept only while its key matches, named or not. `--section`
-  decides which sections the run judges, so a missing file in a section you left out is not reported
-  again.
-
-A section you leave out of `record` whose recording no longer matches the project is reported by
-name, with the reason, so a run never leaves an out-of-date picture in the film silently. A section
-you leave out that has no recording at all is not this run's finding, because the run did not touch
-it, and `decktalk status` shows it in its `Recorded` column.
+When you name sections, `record` also warns about each section you left out whose recording no
+longer matches the project. It says nothing about a section that has no recording. `decktalk status`
+shows that in its `Recorded` column.
 
 ## What makes a take stale
 
-A take is one turn's speech, the stretch of a section one voice reads, and it is named by the digest
-of exactly six things:
+A take is the speech of one turn. A turn is the part of a section that one voice reads. A take is
+named by a digest of these inputs, in this order:
 
 1. the speech provider's name
 2. the voice id
 3. the model
-4. the output format the provider declares, which for ElevenLabs is `[elevenlabs] output_format`
-5. the take identity the provider declares, which is `[voices.NAME] speed` and the provider's own voice
-   fields under the names its service reads, such as `[elevenlabs] stability`
-6. the turn's text and pauses, written as one canonical text: each paragraph, a `[pause N]` as a
-   `<break time="Ns" />` tag after it and a beat as a dash, which is exactly the text ElevenLabs is
-   sent
+4. the output format, which for ElevenLabs is `[elevenlabs] output_format`
+5. the provider's voice settings, which for ElevenLabs are `[voices.NAME] speed` and the voice
+   fields of `[elevenlabs]`, such as `stability`
+6. the exact text sent to the voice, with its pauses
 
-The six are joined with newlines and the text comes last, so every one of the first five is a single
-line: a provider, a voice id, a model or a format that holds a newline is refused before anything is
-sent, and no two sets of six can name the same take.
+A change to any of them makes a new take. A change to anything else does not:
 
-Nothing else is in it, and each absence is a decision you can rely on.
+- The section number and the heading are not inputs. Renumbering or retitling a section voices
+  nothing.
+- The text of other sections is not an input. An edit to section 2 does not voice section 3.
+- The lead and the tail are not inputs. They are added when the takes are joined.
+- The voice's name is not an input. Two turns with the same text and the same voice values share
+  one take.
 
-- The section number is not in it, so inserting a section or renumbering one voices nothing.
-- The heading is not in it, so retitling a section voices nothing. The title is the chapter marker,
-  which `assemble` writes fresh on every run.
-- The neighbours' text is not in it, so an edit to section 2 never voices section 3.
-- The lead and the tail are not in it. `[narration] lead_seconds`, `[narration] tail_seconds` and
-  a section's own `lead_seconds` and `tail_seconds` are placed when the takes are joined, so changing
-  one moves the section on the clock and buys nothing.
-- Two sections with the same words come to one digest, so the second is kept rather than bought
-  twice.
+A new take costs the characters of the whole turn. `decktalk check` prints the cost of an edit
+before you build.
 
-A take file is named by its digest, under the suffix of the format it holds, which is `.mp3` for
-every ElevenLabs format. `narrate` sends nothing for a section whose take and words file are on disk
-and agree. It looks in two places, in this order:
+### Where narrate looks for a take
 
-1. The takes directory, `takes/` inside the project unless
-   [`narration.takes_dir`](/reference/configuration#narration) names another. It holds every take the
-   film plays and the words its voice sent with each. Commit it, and a fresh clone builds the real film
-   with no key. Every take this project buys is written there, and a take found in the take store is
-   copied there, so the directory always holds the whole film.
-2. The take store, [`narration.store_dir`](/reference/configuration#narration), a folder outside every
-   project where this machine keeps a second copy of every take it buys. It is on by default, in the
-   per-user data folder, and `decktalk config set narration.store_dir DIR --scope machine` moves it.
-   A take bought again with `--turn`, `--take` or `--replace-voiced` is written here too, and the
-   pair it replaces is set aside in the store's own `rejected/` folder, so a later run is never
-   handed back the take you turned down. Another project that plays the same take keeps the copy in
-   its own takes directory. It holds the spoken words of every script
-   voiced on this machine, so keep it out of a synced or shared folder. Two projects that need the
-   same take buy it once: a run that finds a good copy in the store once its turn comes copies it in
-   rather than buying it again, and one that finds another run still buying waits as long as one whole
-   take request can run, every attempt [`narration.timeout_seconds`](/reference/configuration#narration)
-   long with the waits between `narration.retries`. A run told to replace that take
-   with `--replace-voiced` buys it anyway. A take bought while the takes directory cannot be written
-   is kept in the take store first, and the run stops and says so, so the next run copies it in for
-   nothing.
+`narrate` sends nothing for a turn whose take and words file are on disk and match. It looks in two
+places, in this order.
 
-A copy whose words do not read, or whose take does not hold the bytes they recorded, is skipped and
-moved aside as `<name>.unreadable`, or as `<name>.<n>.unreadable` with the first number free for both
-files when that name is taken, when a good copy replaces it. DeckTalk never deletes a take.
+1. **The takes directory.** This is `takes/` in the project unless
+   [`narration.takes_dir`](/reference/configuration#narration) names another folder. Commit it, and
+   a fresh clone builds the real film with no key.
+2. **The take store.** This is a folder outside every project, in the per-user data folder unless
+   [`narration.store_dir`](/reference/configuration#narration) names another. This machine keeps a
+   second copy of every take it buys there. A take found there is copied into the takes directory.
 
-A `takes_dir` that is empty, outside the project, an absolute path, the project directory itself,
-inside the build directory or a directory that holds it is refused when the project loads, and so is a `store_dir` that is relative, inside the project or inside
-the tool cache. A placeholder take, the take index and the joined narration are always under
-`build/narrate/`, because a build makes them again for nothing.
+The take store contains the spoken words of every script voiced on this machine. Keep it out of a
+synced or shared folder. `decktalk config set narration.store_dir DIR --scope machine` moves it.
 
-A turn that is voiced again costs the characters of its whole text and not only the changed
-sentence, and a section one voice reads is one turn, so `decktalk check` is the call that prices an
-edit before you run it.
+Two projects that need the same take buy it once. DeckTalk does not delete a take, and
+[Build artifacts](/reference/artifacts) says what happens to a damaged copy.
 
 ## What makes a recording stale
 
-A recording is one page section stepped through Chromium frame by frame, and its log beside the mp4
-keeps what it was made from as `made_from`: a list of named parts, each with the digest of what it
-held. Together they are everything that decides what those pixels look like:
+A recording is one page section, stepped through Chromium frame by frame. The log beside the mp4
+lists what the recording was made from as `made_from`. Each part has a digest.
 
-- each turn's words and the name of the voice that reads it, as `text:N.T` and `voice:N.T`
-- each turn's words with their start times, which the page is handed, as `words:N.T`
-- the markup of the one scene the section plays, as `scene`
-- the rest of the page file, which every scene of that page shares, as `page:` and the page
-- the content of every project file the page loaded when it was last recorded, which its log lists
-  under `assets`, each as `file:` and its path
-- the scene and the section's own `params`, every cue resolved to its second, and how long the
-  section runs, which is its frames in the narration plus its `hold_seconds`
-- the frame width, the frame height and the output frame rate, `[record] color_scheme`, the page
-  policy, and `motion.reduce` and `motion.scale`, so a reduced render never reuses a full-motion
-  recording
-- the DeckTalk version, so an upgrade records again what an older engine recorded
+| Part | What it is |
+|---|---|
+| `text:N.T`, `voice:N.T` | The words of turn T of section N, and the name of the voice that reads it. |
+| `words:N.T` | The start time of each word of the turn, as the page receives them. |
+| `scene` | The markup of the scene the section plays. |
+| `page:` and the page | The rest of the page file, which every scene of that page shares. |
+| `file:` and a path | Each project file the page loaded when it was last recorded. |
+| `address` | The scene and the section's own `params`. |
+| `cues` | Every cue, resolved to its second. |
+| `length` | How long the section runs. |
+| `frame`, `colour`, `policy`, `motion` | The frame size and rate, `[record] color_scheme`, `[record] page_policy`, and `motion.reduce` with `motion.scale`. |
+| `engine` | The DeckTalk version. An upgrade records every section again. |
 
-A section none of whose parts moved is kept. A section whose parts moved is recorded again, and
-`status` and `record --section` say which parts moved, in one line per section:
+A section is recorded again when any part changes. `status` names the parts that changed, one line
+per section, and `record` names them the same way.
 
 ```text
 Section 2: the words of turn 2.1 changed since it was recorded, so it would be recorded again.
 ```
 
-A turn is named by its section and its number within the section, so `2.1` is the first turn of
-section 2. The line names what you edited and not what followed from it: new words are timed again,
-so their times, the section's cue times and its length move with them, and those are named only when
-nothing they follow from moved. `status` reads each turn's words and voice from the script, because a
-build narrates before it records, so a sentence you edited is named before narrate has made its new
-take. `record` reads them from the take it plays, so a `record` run before narrate keeps the
-recording, which would come out the same.
+The line shows the edit you made. New words also change the word times, the cue times and the
+length, and the line leaves those out.
 
-The page joins in two pieces rather than as one file, and that is what makes the loop cheap on a real
-deck. A page holds every scene of a film, so a digest of the whole file would call all nine sections
-of a nine-scene page stale for one slide's edit. Editing a slide moves the scene piece and therefore
-the sections that play that scene. Editing the head, a style, a script or anything else outside a
-scene moves the shared piece and therefore every section of that page. A word that appears on the
-slides of two scenes, such as a button both screens show, is an edit to both scenes.
+A page that builds its scenes in script has no scene element, and each of its sections depends on
+the whole file. `status` and `record` read the page source and open no browser to decide. Neither
+compares file times.
 
-The scene is cut out of the page source as you wrote it and never out of a browser, so `status` and
-`record` can both answer whether a recording still stands without opening Chromium. A page that
-builds its scenes in script instead has no such element to cut out, so every section of it is keyed
-on the whole file.
-
-The asset list is what keeps the key honest in the other direction. A page that swaps one picture for
-another changes no line of HTML, so the markup alone would say that nothing had moved.
-
-One function answers this question, so what `record` skips and what `status` calls stale can never
-disagree, and neither of them compares file times.
-
-A section whose words do not read, provider words or estimated words, cannot be judged, because its
-words are in the page URL. `record --section` names it in one line, with the file, when the run
-passes it over, and records the sections it was asked for. Only a run that records that section is
-refused over them.
+`record` cannot decide about a section whose words file does not read. It refuses to record that
+section. When the run did not name the section, it prints one warning and continues.
 
 ### What each edit does again
 
 | You changed | Voiced again | Recorded again |
 |---|---|---|
-| A sentence of section N in `script.md` | the turn the sentence is in, which is all of section N when one voice reads it | section N, named by the turn the sentence is in |
+| A sentence of section N in `script.md` | the turn the sentence is in | section N |
 | The heading of section N | nothing | nothing |
-| A cue phrase of section N in `cues.json` | nothing | section N, because the resolved cues are in the page URL |
-| A word a cue phrase of section N waits for | nothing until the phrase is fixed | nothing: the build stops at `cue` with `CUE_UNRESOLVED`, whose fix names the nearest phrase |
+| A cue phrase of section N in `cues.json` | nothing | section N |
+| A word that a cue phrase of section N waits for | nothing | nothing. The build stops at `cue` with `CUE_UNRESOLVED` until you fix the phrase. |
 | A slide inside the scene section N plays | nothing | every section that plays that scene |
 | The head, a style or a script of a page | nothing | every section of that page |
 | An image or a stylesheet the page loads | nothing | every section whose log lists that file |
-| `hold_seconds`, `lead_seconds` or `tail_seconds` on section N | nothing | section N, because the recorded length moves |
-| The voice id, the model, the output format, `[voices.NAME] speed` or a voice field of the provider's table | every turn that voice reads | every section that voice reads in, because its word times move |
-| `[narration] voice`, or a `[voice NAME]` line handing a turn to another voice | every turn whose voice changed | every section whose voice changed |
+| `hold_seconds`, `lead_seconds` or `tail_seconds` on section N | nothing | section N |
+| The voice id, the model, the output format, `[voices.NAME] speed` or a voice field of the provider's table | every turn that voice reads | every section that voice reads in |
+| `[narration] voice`, or a `[voice NAME]` line that gives a turn to another voice | every turn whose voice changed | every section whose voice changed |
 | A voice's name, renamed with its `[voice NAME]` lines | nothing | nothing |
 | `motion.reduce` or `motion.scale` | nothing | every section |
 | A clip section's file, `[transition]` or `[mix]` | nothing | nothing |
 
 ## Read it before you run it
 
-`decktalk status` reads the project and writes only its run's events file. It is the one call that says what is on disk
-and whether that is still true. The one thing it judges is a file the project names and has not got,
-which is a [`FILE_MISSING`](/reference/findings#FILE_MISSING) error and the only way it exits 1.
+`decktalk status` reads the project and builds nothing. It shows what is on disk and whether it
+still matches the project. It exits 1 only when a file the project names is not on disk, which is
+[`FILE_MISSING`](/reference/findings#FILE_MISSING).
 
 ```console
 decktalk status
@@ -225,8 +156,7 @@ decktalk status
 Next   decktalk narrate --no-spend
 ```
 
-`--json` gives an agent the same reading as one flat object, and the `sections[]` rows are what a
-loop dispatches on.
+`--json` prints the same report as one object.
 
 {/* sample: status-json-fresh-one-row, decktalk status --json on a fresh decktalk init my-lesson, cut to the first section row */}
 ```json
@@ -278,28 +208,21 @@ loop dispatches on.
 }
 ```
 
-Two fields carry the two caches.
-
-- `take_state` is what the disk holds for this section, with `take_reason` saying why. It goes
-  `stale` when the text, the voice, the model or the voice settings change, and `voiced` again once a
-  voiced run buys the take, which is how you find what the next voiced run would buy.
-- `recording_stale` is true when the recording on disk no longer matches the project. The row
-  carries the fact and the stream carries the sentence, so a reader that dispatches on the boolean is
-  still told which of the several things moved.
-
-`next` is the whole command to run next, read off the pipeline rather than guessed. It is
-`decktalk build` whenever anything on disk is stale, and `decktalk verify` when the film on disk has
-not been measured. It is null once the film on disk is the one the last build measured, because then
-there is nothing to do. It is also null when the takes directory holds none of the takes the project
-played, which `status` says in one warning line, because a build would buy those takes again. `runs` lists the unfinished run
-that holds the build directory, which is how a caller finds a build it started in the background.
+- `take_state` is the state of the section's take, and `take_reason` is the reason. The next voiced
+  run buys a take that is `stale`, `placeholder` or `missing`. [Build artifacts](/reference/artifacts) lists the
+  states.
+- `recording_stale` is true when the recording no longer matches the project.
+- `next` is the command to run next. When a stage has written nothing yet, it is that stage's
+  command. When anything on disk is stale, it is `decktalk build`. When the film has not been
+  measured, it is `decktalk verify`. When the last build measured the film on disk, it is null.
+- `next` is also null when the takes directory has none of the takes the project played, because a
+  build would buy them again. `status` prints a warning.
+- `runs` lists an unfinished run that has the build directory locked.
 
 ## A build that finds nothing changed
 
-`assemble` and `verify` are pure functions of files already on disk, so when nothing either of them
-reads has moved since the last build ran them, a build keeps both rather than doing them again. It
-reports each with the outcome `kept` and reports its findings again, so the result reads as the run
-that made the film did.
+A build skips `assemble` and `verify` when nothing they read has changed since the last build. It
+reports each stage as `kept` and prints its findings again.
 
 {/* sample: build-unchanged, a second decktalk build --no-spend on an unchanged starter named my-lesson */}
 ```text
@@ -320,62 +243,45 @@ script.md: TAKE_MISSING Section 3 plays a placeholder, because it has no voiced 
 Found 3 findings, 0 errors.
 ```
 
-On the starter that second build took under a second. What a build compares is a digest of every
-file the two stages read and the options they ran with, kept in
-[`build/kept.json`](/reference/artifacts#build-kept-json), never a file time. Inside `assemble` each
-section video has a key of its own in `build/sections/NN.json`, so an edit to one section encodes that
-section again and keeps the others.
+The build compares digests of file contents, which it stores in
+[`build/kept.json`](/reference/artifacts#build-kept-json). Each section video also has its own key
+in `build/sections/NN.json`, and an edit to one section encodes only that section again.
 
 ## Ask for work you were not offered
 
-Three flags redo work. `--force` costs nothing, and the two replace flags buy again what you already
-own. On `narrate`, `--turn` and `--take` buy one turn again, which is the next section.
+These flags redo work that a build would skip.
 
-`--force` builds again from nothing and never spends. It keeps every voiced take and every sound the
-score bought, and makes again everything that costs nothing. `narrate` remakes the placeholders,
-`record` records every section it planned, and `assemble` and `verify` run and measure again even when
-nothing they read has moved. With `--spend` or `--no-spend`, a forced run buys only what is missing,
-as an unforced run does.
+| Flag | What it redoes | What it keeps |
+|---|---|---|
+| `--force` | The placeholders, every planned recording, `assemble` and `verify`. | Every voiced take and every bought sound. It buys nothing. |
+| `--replace-voiced --spend` | The voiced take of each section the run names. | Every sound. |
+| `--replace-score --spend` | Every bought sound, with each part of the music. | Every take. |
 
 ```console
 decktalk build --force --no-spend
+decktalk score --replace-score --spend
 ```
 
-`--replace-voiced` spends money on words you already paid for. With
-`--spend` it voices each section it names again and plays the new take. Without it, a run that does
-not spend plays every voiced take on disk and puts a placeholder only where a take is missing, reporting
-each such section as [`TAKE_MISSING`](/reference/findings#TAKE_MISSING), so a film you have already
-voiced rehearses its new section for nothing. `--replace-voiced --no-spend` plays placeholders in
-place of the voiced takes for that one run, and the voiced takes stay on disk for the next. A voice
-that bills nothing, such as `dtsp`, voices each section it names again with or without `--spend`.
+The two replace flags pay again for something you already have. Without `--spend` they buy
+nothing. `--replace-voiced --no-spend` plays placeholders for that one run and leaves the voiced
+takes on disk. `--replace-score` without `--spend` keeps every bought sound.
 
 {/* sample: replace-voiced-with-no-take, decktalk narrate --section 2 --replace-voiced --no-spend, on a fresh decktalk init my-lesson, the finding line */}
 ```text
 script.md: TAKE_MISSING Section 2 plays a placeholder, because it has no voiced take yet. Name the voice narrator in [voices.narrator] id, then run decktalk narrate --section 2 --spend to buy its take.
 ```
 
-`--replace-score` is the same for the score. With `--spend` it buys every bought sound again,
-each part of the music included, and it never buys a take. `--replace-voiced` never buys a sound.
-Without `--spend`, `--replace-score` keeps every bought sound on disk, so it never acts on its own.
+On a terminal, DeckTalk asks once before it replaces anything. Without a terminal it does not ask.
 
-```console
-decktalk score --replace-score --spend
-```
-
-On a terminal, each replace flag is confirmed once before anything is replaced. Without a terminal
-the flag is the authorisation, because a run that was told to replace a take or a sound was told so
-on purpose. The safe default, in every other case, is to keep every take and every sound.
-
-`--max-cost N` refuses before the first call when the most a run can cost is over N dollars, and
-`--spend` approves the price without asking. Neither of them is a way to redo work: they only decide
-what a run is allowed to buy.
+`--spend` and `--max-cost` control what a run may buy.
+[What spends and what does not](/requirements#what-spends-and-what-does-not) has the rules. A voice
+that bills nothing voices the sections `--replace-voiced` names with or without `--spend`.
 
 ## Voice one turn again
 
-A take that reads a word with the wrong stress, or stretches a pause, is bought again one turn at a
-time. `--turn N.T` names turn T of section N, counted from one. A section one voice reads is one turn,
-so its whole text is `N.1`, and a [dialogue](/guides/dialogue) has one turn per voice direction, the
-same numbers `decktalk --json status` lists under each section's `turns`.
+To buy one turn again, name it with `--turn N.T`, which is turn T of section N, counted from one. A
+section that one voice reads is one turn, `N.1`. A [dialogue](/guides/dialogue) has one turn per
+voice direction. `decktalk status --json` lists the turns of each section under `turns`.
 
 ```console
 decktalk narrate --turn 4.2 --spend
@@ -383,34 +289,28 @@ decktalk narrate --turn 1.2 --turn 4.2 --spend
 decktalk narrate --take 3f9a1c --spend
 ```
 
-`--take` names a turn by the take it plays: its digest, as
-[`build/narrate/takes.json`](/reference/artifacts) and a `narrate --json` result name it, or as much of
-its start as no other take shares. Both flags repeat. A turn that shares its take with another turn,
-because the two say the same words in the same voice, shares the new take too, and it is bought once.
+`--take` names a turn by the digest of the take it plays, or by enough of the start of the digest
+to match one take. [`build/narrate/takes.json`](/reference/artifacts) and a `narrate --json` result
+list the digests. Both flags repeat.
 
-The run voices exactly the turns it names, even though a take of their text is on disk, and nothing
-else. Every other turn, of those sections and of the rest of the film, keeps the take it plays, and a
-turn of the same section that has no take yet plays a placeholder rather than being bought, so the
-price `--max-cost` holds, the bill a terminal is shown and the price an approval refusal carries
-cover the named turns alone. `decktalk check --turn 4.2` prices the same run without running it.
-`--section` and `--replace-voiced` are refused beside them, because the turns already name their
-sections.
+- The run voices only the turns you name. Every other turn keeps its take.
+- Another turn of the same section that has no take plays a placeholder. The run does not buy it.
+- The cost the run prints, and the cost `--max-cost` limits, cover the named turns.
+  `decktalk check --turn 4.2` prints the same cost and buys nothing.
+- Two turns that share a take share the new one, and the run buys it once.
+- `--section` and `--replace-voiced` are refused with these flags.
 
-The new take plays under the take's own name, so the take index, `status` and every later stage read
-it as they read the old one. The take it replaces is a paid record, so it is never deleted: it is set
-aside in the takes directory's `rejected/` folder as `<digest>.1.mp3` with its words file
-`<digest>.1.words.json`, then `.2` for the next, and the run says where it went. To play a rejected
-take again, move its pair back over the take as `<digest>.mp3` and `<digest>.words.json`, after
-setting that pair aside the same way if you want to keep it, and run `decktalk narrate`. The take
-store takes the new take as well and sets its old pair aside in its own `rejected/` folder, so a
-takes directory that lost the new take is filled from the store with the take you kept.
+The new take has the same digest as the old one. DeckTalk moves the old take into `rejected/` in
+the takes directory as `<digest>.1.mp3` with `<digest>.1.words.json`, and uses `.2` for the next
+one. The take store moves its own copy the same way, and so does `--replace-voiced`.
 
-`--replace-voiced` sets aside every voiced take it replaces the same way.
+To play a rejected take again, move both files back as `<digest>.mp3` and `<digest>.words.json`.
+Then run `decktalk narrate`.
 
 ## Write with the build running
 
-`decktalk build --watch` is the draft loop. It serves the project itself, prints the URL, builds once
-without buying, and then rebuilds on every save until you stop it.
+`decktalk build --watch` serves the project, prints the URL, builds once and builds again on every
+save until you stop it.
 
 ```console
 decktalk build --watch
@@ -422,58 +322,40 @@ Serving http://127.0.0.1:51784
 Watching for saves. Nothing here spends: a free provider reads each change once a voice is named, and a take a voice bills for goes stale rather than being bought again.
 ```
 
-The origin listens on this machine alone and takes whichever port was free, so the number changes
-from run to run and the line is the one place it is printed.
+The server listens on this machine only, on a free port that changes from run to run.
 
-Four things are worth knowing about it.
-
-- It never spends, whatever the settings say. A free provider such as `dtsp` still voices each change once a voice is named,
-  because spend gates money and nothing else. Buying from a voice that bills is a different command,
-  because the safe default is the rule and the named escape is a separate act.
-- It rebuilds the sections the saved file touches. A page belongs to the sections that play it, a
-  clip to the section that plays it, and `script.md`, `cues.json` and `decktalk.toml` each belong to
-  every section at once. A file that belongs to no section, such as a stylesheet, rebuilds all of
-  them, because nothing can say which sections it reached.
-- A section whose words changed under a voice that bills plays a placeholder until you voice it, and
-  `decktalk status` shows its take as `stale`. `decktalk narrate --section N --spend` voices it.
-- A save that breaks a file is printed as one error block and the loop keeps watching, so you fix the
-  file and save again rather than restarting the loop.
+- It buys nothing, whatever the settings say. When you change the words of a section whose voice
+  bills, the section plays a placeholder and `decktalk status` shows its take as `placeholder`.
+  `decktalk narrate --section N --spend` voices it.
+- It rebuilds the sections that the saved file belongs to. A page belongs to the sections that
+  play it, and a clip to the section that plays it. A save to any other file, such as `script.md`
+  or a stylesheet, rebuilds every section.
+- A save that breaks a file prints one error, and the loop keeps watching.
 
 ## Run one stage at a time
 
-Each stage is also a command, and a build is those six in order. After an edit that reaches one
-stage, run that stage alone and the two after it that read what it wrote.
+After an edit, you can run only the stages the edit affects.
 
 | After this edit | Run |
 |---|---|
-| A slide moved and the script did not | `decktalk record --section N`, then `decktalk assemble`, then `decktalk verify --section N` |
-| A cue phrase moved | `decktalk cue`, then `decktalk record --section N`, then `decktalk assemble` |
+| A slide changed and the script did not | `decktalk record --section N`, then `decktalk assemble`, then `decktalk verify --section N` |
+| A cue phrase changed | `decktalk cue`, then `decktalk record --section N`, then `decktalk assemble` |
 | A section was voiced again | `decktalk cue`, then `decktalk record`, then `decktalk assemble` |
-| A clip section's file, `[transition]` or a `[mix]` level moved | `decktalk assemble`, then `decktalk verify` |
-| A sound effect's prompt moved | `decktalk score --spend`, then `decktalk assemble` |
+| A clip section's file, `[transition]` or a `[mix]` level changed | `decktalk assemble`, then `decktalk verify` |
+| A sound effect's prompt changed | `decktalk score --spend`, then `decktalk assemble` |
 
-`--from STAGE` and `--to STAGE` do the same thing through `build`, which is the way to say it when
-the span is more than one stage.
+`decktalk build --from record --to assemble` runs the same span in one command.
 
-`record` takes no `--section` after a section is voiced again, because a take two sections share moves
-the words of both, and `record` with no selector records exactly the sections whose words or cue
-times moved.
-
-`cue` cannot be left out after a `narrate` that moved a word or an edit to a row's `id`, `phrase`,
-`occurrence`, `case_sensitive` or `offset_seconds` in `cues.json`. `record` and `assemble` refuse
-cue times that were resolved from other words or other rows, naming `decktalk cue`, and `verify`
-reports them as [`CUE_STALE`](/reference/findings#CUE_STALE).
-
-```console
-decktalk build --from record --to assemble
-```
-
-A run that starts past an artifact nothing has written yet is refused by name, with the command that
-writes it, so a span that cannot work is refused before any of it runs.
+- After a section is voiced again, run `record` with no `--section`. Two sections can share a take,
+  and `record` finds every section whose words or cue times changed.
+- Run `cue` after a `narrate` that changed a word time, and after an edit to `cues.json`. Until
+  then, `record` and `assemble` refuse the old cue times and name `decktalk cue`, and `verify`
+  reports [`CUE_STALE`](/reference/findings#CUE_STALE).
+- A span that needs a file no stage has written yet is refused before any stage runs. The error
+  names the command that writes the file.
 
 ## Related
 
 - **Read the six stages in order:** [How it works](/concepts/how-it-works)
-- **Price an edit before you run it:** [CLI](/reference/cli#decktalk-check)
-- **Measure the film after a rebuild:** [Verify](/reference/verify)
 - **Read the flags of every command:** [CLI](/reference/cli#decktalk-build)
+- **Measure the film after a rebuild:** [Verify](/reference/verify)

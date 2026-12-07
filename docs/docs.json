@@ -57,14 +57,6 @@
         ]
       },
       {
-        "group": "Use cases",
-        "pages": [
-          "use-cases/technical-tutorials",
-          "use-cases/product-demos",
-          "use-cases/lessons"
-        ]
-      },
-      {
         "group": "Concepts",
         "pages": [
           "concepts/how-it-works",
@@ -114,7 +106,6 @@
         "pages": [
           "reference/script-md",
           "reference/decktalk-toml",
-          "reference/cues-json",
           "reference/runtime",
           "reference/cli",
           "reference/errors",
@@ -133,20 +124,15 @@
       {
         "group": "Agents",
         "pages": [
-          "reference/card",
           "agents/agents-md",
           "agents/json",
-          "agents/skills",
-          "agents/install"
+          "agents/skills"
         ]
       },
       {
         "group": "Design decisions",
         "pages": [
-          "decisions/overview",
-          "decisions/timing-from-the-spoken-words",
           "decisions/the-recorder-steps-the-clock",
-          "decisions/the-six-stages",
           "decisions/the-provider-interface",
           "decisions/the-skills-contract",
           "decisions/no-compatibility-while-alpha"
@@ -189,31 +175,5 @@
       "twitter:card": "summary_large_image"
     },
     "indexing": "all"
-  },
-  "redirects": [
-    {
-      "source": "/concepts/pipeline",
-      "destination": "/concepts/how-it-works"
-    },
-    {
-      "source": "/concepts/project-file",
-      "destination": "/reference/decktalk-toml"
-    },
-    {
-      "source": "/decisions/the-magenta-cover",
-      "destination": "/decisions/the-recorder-steps-the-clock"
-    },
-    {
-      "source": "/reference/errors/:code",
-      "destination": "/reference/errors"
-    },
-    {
-      "source": "/reference/findings/:code",
-      "destination": "/reference/findings"
-    },
-    {
-      "source": "/changelog",
-      "destination": "https://github.com/jacobcbeaudin/decktalk/blob/main/CHANGELOG.md"
-    }
-  ]
+  }
 }

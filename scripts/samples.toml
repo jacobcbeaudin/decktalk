@@ -68,15 +68,6 @@ init = false
 run = [["init", "my-lesson"]]
 stream = "both"
 
-[init-over-a-project]
-page = "docs/agents/install.mdx"
-what = "decktalk --json init my-lesson, with no terminal, where my-lesson already holds a project, which exits 2"
-folder = true
-run = [["--json", "init", "my-lesson"]]
-exit = 2
-stream = "stdout"
-fence = "json"
-
 [agents-md]
 page = "docs/agents/agents-md.mdx"
 what = "AGENTS.md as decktalk init my-lesson writes it"
@@ -121,13 +112,6 @@ run = [["words"]]
 exit = 3
 stream = "both"
 
-[words-not-built-again]
-page = "docs/help/troubleshooting.mdx"
-what = "decktalk words, on a fresh decktalk init my-lesson, which exits 3"
-run = [["words"]]
-exit = 3
-stream = "both"
-
 [words-json-not-built]
 page = "docs/agents/json.mdx"
 what = "decktalk words --json, on a fresh decktalk init my-lesson"
@@ -146,14 +130,6 @@ fence = "json"
 
 [check-cost]
 page = "docs/requirements.mdx"
-what = "decktalk check --json, on a fresh decktalk init my-lesson, the cost object"
-run = [["check", "--json"]]
-stream = "stdout"
-fence = "json"
-key = "cost"
-
-[check-cost-quickstart]
-page = "docs/quickstart.mdx"
 what = "decktalk check --json, on a fresh decktalk init my-lesson, the cost object"
 run = [["check", "--json"]]
 stream = "stdout"
@@ -350,7 +326,7 @@ exit = 1
 stream = "both"
 
 [cue-row-missing]
-page = "docs/reference/cues-json.mdx"
+page = "docs/concepts/cues.mdx"
 what = "decktalk check --no-frames, on a fresh decktalk init my-lesson with the 2.1:formula row deleted, which exits 1"
 edits = [["cues.json", "        { \"id\": \"2.1:formula\", \"phrase\": \"the formula\", \"occurrence\": 1 },\n", ""]]
 run = [["check", "--no-frames"]]

@@ -3,18 +3,16 @@ title: Write a dialogue
 description: Give a section to two voices, a narrator and a guest, with one line before each turn, and build it on placeholders before buying a take.
 ---
 
-A film may be read by more than one voice. Each voice is a table of `decktalk.toml`, and a line
-holding only `[voice NAME]` in `script.md` hands what follows to that voice. A section that names no
-voice is read by the default voice whole, exactly as a one-voice film is.
+More than one voice can read a film. Each voice is a table in `decktalk.toml`. A line that contains
+only `[voice NAME]` in `script.md` gives what follows to that voice.
 
 `decktalk init --example interview my-interview` writes a project whose second section is a
-dialogue between a narrator and a guest, both ElevenLabs voices with their ids left empty, so it
-builds on placeholders until you name them.
+dialogue between a narrator and a guest. Both are ElevenLabs voices with empty ids, and the project
+builds on placeholder takes until you set them.
 
 ## Declare the voices
 
-Write one `[voices.NAME]` table per voice, and name the default voice in `[narration] voice`. A voice
-name is a lower-case letter followed by lower-case letters and digits.
+Write one `[voices.NAME]` table per voice, and set the default voice in `[narration] voice`.
 
 ```toml decktalk.toml
 [narration]
@@ -31,14 +29,13 @@ speed = 1.05                  # this voice's own pace
 stability = 0.4               # over [elevenlabs] stability, for this voice alone
 ```
 
-Once one voice table is written, every voice needs its own, the default included. A voice may set any
-voice setting of its provider's table for itself, and the two voices may sit on different providers.
-A voice id may also come from the environment as `DECKTALK_VOICES_<NAME>_ID`, such as
-`DECKTALK_VOICES_GUEST_ID`.
+Once one voice table is written, every voice needs its own, the default included. The two voices
+may use different providers. [decktalk.toml](/reference/decktalk-toml#voices-name-and-narration-voice)
+lists the keys of a voice table and the rule for a voice name.
 
 ## Hand the turns to them
 
-In the section that is a dialogue, open every turn with a voice direction, the first included.
+In a dialogue section, open every turn with a voice direction, the first included.
 
 ```markdown script.md
 ## 2. The interview
@@ -62,64 +59,66 @@ And when the sentence changes?
 Only that part is made again.
 ```
 
-Each stretch one voice reads is a **turn**, and each turn is voiced as its own take, so changing the
-guest's last sentence voices that turn alone. Where the voice changes, the turns are joined across
-`[narration] turn_gap_seconds`, `0.3` seconds by default, and a `[pause N]` written there wins, as the
-one second above does. The next section starts with the default voice again.
+Each part one voice reads is a **turn**, and each turn is voiced as its own take. Two turns with
+the same text and the same voice share one take. Where the voice changes, the turns are joined
+across `[narration] turn_gap_seconds`. A `[pause N]` written there replaces the gap, as the one
+second above does. The next section starts with the default voice again.
+[Voice directions and turns](/reference/script-md#voice-directions-and-turns) has every rule.
 
-Turns are counted from one within their section, so the guest's last turn above is turn 4 of
-section 2. A take you do not like is bought again on its own with `decktalk narrate --turn 2.4 --spend`,
-which keeps every other turn's take and sets the one it replaces aside, as
-[Voice one turn again](/guides/rebuild-one-section#voice-one-turn-again) describes.
+Turns are counted from one within their section. The guest's last turn above is turn 4 of section
+2, and `decktalk narrate --turn 2.4 --spend` buys that one take again.
+[Voice one turn again](/guides/rebuild-one-section#voice-one-turn-again) describes it.
 
-A cue phrase in `cues.json` may sit in any turn of its section, because a section's words run on one
-clock. The transcript names the voice before each turn of a section spoken in more than one voice,
-so a reader who cannot hear the film knows who says each line. The captions carry the words alone
-unless you turn on `[output] caption_voices`, which names the voice of every caption of a dialogue:
-`<v guest>` in the `.vtt`, and `guest: ` before the line in the `.srt`.
+A cue phrase in `cues.json` may be in any turn of its section, because all the words of a section
+are on one clock.
+
+## Show who is speaking
+
+In a section with more than one voice, the transcript puts the voice's name before each turn. The
+captions show the words alone unless you turn on `[output] caption_voices`. With it on, each
+caption of a dialogue has its voice: `<v guest>` in the `.vtt`, and `guest: ` before the line in the
+`.srt`.
 
 ```toml
 [output]
 caption_voices = true
 ```
 
-The page knows who says each word whatever you choose: every item of `DeckTalk.words` carries its
-`voice` and its `turn`, and in the captioned copy that `[output] captioned` writes, every caption
-carries them as `data-voice` and `data-turn`. The interview example sets the guest's captions on
-the right that way, under the guest's bubbles, and no caption it draws names a voice.
+The page has the voice of every word either way. Each item of `DeckTalk.words` has a `voice` and a
+`turn`. In the captioned copy that `[output] captioned` writes, each caption has them as
+`data-voice` and `data-turn`. The interview example uses `data-voice` to set the guest's captions
+on the right.
 [Accessible video](/guides/accessible-video#a-captioned-copy-for-a-place-that-cannot-load-a-caption-file)
-has the whole of the captioned copy.
+covers the captioned copy.
 
 ## Check it before you build
 
-`decktalk check --no-pages` reads the directions against the voices you declared, and says how much
-each voice reads and what it costs.
+`decktalk check --no-pages` reads the directions against the voices you declared. It prints how
+many characters each voice reads and what that costs. It reports a wrong direction as the error
+`SCRIPT_VOICE_UNKNOWN` or `SCRIPT_VOICE_UNMARKED`. `SCRIPT_VOICE_BARE` is a warning for a note that
+is only a voice's name. `VOICE_UNUSED` is a warning for a declared voice that reads no turn.
+[Voice directions and turns](/reference/script-md#voice-directions-and-turns) says what each one
+means.
 
-- [`SCRIPT_VOICE_UNKNOWN`](/reference/findings#SCRIPT_VOICE_UNKNOWN): a direction names no declared voice,
-  with the nearest name.
-- [`SCRIPT_VOICE_UNMARKED`](/reference/findings#SCRIPT_VOICE_UNMARKED): a section that names a voice has a
-  turn no direction opens.
-- [`SCRIPT_VOICE_BARE`](/reference/findings#SCRIPT_VOICE_BARE): a line holding only a note such as `[guest]`
-  is exactly a voice's name, so it plays as a beat. Write `[voice guest]`. The same note inside a
-  paragraph is [`SCRIPT_UNFINISHED`](/reference/findings#SCRIPT_UNFINISHED).
-- [`VOICE_UNUSED`](/reference/findings#VOICE_UNUSED): a declared voice reads no turn.
-
-`decktalk status` names the voices of every section, `decktalk --json status` carries the take state
-of every turn under each section's `turns`, and once `decktalk narrate` has run, `decktalk words`
-heads each turn's words with its voice.
+`decktalk status` lists the voices of every section. `decktalk --json status` has the take state of
+every turn under each section's `turns`. After `decktalk narrate` has run, `decktalk words` prints
+each turn of a dialogue section under a heading with its voice.
 
 ## Build it
 
-`decktalk build --no-spend` plays a placeholder for every turn with no voiced take, so the pacing and
-the cues are real before anything is bought. A voice with no id cannot be bought: `--no-spend` plays
-its placeholders and the `TAKE_MISSING` finding of each of its turns names the `[voices.NAME] id` to
-set, and `--spend` stops at `narrate` with an [`INPUT`](/reference/errors#INPUT) error naming the
-voice, before anything is bought. With both ids set and the key in `.env`, `decktalk build --spend`
-buys every turn's take.
+`decktalk build --no-spend` plays a placeholder take for every turn with no voiced take. You can
+check the pacing and the cues before you buy anything.
+[The build that does not spend](/concepts/how-it-works#the-build-that-does-not-spend) says what a
+placeholder take is.
 
-A voiced take that holds no sound plays its turn as silence and is reported as
-[`TAKE_SILENT`](/reference/findings#TAKE_SILENT), an error that names the turn, so
-`decktalk narrate --turn N.T --spend` buys that turn again.
+A take cannot be bought for a voice with no id. With `--no-spend`, each of its turns gets a
+`TAKE_MISSING` finding that says which `[voices.NAME] id` to set. With `--spend`, the build stops
+at `narrate` with an [`INPUT`](/reference/errors#INPUT) error before anything is bought.
+[What a voiced run needs](/requirements#what-a-voiced-run-needs) says where the ids and the key go.
+
+A voiced take with no sound in it plays its turn as silence. `narrate` reports it as
+[`TAKE_SILENT`](/reference/findings#TAKE_SILENT), an error, and `decktalk narrate --turn N.T --spend`
+buys that turn again.
 
 ## Related
 

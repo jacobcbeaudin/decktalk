@@ -1,16 +1,13 @@
 ---
 title: The JSON contract
-description: The one flat object every command prints under --json, the finding and fix shapes inside it, the error codes, the exit codes and the event stream.
+description: The one flat object every command prints under --json, the finding and fix shapes inside it, and the event stream.
 ---
 
-Every DeckTalk command takes `--json`. Under that flag the command prints exactly one JSON object on
-stdout, prints nothing else on stdout, turns colour off and sends every log line to stderr. An error
-prints an object too, so a caller that reads stdout always has something to parse.
+Every DeckTalk command takes `--json`. With it the command prints one JSON object on stdout and
+nothing else there. Log lines go to stderr. A command that fails prints an object too.
 
-There is no wrapper. The object is flat: the reserved keys and the command's own fields sit side by
-side at the top level. There is no `command` key, no `exit_code` key and no nesting under the
-command's name. A reader that wants a field reads it, and a reader that wants to know which fields a
-command has reads `decktalk schema NAME`.
+The object is flat. The reserved keys and the command's own fields are all at the top level. There
+is no `command` key, no `exit_code` key and no nesting under the command's name.
 
 ```console
 decktalk status --json
@@ -20,55 +17,41 @@ decktalk schema             # every command, flag, exit, error code and finding 
 
 ## The four reserved keys
 
-Every result carries all four.
+Every result has all four.
 
 | Key | Type | Meaning |
 |---|---|---|
-| `schema` | integer | The shape version of the object, which is `1`. It changes only when the shape changes, and it is not the product version. Check it before reading anything else. |
-| `ok` | boolean | True when the command ran and judged nothing that reaches the threshold `--fail-on` and `--allow` set, so it is true exactly when the command exits 0. |
-| `findings` | array | Every judgement this call made, in the order it made them, which is the order the `finding.raised` events streamed. Empty when it judged nothing. Read `severity` to tell the ones that fail the run from the rest. |
-| `error` | object or null | Filled when the command could not run, or when a run stopped or was refused after it made something and carries its own result, and null otherwise. |
+| `schema` | integer | The shape version of the object, which is `1`. It changes only when the shape changes. It is not the product version. Check it first. |
+| `ok` | boolean | True when the command ran and judged nothing that reaches the threshold `--fail-on` and `--allow` set. It is true exactly when the command exits 0. |
+| `findings` | array | Every finding this call made, in the order it made them. Empty when it found nothing. |
+| `error` | object or null | Filled when the command could not run, or when a run stopped or was refused after it made something. Null otherwise. |
 
 ## The two declared fields
 
-Two more fields are declared once and carried by the commands that earn them, so a reader learns
-from the schema which commands do those things rather than meeting a null on the ones that do not.
+Two more fields are on some commands only. `decktalk schema NAME` shows whether a command has
+either.
 
-| Key | Type | Carried by |
+| Key | Type | Which results have it |
 |---|---|---|
-| `run` | string | Every result whose command opens a run, which is every command except the five under `config`. It is the run id, and it names the run's events file. |
-| `written` | array of strings | Every result whose command writes a file, as project-relative POSIX paths in the order they were written. A `config set` or `config unset` with `--scope machine` names the machine file by its absolute path, because it sits outside every project. |
+| `run` | string | Every command that opens a run, which is every command except `schema` and those under `config`. It is the run id, and the run's events file is named after it. |
+| `written` | array of strings | Every command that writes a file. The paths are project-relative, with forward slashes, in the order they were written. A `config set` or `config unset` with `--scope machine` gives the machine file as an absolute path. |
 
-`init`, `check`, `storyboard`, `narrate`, `cue`, `record`, `score`, `assemble`, `build`,
-`clip`, `config set` and `config unset` declare `written`. `doctor`, `install`, `status`, `words`,
-`serve`, `verify`, `config list`, `config get` and `config explain` do not, because they write
-nothing.
+A command that could not run prints an error result with neither field. If the run opened before
+it failed, the `run.done` line of its events file has the error.
 
-The error result carries neither field. A command refused before its run opened has no run to name.
-A command whose run opened and then failed has one, and its events file still says why: `run.done`
-carries the error. A `narrate` stopped or refused once its takes were under way, and a `score` or
-`build` stopped or refused after it paid for something, print their own result instead, with `ok`
-false, `error` filled and `cost` saying what the run spent, so a run stopped by Ctrl-C still reports
-the takes and sounds it paid for.
+`narrate`, `score` and `build` can stop after they paid for something. Each then prints its own
+result with `run`, `written`, `ok` false, `error` filled and `cost` set to what the run spent. This
+includes a run stopped by Ctrl-C. A `narrate` stopped while it makes takes prints one too.
 
 ## The one exemption
 
-`decktalk schema` prints the contract document itself with no reserved keys around it. A JSON Schema
-document inside a wrapper is not that document, and a key called `schema` set to `1` inside a
-document about schemas is unreadable. Every other command under `--json` prints one flat object.
-
-```console
-decktalk schema finding     # the Finding model, with its fixes and its codes
-decktalk schema error       # the error object
-decktalk schema event       # every event line
-decktalk schema setting     # every setting, its default, its range, its unit and its hazard
-decktalk schema page        # every page attribute
-decktalk schema cues        # the shape of cues.json
-```
+`decktalk schema` prints a schema document, with no reserved keys around it.
+[The four calls](/agents/agents-md#the-four-calls-that-tell-an-agent-everything) lists the documents
+it prints.
 
 ## A result that read a project
 
-`decktalk status --json` on a project that has been written and not yet built.
+This is `decktalk status --json` on a project that `init` wrote and nothing has built.
 
 {/* sample: status-json-fresh, decktalk status --json, on a fresh decktalk init my-lesson */}
 ```json
@@ -160,22 +143,21 @@ decktalk schema cues        # the shape of cues.json
 }
 ```
 
-`next` is the whole command to run next, so an agent that has just read the project already knows
-what to run. It is null once the film on disk is the one the last build measured. It is also null
-when the takes directory holds none of the takes the project played, because a build would buy them
-again. Status then prints a warning line that says to point `[narration] takes_dir` at the folder
-that holds them. `runs` lists the other
-run of this project that holds the build directory and has not finished, when there is one. `unplayed` lists the takes on disk that no
-section plays, and is null when no voice is named, because then no take can be matched to a section.
-`take_state` is what the disk holds for each spoken section: `voiced`, `unchecked`, `stale`,
-`placeholder` or `missing`, with `take_reason` saying why in words. narrate, check and watch read the
-same rule.
+| Field | Meaning |
+|---|---|
+| `next` | The whole command to run next. Null once the film on disk is the one the last build measured. |
+| `runs` | Another run of this project that holds the build directory and has not finished, when there is one. |
+| `unplayed` | The takes on disk that no section plays. Null when no voice is named, because then no take can be matched to a section. |
+| `take_state` | What is on disk for each spoken section: `voiced`, `unchecked`, `stale`, `placeholder` or `missing`. `take_reason` says why in words. |
+
+`next` is also null when the takes directory has none of the takes the project played, because a
+build would buy them again. `status` then warns you to point `[narration] takes_dir` at the folder
+that has them.
 
 ## A result that judged the project
 
-`decktalk check --no-pages --json` judges the written files with no browser at all and says which
-judgements it therefore could not reach. It makes no film and prices what a voiced build would
-cost, so it is the one call an agent makes to learn the price of a run.
+`decktalk check --no-pages --json` judges the written files without a browser. It makes no film,
+and it prices the narration a voiced build would buy.
 
 {/* sample: check-json-no-pages, decktalk check --no-pages --json, on a fresh decktalk init my-lesson */}
 ```json
@@ -225,22 +207,18 @@ cost, so it is the one call an agent makes to learn the price of a run.
 }
 ```
 
-`pages_opened` and `frames_compared` say how far the judgement reached. Both are true on a plain `decktalk check`,
-`--no-frames` drops the freeze comparison alone, and `--no-pages` drops both and names on stderr
-every code it could not reach. `dollars` is the price at the rate the voice publishes, and
-`ceiling_dollars` is the most the run could cost. `--max-cost` is compared against `ceiling_dollars`
-and never against `dollars`, because a provider charges one request at a time.
+`pages_opened` and `frames_compared` say what the check covered. Both are true on a plain
+`decktalk check`. `--no-frames` skips the comparison of frozen frames. `--no-pages` skips that and
+the pages too, and lists on stderr every code it could not check.
 
-To add the `take.charged` and `sound.charged` lines yourself, add each `dollars` as the decimal it is
-written as, settle the sum to the nearest billionth of a dollar, then round up to the cent: that is the
-stage's charged `dollars`. A `take.charged` or `sound.charged` line with `possibly_charged` true is a request whose reply
-broke after it was sent, which the provider may have billed: it counts toward `ceiling_dollars` alone.
+`--max-cost` is compared against `ceiling_dollars`, not `dollars`.
+[How the price is worked out](/requirements#how-the-price-is-worked-out) describes every field of
+`cost`.
 
 ## A result that judged and failed
 
-The same call on a project whose script still holds an unfilled blank and whose cue waits for a
-phrase the script does not speak. It exits 1, and `error` is null, because both of these are
-judgements about the project rather than a reason the command could not run.
+This is the same call on a project with an unfilled blank in the script and a cue whose phrase the
+script does not speak. It exits 1 and `error` is null, because both are findings about the project.
 
 {/* sample: check-json-findings, decktalk check --no-pages --json, on a starter whose line 17 reads "This is DeckTalk [VERSION]." and whose cue 2.1:average waits for "the mean of the numbers" */}
 ```json
@@ -317,10 +295,9 @@ judgements about the project rather than a reason the command could not run.
 
 ## A build that stopped
 
-A build stops after the stage whose findings reach the threshold, and the stages after it are
-`skipped`. It is still a result and not an error, so it exits 1, `error` is null, and `stopped_at`
-names the stage. This is `decktalk build --no-spend --json` on a starter whose cue waits for a phrase
-the script does not speak, cut to the keys a build adds.
+A build stops after the first stage whose findings reach the threshold. The stages after it are
+`skipped`. This is a result and not an error. It exits 1, `error` is null, and `stopped_at` is the
+stage.
 
 {/* sample: build-stopped-json, decktalk build --no-spend --json, on a starter whose cue 3.1:idea waits for "a phrase nobody says", cut to the keys a build adds */}
 ```json
@@ -342,21 +319,17 @@ the script does not speak, cut to the keys a build adds.
 }
 ```
 
-`spend` is true when the caller let the run buy what is missing, which `--spend` does. A run that
-may not plays every take on disk and reports each section whose take is missing as
-[`TAKE_MISSING`](/reference/findings#TAKE_MISSING), a warning, so a draft build still
-runs through under the default threshold.
+`spend` is true when the run was allowed to buy what is missing.
+[The build that does not spend](/concepts/how-it-works#the-build-that-does-not-spend) says what a
+run plays when it may not buy.
 
-`stopped_at` is null on a build that ran through, whatever it found. `--allow CODE` carries a build
-past a code, and `--fail-on` moves the threshold, so both decide what stops a build exactly as they
-decide what fails it.
+`stopped_at` is null on a build that ran every stage.
+[`--allow` and `--fail-on`](#which-findings-fail-a-run) decide what stops a build.
 
 ## A result that could not run
 
-`decktalk words --json` before anything has been narrated. `findings` is empty and `error` is
-filled, because nothing was judged. This result carries neither `run` nor `written`, because an
-error result carries only the four reserved keys. The run it opened still has its events file, and
-that file's `run.done` carries the same error.
+This is `decktalk words --json` before anything has been narrated. `findings` is empty and `error`
+is filled. The result has only the four reserved keys.
 
 {/* sample: words-json-not-built, decktalk words --json, on a fresh decktalk init my-lesson */}
 ```json
@@ -374,9 +347,8 @@ that file's `run.done` carries the same error.
 }
 ```
 
-A bad command line is an error too, with the code `USAGE` and exit 2. Pass `--json` before the
-command name to get the object rather than the text form, because a flag after an unknown flag is
-never parsed.
+A command line the parser refuses is an error too, with the code `USAGE` and exit 2. Put `--json`
+before the command name. After an unknown flag it is not read, and the error prints as text.
 
 {/* sample: usage-error, decktalk --json check --nope, which exits 2 */}
 ```json
@@ -396,25 +368,21 @@ never parsed.
 
 ## A finding
 
-A finding is one judgement, in the same shape in every result, in the event stream and in the
-library. `decktalk schema finding` prints the model, and `decktalk schema` prints every code with
-its sentence, its severity and the settings keys that move it.
+A finding is one judgement about the project. It has the same shape in every result, in the event
+stream and in the library. `decktalk schema finding` prints the model. `decktalk schema` prints
+every code with its sentence and its severity.
 
 | Key | Type | Meaning |
 |---|---|---|
-| `code` | string | The stable code a caller dispatches on, such as `CUE_OFF`. [Finding codes](/reference/cli#finding-codes) lists every one. |
+| `code` | string | The stable code to branch on, such as `CUE_OFF`. [Finding codes](/reference/findings) lists every one. |
 | `message` | string | One sentence, with every measured number and its limit written into it. |
-| `severity` | `error` or `warning` | Whether this is wrong for sure or only probably wrong. |
+| `severity` | `error` or `warning` | An `error` fails a run by default. A `warning` is reported and the run passes, unless `--fail-on warning` is set. |
 | `location` | object | Where the finding is. |
 | `stage` | stage name or null | The stage that raised it, or null when no stage did. |
 | `fix` | object or null | A change that resolves it, or null when none is known. |
 | `docs` | string | The docs page for this code. |
 
-`severity` and `docs` are the code's own and are written into the object rather than left for a
-reader to look up, so one line of JSON carries everything a decision needs.
-
-`location` carries five keys. `where` is required and never null, because the object a finding
-judges is what tells a reader which side of the spend it came from.
+`location` has these keys. `where` is always set.
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -426,22 +394,21 @@ judges is what tells a reader which side of the spend it came from.
 
 ## The fix
 
-A `fix` is a change to files, and its `kind` is `edit`. Every fix carries a `title`, which
-is one sentence saying what applying it does, and an `applicability`, which decides whether it may
-be applied without asking.
+A `fix` is a change to files, and its `kind` is `edit`. Its `title` is one sentence that says what
+the fix does. Its `applicability` says whether it may be applied without asking.
 
 | `applicability` | Meaning |
 |---|---|
-| `safe` | Applying it cannot lose the author's work, so `--fix` applies it. |
-| `unsafe` | Applying it can lose the author's work, so it is printed and never applied by a flag. |
-| `display` | A change only a person can make, so it is printed and never applied. |
+| `safe` | Applying it cannot lose the author's work. `--fix` applies it. |
+| `unsafe` | Applying it can lose the author's work. It is printed, and `--fix` does not apply it. |
+| `display` | A change only a person can make. It is printed and not applied. |
 
-Its `edits` array is applied together or not at all. Each edit names one file and the `line` it is
-made at, so nothing has to be guessed. `old` is what is there now, or null when the edit only adds,
-and `new` is what goes there instead, which is the empty string when the edit removes.
+The edits in `edits` are applied together or not at all. Each edit has one `file` and the `line`
+it changes. `old` is the text there now, or null when the edit only adds. `new` is the text that
+replaces it, or the empty string when the edit removes.
 
-This one comes from a `CUE_UNLISTED` finding that `decktalk check --json` raised on a project whose
-deck declares two moments `cues.json` does not list.
+This fix comes from a `CUE_UNLISTED` finding. The deck declares two moments that `cues.json` does
+not list.
 
 {/* sample: cue-rows-missing-fix, decktalk check --json, on a starter with the rows 3.1:again and 3.1:make deleted from cues.json */}
 ```json
@@ -460,48 +427,54 @@ deck declares two moments `cues.json` does not list.
 }
 ```
 
-`--fix` applies every safe fix a command found, `--no-fix` applies none, and an unsafe or display
-fix is printed either way and never applied. It is on `doctor`, `check` and `build`. In the library
-the same call is `Project.apply(finding)`, which takes `unsafe=True` to reach an unsafe fix and
-never reaches a display one.
+`--fix` applies every safe fix a command found, and `--no-fix` applies none. Both are on `doctor`,
+`check` and `build`. In the library the call is
+[`Project.apply`](/reference/python-api#findings-and-fixes).
 
 ## Which findings fail a run
 
-`--fail-on` names the least severe finding that fails a run, and `--allow` names an exception.
+`--fail-on` sets the least severe finding that fails a run. `--allow` excepts one code.
 
 | Flag | Effect |
 |---|---|
 | `--fail-on error` | Exit 1 on an error. This is the default. |
 | `--fail-on warning` | Exit 1 on any finding, error or warning. |
 | `--fail-on never` | Exit 0 whatever was found. The findings are still in the result. |
-| `--allow CODE` | Carry on past this one code. Repeats. |
+| `--allow CODE` | Do not fail or stop on this code. The finding is still reported. Repeats. |
 
-Both are on `doctor`, `check`, `storyboard`, `narrate`, `cue`, `record`, `score`, `assemble`,
-`verify` and `build`, which are the commands that can judge something.
+Every command that can report a finding takes both. `decktalk schema` lists each command's flags.
 
 ## Errors and exit codes
 
-An error means DeckTalk could not run or did not finish. A result that carries an `error` beside its
-own fields is a run that stopped after it made something, and its `cost` and `findings` say what it
-made. The error object carries `code`,
-`message`, `hint`, `location` and `docs`. `hint` is the smallest next action, or null: the whole command that clears a refusal, or how to report a bug.
-`location` is the same five-key object a finding carries, or null. `message` never carries the value
-of a secret. [Error codes](/reference/cli#error-codes) lists every code with its exit, and each code
-has a row on one page, such as [`NOT_BUILT`](/reference/errors#NOT_BUILT).
-[Exit codes](/reference/cli#exit-codes) is the one table of what each exit means.
+An error means DeckTalk could not run or did not finish. [Exit codes](/reference/cli#exit-codes)
+says what each exit code means. [Error codes](/reference/errors) lists every error code with its
+exit code.
 
-The rule an agent follows is one line. A non-zero exit with `error` null is a finding, so read
-`findings`, change the project and run the command again. A non-null `error` is an error, so stop
-and tell the person. Write the branch as `error == null` rather than as an exit number, because a
-broken machine can exit non-zero for reasons that are not the project's fault.
+The error object has these keys.
+
+| Key | Meaning |
+|---|---|
+| `code` | The stable code, such as [`NOT_BUILT`](/reference/errors#NOT_BUILT). |
+| `message` | One sentence. It never contains the value of a secret. |
+| `hint` | The next action, or null. For a refusal it is the whole command that clears it. For a bug it says how to report it. |
+| `location` | The same object as a finding's `location`, or null. |
+| `docs` | The docs page for this code. |
+
+An agent branches on `error`:
+
+- When `error` is null and the exit code is not zero, read `findings`, change the project and run
+  the command again.
+- When `error` is not null, stop and tell the person.
+
+Test `error == null` and not the exit number. A machine with a missing tool also exits with a code
+other than zero.
 
 ## The event stream
 
-A result arrives when the call is over. The event stream says what is happening while it runs.
-`--events` prints one JSON line per event on stderr as it happens, and every run of a project also
-appends the same lines to `build/events/<run>.jsonl`, named by the run id the result carries. A run
-with no project behind it, such as `decktalk doctor` outside one, reports `events_file` as null and
-appends nothing.
+The event stream reports a call while it runs. `--events` prints one JSON line per event on stderr.
+Every run of a project also appends the same lines to `build/events/<run>.jsonl`, where `<run>` is
+the `run` of the result. A run with no project, such as `decktalk doctor` outside one, reports
+`events_file` as null and writes no file.
 
 {/* sample: build-events, decktalk build --no-spend --events --json, the first five lines of stderr, on a fresh decktalk init my-lesson */}
 ```jsonl
@@ -512,19 +485,19 @@ appends nothing.
 {"event":"section.start","time":"2026-12-06T19:32:22.622587Z","seq":4,"run":"0bff53265b1c","stage":"narrate","section":1,"turn":1}
 ```
 
-Under `--events` every line of stderr is one JSON object. The sentences DeckTalk would otherwise
-print are `run.log` lines among them, and the first line of a run is `run.start`, which names the file
-the events are appended to. A refusal is written as one line holding the whole error result,
+With `--events` every line of stderr is one JSON object, and each log sentence is a `run.log`
+line. The first line of a run is `run.start`, which has the path of the events file.
+
+A refusal is one line with the whole error result,
 `{"schema": 1, "ok": false, "findings": [], "error": {...}}`. A refusal before the run opens is that
 line alone.
 
-The discriminator key is `event`, and every line carries `event`, `time`, `seq` and `run`. `seq`
-counts from zero inside its run, so a reader can order lines that arrived out of order. Sections
-that run at once, such as the takes `narrate` makes on its workers, write their lines in whatever
-order the workers reach them, so the line after one section's start may be another section's. Each
-section's own lines still read in order, from its `section.start` to its `section.done`, and
-`stage.progress` counts up one at a time, so a reader follows one section by its `section` field
-rather than by the lines around it.
+Every event line has `event`, `time`, `seq` and `run`. A refusal line has none of them. `event` is
+the discriminator. `seq` counts from zero within its run.
+
+Sections that run at the same time write their lines in the order the workers reach them. The
+lines of one section stay in order, from its `section.start` to its `section.done`. Filter on the
+`section` field to follow one.
 
 | `event` | What it says | Its own fields |
 |---|---|---|
@@ -535,52 +508,66 @@ rather than by the lines around it.
 | `section.start` | One section of a stage began. | `stage`, `section`, `turn` |
 | `section.done` | One section of a stage ended. | `stage`, `section`, `turn`, `outcome`, `elapsed_seconds` |
 | `stage.progress` | How far through its own work a stage is. | `stage`, `section`, `done`, `total`, `unit`, `label` |
-| `finding.raised` | A judgement was made, carried as it was found. | `finding` |
+| `finding.raised` | A finding was made. | `finding` |
 | `cost.priced` | A cost was worked out. | `cost` |
 | `take.charged` | The provider was paid for one take, or may have been when `possibly_charged` is true. A free provider writes none. | `section`, `turn`, `digest`, `voice`, `provider`, `characters`, `dollars`, `possibly_charged` |
 | `sound.charged` | The sound provider was paid for one request, or may have been when `possibly_charged` is true. | `name`, `kind`, `digest`, `seconds`, `dollars`, `possibly_charged` |
 | `tool.fetch` | A tool is being downloaded. | `tool`, `bytes`, `total_bytes` |
-| `run.log` | One sentence the library would have printed. | `level`, `message`, `source`, `stage`, `section`, `data` |
+| `run.log` | One log sentence. | `level`, `message`, `source`, `stage`, `section`, `data` |
 
-`turn` is the turn of its section a line is about, counted from one. `narrate` names it on its
-section lines and on every `take.charged`, and a stage that does not work by turns leaves it null.
-`voice` is the voice's name in `decktalk.toml`, and `provider` the speech provider that voice names.
+These fields take a fixed set of values.
 
-`outcome` is `ran`, `kept`, `skipped`, `stopped` or `failed`, and it is on `run.done`, `stage.done`
-and `section.done`. `kept` is a stage the run planned and did not repeat, because nothing it reads had
-changed since it last ran, or a section whose take narrate found on disk or whose recording `record`
-found still standing. `skipped` is a stage the run did not plan or did not reach, and `stopped` is a
-run the caller cancelled or interrupted. One
-field replaces four event names, so a caller reads one field rather than branching four ways to learn the
-same fact. `unit` on a progress line is `take`, `section`, `score_item`, `pass` or `probe`, because narrate
-counts takes, record sections, score its score items, assemble encoding passes and verify probes, and `level` on a log line is `debug`, `info`, `warning` or `error`.
+| Field | On | Values |
+|---|---|---|
+| `outcome` | `run.done`, `stage.done`, `section.done` | `ran`, `kept`, `skipped`, `stopped`, `failed` |
+| `unit` | `stage.progress` | `take` for narrate, `section` for record, `score_item` for score, `pass` for assemble, `probe` for verify |
+| `level` | `run.log` | `debug`, `info`, `warning`, `error` |
 
-`run.done` carries `error` in the shape a result's `error` takes when the run stopped or failed, and
-null when it finished, so the events file of a failed run says why. A `run.log` line carries `source`,
-the module that wrote it such as `media.ffmpeg`, or null for a stage's own sentence, and the `stage`
-and `section` it was written in. Its `data` is a flat map of the measured values behind the
-sentence, so a reader filters on a value rather than parsing English.
+- `kept` is a stage the run planned and did not repeat, because nothing it reads had changed. It is
+  also a section whose take or recording on disk is still current.
+- `skipped` is a stage the run did not plan or did not reach.
+- `stopped` is a run the caller cancelled or interrupted.
 
-A `finding.raised` line carries the judgement in the same shape the result will carry, so an agent that
-watches the stream can react before the call returns.
+Some fields need a note:
 
-A `cost.priced` line carries `cost`, the object a result carries, whose `state` is `estimate` before
-the run buys anything and `charged` after.
-[How the price is worked out](/requirements#how-the-price-is-worked-out) gives each of its fields.
+- `turn` is the turn within its section, counted from one. `narrate` sets it on its section lines
+  and on every `take.charged`. Other stages leave it null.
+- `voice` is the voice's name in `decktalk.toml`, and `provider` is that voice's speech provider.
+- `error` on `run.done` has the shape of a result's `error` when the run stopped or failed. It is
+  null when the run finished.
+- `source` on `run.log` is the module that wrote the line, such as `media.ffmpeg`, or null for a
+  stage's own sentence. `data` is a flat map of the measured values in the sentence.
+- `finding` on `finding.raised` has the shape the result will have. An agent that reads the stream
+  can act before the call returns.
+- `cost` on `cost.priced` is the object a result has. Its `state` is `estimate` before the run buys
+  anything and `charged` after.
 
-`build/events/` keeps the most recent `events.keep_runs` runs and deletes the oldest, and
-that key defaults to 20. Run `decktalk config explain events.keep_runs` for its range. One
-file stops taking progress, fetch, debug and info lines once it reaches `events.max_bytes`,
-8 MiB by default, and keeps every line about the run, its stages and sections, its findings and its
-costs. `run.done` says in `dropped` how many lines were left out, so a reader can tell a bounded
-file from a quiet run.
+### Adding up what a run was charged
+
+A `take.charged` or `sound.charged` line is one paid request. To total a stage yourself:
+
+1. Add each `dollars` as the decimal it is written as.
+2. Settle the sum to the nearest billionth of a dollar.
+3. Round up to the cent. That is the stage's charged `dollars`.
+
+A line with `possibly_charged` true is a request whose reply broke after it was sent, or that a
+Ctrl-C abandoned. The provider may have billed it. It counts toward `ceiling_dollars` and not toward
+`dollars`.
+
+### How much is kept
+
+`build/events/` keeps the most recent `events.keep_runs` runs and deletes the oldest. The default is
+20, and `decktalk config explain events.keep_runs` prints its range.
+
+An events file stops taking progress, fetch, debug and info lines once it reaches
+`events.max_bytes`, 8 MiB by default. It stops taking warning and error log lines at twice that
+size. It always takes the lines about the run, its stages and sections, its findings and its costs.
+`dropped` on `run.done` is the number of lines left out.
 
 ## Watching from Python
 
-Nothing in the library prints, so the stream is how a library caller learns what is happening.
-`Machine.events` is the whole stream and `Project.events` is its filtered view.
-`events.subscribe(listener, runs=None)` returns a `Subscription`, and the listener receives the same
-objects `--events` prints.
+The library prints nothing. A caller subscribes to the stream and receives the objects that
+`--events` prints. [Events](/reference/python-api#events) describes the API.
 
 ```python
 import decktalk
@@ -595,6 +582,6 @@ for finding in result.findings:
 ## Related
 
 - [CLI](/reference/cli) for every command, flag, error code and finding code.
-- [Reference card](/reference/card) for the whole contract on one page.
 - [Python API](/reference/python-api) for the library that returns these same objects.
-- [Configuration](/reference/configuration) for every settings key a finding's verdict moves with.
+- [Configuration](/reference/configuration) for every settings key and the findings it decides.
+- [Stability](/reference/stability) for which parts of this contract are promised.

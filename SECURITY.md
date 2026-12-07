@@ -1,48 +1,48 @@
 # Security
 
-This file says how DeckTalk handles your ElevenLabs API key, how to check that a release is the one CI built, and how to report a vulnerability.
-
 ## How DeckTalk handles your API key
 
 DeckTalk reads the ElevenLabs API key from the environment or from `.env` in the project directory.
 
 - DeckTalk never prints the key.
 - DeckTalk never writes the key under `build/`.
-- DeckTalk sends the key only to the ElevenLabs base URL this machine names (`[elevenlabs] base_url`), which no
-  project file can set.
-- The voice id is a published name rather than a secret, so it is committed in `decktalk.toml` and
-  may appear in a message.
+- DeckTalk sends the key only to the ElevenLabs base URL this machine sets
+  (`[elevenlabs] base_url`). No project file can set it.
+- The voice id is not a secret.
+  [What a voiced run needs](https://docs.decktalk.ai/requirements#what-a-voiced-run-needs) says
+  where it is set.
 
 ## A project's programs can read your key
 
-A project can name programs: a render section's `render_command`, which draws the section's picture. A
-program runs with your user's rights and can read every file you can, the `.env` that holds your key
-included. DeckTalk refuses a project's programs by default: `record` and `build` stop before any of
-them starts, and `decktalk check` lists each one. A machine allows them with `record.programs`
-(`ask` or `run`), which no project file can set, and `record.page_policy = "untrusted"` refuses them
-whatever it says. A program gets the scrubbed environment, with no key and no proxy variable, and runs
-in an empty scratch folder, but DeckTalk hides no file from it, so allow a project's programs only
-after you have read them.
+A render section names a program in `render_command`. The program runs with your user's rights and
+can read every file you can, including the `.env` with your key. DeckTalk refuses a project's
+programs by default. Read them before you allow them with this machine's `record.programs` key.
+[Programs a project names](https://docs.decktalk.ai/reference/trust#programs-a-project-names) has
+the detail.
 
 ## A project's pages run in a browser with your network
 
-A deck is HTML and JavaScript, and `check`, `storyboard`, `record` and `build` open it in headless
-Chromium. By default `record.page_policy` is `trusted`: Chromium runs without its sandbox, and the
-page can reach anything this machine can, which includes localhost, the local network and a cloud
-metadata endpoint. That suits a deck you wrote. Before you open a project someone else wrote, set
-`record.page_policy = "untrusted"` in this machine's file. It turns the Chromium sandbox on and
-refuses every request that is not for a file of the project. No project file can set it.
+A deck is HTML and JavaScript, and DeckTalk opens it in headless Chromium. By default Chromium runs
+without its sandbox, and the page can reach anything this machine can. Before you open a project
+someone else wrote, set `record.page_policy = "untrusted"` in this machine's file.
+[A page someone else wrote](https://docs.decktalk.ai/reference/trust#a-page-someone-else-wrote) says
+what that setting does.
 
 ## Verify a release
 
-Every release is published from CI by [trusted publishing](https://docs.pypi.org/trusted-publishers/), and every file on PyPI carries a [provenance attestation](https://docs.pypi.org/attestations/). The attestation names the repository and the workflow that built the file, and Sigstore signs it. The `pypi-attestations` tool downloads one file and its attestation from PyPI and checks both against this repository. uv runs it from PyPI without installing it:
+CI publishes every release by [trusted publishing](https://docs.pypi.org/trusted-publishers/), and
+every file on PyPI has a [provenance attestation](https://docs.pypi.org/attestations/). The
+attestation names the repository and the workflow that built the file, and Sigstore signs it. The
+`pypi-attestations` tool downloads one file and its attestation from PyPI and checks both against
+this repository:
 
 ```console
-uvx pypi-attestations verify pypi --repository https://github.com/jacobcbeaudin/decktalk pypi:decktalk-0.5.0-py3-none-any.whl
+uvx pypi-attestations verify pypi --repository https://github.com/jacobcbeaudin/decktalk pypi:decktalk-0.6.0-py3-none-any.whl
 ```
 
-
-It prints `OK:` and the file name when the file was built from this repository by `release.yml`. It exits 1 when the file was built anywhere else, or when the file does not match its attestation. Put any file name from the release's page on PyPI after `pypi:`, the wheel or the source archive.
+It prints `OK:` and the file name when the file was built from this repository. It exits 1 when
+the attestation names another repository. Any file name from the release's page on PyPI works after
+`pypi:`.
 
 ## Supported versions
 
@@ -51,4 +51,6 @@ release, and its advisory names that version.
 
 ## Report a vulnerability
 
-Report a vulnerability privately through [GitHub's private vulnerability reporting](https://github.com/jacobcbeaudin/decktalk/security/advisories/new). Do not open a public issue. Expect a reply within a week.
+Report a vulnerability through
+[GitHub's private vulnerability reporting](https://github.com/jacobcbeaudin/decktalk/security/advisories/new).
+Do not open a public issue. Expect a reply within a week.

@@ -3,31 +3,37 @@ title: The stability promise
 description: What DeckTalk promises a script, a GitHub Action or a service that builds on it, and what it keeps as a private cache.
 ---
 
-A caller that builds on DeckTalk reads four things and nothing else: the `--json` result of each
-command, the events file of each run, the files in `build/final/`, and the exit code. Those four
-keep their shape within a `schema` version, and a change to one of them is a new `schema`.
+A caller that builds on DeckTalk reads four things:
 
-Everything else under `build/` is DeckTalk's private cache. Its files and their shapes are what
-[Build artifacts](/reference/artifacts) describes, which is how the engine works today and not a
-promise. A newer release that cannot read a cache file builds it again, except the paid records
-below.
+- the `--json` result of each command
+- the events file of each run
+- the files in `build/final/`
+- the exit code
+
+The shape of each is fixed within one `schema` version. A change to a shape gets a new `schema`
+number.
+
+Everything else under `build/` is a private cache. [Build artifacts](/reference/artifacts) describes
+it as it is today, and it can change in any release. A newer release that cannot read a cache file
+builds it again. The [paid records](/reference/stability#the-paid-records) are outside `build/`
+and are never rebuilt.
 
 ## The result of a command
 
-Every command prints one flat JSON object with `--json`, and every library call returns the same
-object as a frozen model.
+With `--json`, every command prints one flat JSON object. A library call returns the same object as
+a frozen model. [The JSON contract](/agents/json) describes every key.
 
 | Key | What it promises |
 |---|---|
 | `schema` | The shape version of the object, which is `1`. A reader checks it before it reads anything else. |
 | `ok` | True exactly when the command exits 0, under the threshold `--fail-on` and `--allow` set. |
 | `findings` | Every judgement the command made, in the order it made them. |
-| `error` | Filled when the command could not run, or when a run stopped or was refused after it made something, with `code`, `message`, `hint`, `location` and `docs`. |
-| `run` | The id of the run the command opened, on every command that opens one. It names the events file. |
+| `error` | Set when the command could not run, or when a run stopped or was refused after it made something. It has `code`, `message`, `hint`, `location` and `docs`. |
+| `run` | The id of the run the command opened, on every command that opens one. The events file is named after it. |
 | `written` | Every file the run wrote, project-relative, on every command that writes one. |
 
-`decktalk schema NAME` prints the JSON Schema of one command's result, and `decktalk schema` with no
-name prints every command with the result it answers with, the exit codes and the error codes.
+`decktalk schema NAME` prints the JSON Schema of one command's result. `decktalk schema` with no
+name prints every command with its result, the exit codes and the error codes.
 
 ```bash
 decktalk build --json | python -c "import json,sys; r=json.load(sys.stdin); print(r['schema'], r['ok'], r['run'])"
@@ -38,14 +44,14 @@ decktalk build --json | python -c "import json,sys; r=json.load(sys.stdin); prin
 Every run of a project appends one JSON object per line to `build/events/<run>.jsonl`, where `<run>`
 is the `run` of the result. `--events` prints the same lines on stderr as they happen.
 
-Every line carries `event`, which names its kind, and `time`, `seq` and `run`. `seq` counts within
-the run, so a reader can tell a gap from a lost line. The last line of a run is `run.done`, with the
-run's `outcome` and, when it failed, the same `error` the result carries. `decktalk schema event`
-prints every kind and every field.
+Every line has `event`, which is its kind, and `time`, `seq` and `run`. `seq` counts up within the
+run, and a gap in it means a line was lost. The last line of a run is `run.done`. It has the run's
+`outcome` and, when the run failed, the same `error` as the result.
+`decktalk schema event` prints every kind and every field.
 
 ## `build/final/`
 
-The deliverables, named after `[project] name`, which is `<name>` below.
+The files a build delivers. `<name>` is `[project] name`.
 
 | File | What it is |
 |---|---|
@@ -56,11 +62,11 @@ The deliverables, named after `[project] name`, which is `<name>` below.
 | `<name>-transcript.html` | The whole film as one page, which is the media alternative. |
 | `<name>-poster.png` | The opening slide, as a lossless PNG. |
 | `<name>-captioned.mp4` | The film with its captions drawn into the picture, only when `[output] captioned` is on. |
-| `<name>.words.json` | Every word the film says, on the film's own clock, each with its voice and its turn, which a clip section that plays the film in another film captions. |
+| `<name>.words.json` | Every word the film says, on the film's clock, each with its voice and its turn. A film that plays this one as a clip section uses it for captions. |
 | `placements.json` | Where every section sits in the finished film. |
 
-When `[output] timestamped_copy` is on, a build also keeps a copy of the film named with the minute
-it was taken, `<name>-<YYYYMMDD-HHMM>.mp4`, beside these.
+When `[output] timestamped_copy` is on, a build also keeps `<name>-<YYYYMMDD-HHMM>.mp4` beside
+these. It is a copy of the film named with the minute it was taken.
 
 ## Exit codes
 
@@ -74,8 +80,8 @@ it was taken, `<name>-<YYYYMMDD-HHMM>.mp4`, beside these.
 
 ## The paid records
 
-Four kinds of file record money spent, so they are never treated as a cache. Each stays where it is
-and is never deleted by DeckTalk.
+These files were paid for, and they are not a cache. Each one stays where it is and is
+never deleted by DeckTalk.
 
 | Kind | File | Folder |
 |---|---|---|
@@ -84,21 +90,20 @@ and is never deleted by DeckTalk.
 | Score audio | `<name>.mp3` for the ambience bed and each effect, and `music-part<n>.mp3` for each part of the music, named by the item the score stage bought | The score directory, `score/` unless `[score] dir` names another, or the path a sound's own `out` names |
 | Ledger | `ledger.json`, what the score stage has bought, keyed by the request that made it | Beside the score audio, in the score directory, `score/` |
 
-The take store sits outside every project, and a take is written there first, once, when it is
-bought. A take's suffix is the one its voice declares for the format it asks for, which is `.mp3` for
-every ElevenLabs format.
+The take store is a folder outside every project. A new voiced take is written there first, then to
+the takes directory. A take's suffix comes from its voice's format, and it is `.mp3` for every
+ElevenLabs format.
 
-A newer release reads the words files and the ledger or refuses them with a sentence. It never
-builds one again and never deletes one, because counting a paid record as absent would buy what it
-records again. The refusal says so, and leaves the file where it is for the person whose money it is.
-A take no section plays any more stays too, and `decktalk status` lists it so its author can remove
-it with `git rm`.
+A newer release reads the words files and the ledger, or refuses one with an error and leaves it in
+place. It does not rebuild or delete a paid record, because treating one as absent would buy it
+again. A take that no section plays also stays. `decktalk status` lists it, and you remove it with
+`git rm`.
 
-The take index, `takes.json`, is not one of them. It is a cache over the takes on disk, which
-`narrate` builds again from them when it does not read, so a broken index buys nothing.
+The take index, `takes.json`, is not a paid record. It is a cache of the takes on disk. When
+DeckTalk cannot read it, `narrate` builds it again from the takes and buys nothing.
 
 ## Related
 
 - **Every command, its flags and its output:** [CLI](/reference/cli)
-- **Every field of every event line:** [Python API](/reference/python-api)
+- **Every field of every event line:** [The event stream](/agents/json#the-event-stream)
 - **What the cache holds today:** [Build artifacts](/reference/artifacts)
