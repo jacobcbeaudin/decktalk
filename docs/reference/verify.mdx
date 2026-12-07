@@ -321,7 +321,7 @@ CUE_OFF when the click sits further than verify.av_offset_max_ms from the second
 ```
 
 The half frame is there so a limit written in frames is not failed by its own rounding. The sound has
-its own wider limit because an mp3 frame smears a transient across about 26 milliseconds and the
+its own wider limit because an mp3 frame smears a transient across about 24 milliseconds and the
 encode adds its own, which is why `verify.av_offset_max_ms` may not be set under 80. Both limits
 raise `CUE_OFF`, and each message says which of the two it is.
 

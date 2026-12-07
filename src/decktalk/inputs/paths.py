@@ -32,9 +32,13 @@ from decktalk.findings import Location
 
 
 def relative(path: Path, root: Path) -> Path:
-    """`path` as the project sees it, or `path` itself when it is not under the project."""
+    """`path` as the project sees it, or `path` itself when it is not under the project.
+
+    The directory is resolved and the name is kept, so a link inside the project is published under
+    its own name rather than under the name of what it points to.
+    """
     try:
-        return path.resolve().relative_to(root.resolve())
+        return (path.parent.resolve() / path.name).relative_to(root.resolve())
     except ValueError:
         # silent: a path outside the project is named as it was given.
         return path

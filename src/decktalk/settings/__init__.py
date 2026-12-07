@@ -702,7 +702,7 @@ class VerifyConfig:
         bounds=Bounds(ge=80, le=500),
         decides=(Code.CUE_OFF,),
         hazard=(
-            "An mp3 frame smears a transient across about 26 milliseconds and the encode adds its own, so a "
+            "An mp3 frame smears a transient across about 24 milliseconds and the encode adds its own, so a "
             "limit under 80 milliseconds reports a failure that no edit to the film can clear."
         ),
         see_also=("verify.cue_offset_max_ms",),
