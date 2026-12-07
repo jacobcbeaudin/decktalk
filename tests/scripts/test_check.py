@@ -450,7 +450,7 @@ def test_every_job_checks_out_before_it_sets_up_and_enters_the_environment_locke
     at = steps_of_job.index(caller)
     assert any(step.get("uses", "").startswith("actions/checkout@") for step in steps_of_job[:at])
     after = [step["run"] for step in steps_of_job[at + 1 :] if "run" in step]
-    entered = [line.strip() for run in after for line in run.splitlines() if re.search(r"\b(python|decktalk) ", line)]
+    entered = [line.strip() for run in after for line in run.splitlines() if re.search(r"\b(python3?|decktalk) ", line)]
     assert entered, f"{job} sets up an environment and runs nothing in it"
     assert all("uv run --locked " in line and line.count("uv run") == line.count("--locked") for line in entered), (
         entered

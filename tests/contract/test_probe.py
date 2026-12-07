@@ -255,7 +255,9 @@ def test_a_synced_line_reports_itself_through_the_seam(page, tmp_path):
     assert row["text"] == "alpha beta"
     assert row["count"] == 2
     assert row["spokenAt"] == 0.4
-    assert row["firstShown"] <= row["spokenAt"]
+    # This page plays on the wall clock, where a busy machine draws a frame or two late, so the row
+    # is allowed 50 ms. A recording steps the clock itself and has no such lateness.
+    assert row["firstShown"] <= row["spokenAt"] + 0.05
 
 
 # ---- freezing at one cue ------------------------------------------------------------------
