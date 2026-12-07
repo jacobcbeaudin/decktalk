@@ -20,8 +20,12 @@ from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
-"""The names that say how the machine reaches the network, which a proxy's user and password may be written into."""
+PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "PLAYWRIGHT_DOWNLOAD_HOST")
+"""The names that say how the machine reaches the network, which a user and password may be written into.
+
+The last is the mirror Playwright's installer downloads Chromium from, which the Chromium fetch must
+see to use it, and a mirror URL can carry a credential as a proxy URL can.
+"""
 
 CHILD_KEYS = (
     "HOME",
@@ -61,7 +65,8 @@ network the way the machine does, and the Windows names because a Windows proces
 them cannot load its own system libraries. An untrusted page's Chromium is handed a proxy of its
 own on the command line, which wins over any proxy named here, and ffmpeg opens files alone, so a
 proxy named here reaches nothing through it. A program a project names is handed none of the proxy
-names, by `program_environment`, because a proxy URL can carry a password.
+names, by `program_environment`, because a proxy URL can carry a password, and the same holds for
+the mirror `PLAYWRIGHT_DOWNLOAD_HOST` names for the Chromium fetch.
 """
 
 TEMP_KEYS = ("TMPDIR", "TMP", "TEMP")

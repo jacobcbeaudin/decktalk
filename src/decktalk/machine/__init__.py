@@ -467,19 +467,21 @@ class Machine:
         browser's system libraries and so the one that may ask for a password.
         """
         with self._run(cancel=cancel) as run:
+            # The encoder is fetched first, because the browser's system libraries can be refused
+            # for want of a password, and a machine left without them should still hold its encoder.
+            held = self.toolchain.complete
+            encoder = _encoder_rows(self.toolchain.fetch(cancel=run.cancel), fetched=not held)
             # Whether the browser already launches is the one answer that decides the fetch, the
             # system libraries and the row's `fetched`: a browser that launches has its libraries, so
             # a second `install` fetches nothing and names what was already there.
-            browser = self._browser_row(installing=True)
+            browser = self._browser_row()
             if browser.version is None:
                 chromium_fetch.fetch_chromium(env=child_environment(), with_deps=installs_system_libraries())
                 # The row is asked again the way `doctor` asks for it, by launching what was just
                 # fetched, so `install` cannot print the browser as missing a second after it
                 # downloaded one.
-                browser = self._browser_row(installing=True).model_copy(update={"fetched": True})
-            held = self.toolchain.complete
-            tools = (browser, *_encoder_rows(self.toolchain.fetch(cancel=run.cancel), fetched=not held))
-            return run.result(InstallResult, tools=tools, cache=self.cache_dir)
+                browser = self._browser_row().model_copy(update={"fetched": True})
+            return run.result(InstallResult, tools=(browser, *encoder), cache=self.cache_dir)
 
     def doctor(
         self, *, threshold: Threshold = ERRORS_FAIL, cancel: Cancel | None = None, project: Path | None = None
@@ -494,7 +496,7 @@ class Machine:
         so a key that project's `.env` holds is reported as that run would find it.
         """
         with self._run(cancel=cancel, threshold=threshold) as run:
-            tools = (self._browser_row(), *_encoder_rows(self.toolchain), self._katex_row())
+            tools = (self._browser_row(), *_encoder_rows(self._encoder_on_disk()), self._katex_row())
             findings = tuple(run.found(found) for found in _missing_findings(tools))
             return run.result(
                 DoctorResult,
@@ -508,33 +510,44 @@ class Machine:
 
     # ---- the rows `doctor` reports ---------------------------------------------------------
 
-    def _browser_row(self, *, installing: bool = False) -> InstalledTool:
+    def _encoder_on_disk(self) -> Toolchain:
+        """The toolchain as the disk holds it now, which is what `doctor` reports.
+
+        The machine's own toolchain is the pair found when the machine was built, so a machine that
+        has since fetched the pair would still report it missing. A `[tools]` table that names no
+        usable pair is already a note on every run, so it is reported as the machine found it.
+        """
+        try:
+            return Toolchain.of(self.toolchain.tools, cache=self.cache_dir)
+        except ToolError:
+            # silent: the machine said why when it was built, and every run repeats it as a note.
+            return self.toolchain
+
+    def _browser_row(self) -> InstalledTool:
         """What browser this machine can launch, asked by launching it rather than by looking for a file.
 
-        The row also names where that browser lives, because a person told the browser is there
-        still has to find it to clear a cache or to hand it to a container. The driver looks in the
-        browser directory of this machine's tool cache, which is where `install` fetches it. A
-        headless launch runs Playwright's headless shell, not the full browser `installed_chromium`
-        finds, so the launch is the answer: a shell that launches is a browser, named with no path
-        when the full browser is not beside it. A launch refused because a file is not on disk says
-        what is not installed and names the command that fetches it, unless the run `installing` is
-        that command, and any other refusal says the browser did not launch, with the reason.
+        The launch is the one a run would make: the executable `[tools] chromium` names when it
+        names one, and otherwise the browser in this machine's tool cache, which is where `install`
+        fetches it. The row also names where that browser lives, because a person told the browser
+        is there still has to find it to clear a cache or to hand it to a container. A headless
+        launch runs Playwright's headless shell, not the full browser `installed_chromium` finds, so
+        the launch is the answer: a shell that launches is a browser, named with no path when the
+        full browser is not beside it. A fetched browser that is not on disk is a row and nothing
+        more, because the finding `doctor` raises for the row names the command that fetches it.
+        Any other refusal, and every refusal of a named executable, says the browser did not launch,
+        with the reason, which no finding carries.
         """
+        named = self.toolchain.tools.chromium
         with chromium_fetch.driver(chromium_fetch.browsers_in(self.cache_dir)) as playwright:
-            where = chromium_fetch.installed_chromium(playwright)
+            where = named or chromium_fetch.installed_chromium(playwright)
             try:
-                browser = playwright.chromium.launch()
+                browser = playwright.chromium.launch(executable_path=named or None)
                 version = browser.version
                 browser.close()
             except Exception as failed:  # noqa: BLE001  (a browser that will not launch is a row, never a traceback)
                 # The row says only that there is no browser, so the reason goes on the run's stream.
                 reason = str(failed).splitlines()[0]
-                if NOT_ON_DISK in reason:
-                    # `install` is the command this line names, and its own fetch announces itself.
-                    missing = "Chromium" if where is None else "Chromium's headless shell"
-                    if not installing:
-                        log.warning(f"{missing} is not installed. Run decktalk install to fetch it.")
-                else:
+                if named or NOT_ON_DISK not in reason:
                     log.warning("Chromium did not launch.", extra={"data": {"reason": reason}})
                 return InstalledTool(tool=CHROMIUM)
             return InstalledTool(tool=CHROMIUM, version=version, path=Path(where) if where else None)
@@ -671,4 +684,14 @@ def installs_system_libraries() -> bool:
     return sys.platform.startswith("linux")
 
 
-__all__ = ["Machine", "Run", "Toolchain", "init", "installs_system_libraries"]
+def asks_for_password() -> bool:
+    """True when installing the browser's system libraries would ask for a password.
+
+    Playwright goes through sudo only when the process is not root, so root is asked for nothing and
+    the command line has no question to put to it. A platform without `geteuid` installs no system
+    libraries, so it is never reached there.
+    """
+    return installs_system_libraries() and os.geteuid() != 0
+
+
+__all__ = ["Machine", "Run", "Toolchain", "asks_for_password", "init", "installs_system_libraries"]
