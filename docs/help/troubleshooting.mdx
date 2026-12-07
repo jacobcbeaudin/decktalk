@@ -495,7 +495,7 @@ picture did not.
 |---|---|---|
 | [CUE_OFF](/reference/findings#CUE_OFF) | error | The picture arrives on the wrong word, or visibly after the right one. |
 | [CUE_NO_ONSET](/reference/findings#CUE_NO_ONSET) | warning | Nothing, yet. The measurement had no onset to work from, so the number is not trustworthy. |
-| [CUT_SPEECH](/reference/findings#CUT_SPEECH) | error | A word is cut in half where its take ends. |
+| [CUT_SPEECH](/reference/findings#CUT_SPEECH) | warning | A word may be cut in half where its take ends. |
 | [CUT_POP](/reference/findings#CUT_POP) | error | The picture jumps at a boundary that promised to be seamless. |
 
 **What to do about `CUE_OFF`.**
@@ -534,9 +534,10 @@ are the codes it raises, and [the findings](/guides/motion#the-findings) gives t
 every attribute with its range. `motion.scale` multiplies every declared length, so a value above one
 is what pushes a deck that was fine over the ceiling.
 
-**`CUT_SPEECH` and `CUT_POP`** are about the cuts rather than the reveals. A cut that slices a word
-means a take's sound end was measured before its last sound, so the narration cut the take while it
-was still sounding. Lower `narration.sound_end_noise_dbfs` and run `decktalk narrate` again.
+**`CUT_SPEECH` and `CUT_POP`** are about the cuts rather than the reveals. `CUT_SPEECH` is a warning:
+a take was still sounding just past its sound end, and only a listener can say whether that was a
+word or its quiet release. If the cut slices a word, the take's sound end was measured before its
+last sound. Lower `narration.sound_end_noise_dbfs` and run `decktalk narrate` again.
 `verify.cut_max_dbfs` and `verify.cut_window_seconds` are how quiet, and for how long, a take has to
 be past its sound end to pass.
 

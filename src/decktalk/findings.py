@@ -666,11 +666,14 @@ class Code(Enum):
     )
     CUT_SPEECH = (
         "CUT_SPEECH",
-        "A take is still sounding past its sound end, where the narration cuts it, so the film slices a word in two.",
-        "Lower `narration.sound_end_noise_dbfs` so the take's sound end is measured after its last sound, then run "
-        "`decktalk narrate` again.",
+        "A take is still sounding past its sound end, where the narration cuts it, so the film may slice a word in "
+        "two.",
+        "Listen to the cut. If a word is sliced, lower `narration.sound_end_noise_dbfs` so the take's sound end is "
+        "measured after its last sound, then run `decktalk narrate` again. If the cut sounds clean, nothing needs "
+        "to change.",
         RaisedBy.PYTHON,
         (Stage.VERIFY.value,),
+        Severity.WARNING,
     )
     CUT_POP = (
         "CUT_POP",

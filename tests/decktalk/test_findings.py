@@ -161,6 +161,12 @@ def test_a_take_that_plays_silence_fails_the_run() -> None:
     assert Code.TAKE_SILENT.severity is Severity.ERROR
 
 
+def test_a_take_that_sounds_past_its_cut_is_reported_and_does_not_fail_the_run() -> None:
+    """The cut is found at a floor a few decibels above this limit, so the level cannot tell a sliced word from a
+    quiet release."""
+    assert Code.CUT_SPEECH.severity is Severity.WARNING
+
+
 def test_a_word_timed_past_the_cut_is_reported_and_does_not_fail_the_run() -> None:
     """Whether the word sounds whole is for a listener to say, so the times alone never stop a paid build."""
     assert Code.TAKE_WORD_CUT.severity is Severity.WARNING
