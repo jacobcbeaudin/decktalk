@@ -190,11 +190,11 @@
       "destination": "/decisions/the-recorder-steps-the-clock"
     },
     {
-      "source": "/reference/errors/:code",
+      "source": "/reference/errors/:code*",
       "destination": "/reference/errors"
     },
     {
-      "source": "/reference/findings/:code",
+      "source": "/reference/findings/:code*",
       "destination": "/reference/findings"
     },
     {
