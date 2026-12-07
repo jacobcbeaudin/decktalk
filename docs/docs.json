@@ -57,14 +57,6 @@
         ]
       },
       {
-        "group": "Use cases",
-        "pages": [
-          "use-cases/technical-tutorials",
-          "use-cases/product-demos",
-          "use-cases/lessons"
-        ]
-      },
-      {
         "group": "Concepts",
         "pages": [
           "concepts/how-it-works",
@@ -114,7 +106,6 @@
         "pages": [
           "reference/script-md",
           "reference/decktalk-toml",
-          "reference/cues-json",
           "reference/runtime",
           "reference/cli",
           "reference/errors",
@@ -133,20 +124,15 @@
       {
         "group": "Agents",
         "pages": [
-          "reference/card",
           "agents/agents-md",
           "agents/json",
-          "agents/skills",
-          "agents/install"
+          "agents/skills"
         ]
       },
       {
         "group": "Design decisions",
         "pages": [
-          "decisions/overview",
-          "decisions/timing-from-the-spoken-words",
           "decisions/the-recorder-steps-the-clock",
-          "decisions/the-six-stages",
           "decisions/the-provider-interface",
           "decisions/the-skills-contract",
           "decisions/no-compatibility-while-alpha"
@@ -214,6 +200,42 @@
     {
       "source": "/changelog",
       "destination": "https://github.com/jacobcbeaudin/decktalk/blob/main/CHANGELOG.md"
+    },
+    {
+      "source": "/use-cases/technical-tutorials",
+      "destination": "/examples"
+    },
+    {
+      "source": "/use-cases/product-demos",
+      "destination": "/examples"
+    },
+    {
+      "source": "/use-cases/lessons",
+      "destination": "/examples"
+    },
+    {
+      "source": "/reference/card",
+      "destination": "/agents/agents-md"
+    },
+    {
+      "source": "/agents/install",
+      "destination": "/agents/skills"
+    },
+    {
+      "source": "/reference/cues-json",
+      "destination": "/concepts/cues"
+    },
+    {
+      "source": "/decisions/overview",
+      "destination": "https://github.com/jacobcbeaudin/decktalk/blob/main/ARCHITECTURE.md"
+    },
+    {
+      "source": "/decisions/timing-from-the-spoken-words",
+      "destination": "/concepts/cues"
+    },
+    {
+      "source": "/decisions/the-six-stages",
+      "destination": "/concepts/how-it-works"
     }
   ]
 }

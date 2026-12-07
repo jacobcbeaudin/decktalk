@@ -14,8 +14,8 @@ each element arrive on the second its cue was given.
 
 ## Where a page gets it
 
-DeckTalk opens every page at a local origin, and the engine answers every path under `/__decktalk/`
-on that origin itself, from the installed package. Four things live there:
+DeckTalk opens every page at a local origin. The engine answers every path under `/__decktalk/` on
+that origin itself, from the installed package.
 
 | Path | What it is |
 |---|---|
@@ -24,157 +24,69 @@ on that origin itself, from the installed package. Four things live there:
 | `/__decktalk/cue-times.json` | The cue times of the last run, which a previewed page reads. |
 | `/__decktalk/canvas.json` | The canvas the project lays its page out on, which a previewed page reads. |
 
-`record`, `check`, `storyboard`, `cue` when a section's recording no longer stands, the poster and
-the captioned copy's captions `assemble` draws, and `decktalk serve` all open the page
-at that origin, so every one of them plays the runtime of the engine that is running, and a project
-holds no copy that could fall behind it. A build needs no network to draw a page.
+These open the page at that origin:
 
-The path is a closed list. A name under `/__decktalk/` that is not one of those files is refused, the
-probe a command injects is never on it, and no file of the project is ever served under it, so
-nothing an author writes can shadow the engine's files.
+- `record`, `check` and `storyboard`.
+- `cue`, when a section's recording no longer stands.
+- `assemble`, for the poster and the captions of the captioned copy.
+- `decktalk serve`.
+
+Each plays the runtime of the engine that is running. A project holds no copy that could fall
+behind it, and a build needs no network to draw a page.
+
+The path is a closed list. A name under `/__decktalk/` that is not one of those files is refused.
+The probe a command injects is never on it, and no file of the project is served under it. Nothing
+an author writes can shadow the engine's files.
 
 A page opened from a `file://` URL resolves `/__decktalk/` against the root of the disk and finds
-nothing there, so it draws no slide. [Open it with `decktalk serve`](/guides/page-by-hand#open-the-page-yourself)
+nothing there. It draws no slide. [Open it with `decktalk serve`](/guides/page-by-hand#open-the-page-yourself)
 instead.
 
-The runtime is written in TypeScript under `src/decktalk/runtime/src/` and compiled by esbuild into
-one bundle. The page contract it is written against lives in exactly one file, and Python reads that
-same contract, so what an author may write is one list rather than two that can disagree.
+## What a page declares
 
-## The modules
+A `[data-scene]` element declares a scene. Every `<template data-slide>` inside it declares one
+slide, in document order. The wrapper never draws, and the runtime clones a template's content each
+time its slide mounts.
 
-Thirteen modules make the runtime. Each owns one thing, and nothing imports the facade.
+[The page contract](/concepts/page-contract#every-attribute) lists every attribute with its values,
+its range and its code. [The cue id](/concepts/cues#the-cue-id) says how the runtime qualifies a
+moment's cue name with its slide.
 
-| Module | What it owns |
-|---|---|
-| `contract.ts` | The grammar: every attribute, every page code, every query key, the report field list and the two units. Nothing here touches the DOM. |
-| `index.ts` | The facade. It reads the probe's telemetry sink once, hands it to the seam, and publishes `window.DeckTalk` and `window.__decktalk`. |
-| `scene.ts` | Scenes, slides, the markup reader and the cue order every check is written against. It is the only module that reads markup. |
-| `modes.ts` | The five things a page can be doing, and the one URL that decides which. It is the only module that touches the URL. |
-| `reveal.ts` | The four moments, the class moment, the swap, and the sentence each of them writes into the transcript. |
-| `canvas.ts` | The canvas a deck is drawn on, the fit into the window, the heads-up display and the one generated stylesheet. |
-| `clock.ts` | The section clock's origin, the queue of work sorted by the second it is due, and the animation frame loop that drains it. It holds no DOM. |
-| `timeline.ts` | Every animation on the page, given a birth second the first time the stepped clock meets it and held at the second since that birth on every step. |
-| `motion.ts` | The declared motions, loops and regions: the four eases, the lanes the recorder samples, and the rule that reports undeclared motion. |
-| `text.ts` | The two effects that rewrite an element's own text, which are the count up and the line shown on the voice. |
-| `katex.ts` | Typesetting, the wait for the typesetter, and the readable text an equation falls back to. |
-| `telemetry.ts` | The seam between the page and the recorder, which is one interface, one no-op default and one setter. |
-| `warn.ts` | Everything the page could not honour, recorded once each and echoed to the console. |
-
-A fourteenth file, `src/decktalk/runtime/src/probe/probe.ts`, is a bundle of its own. It imports the
-contract and the telemetry seam and nothing else, which is what keeps the runtime free of everything
-only a command needs.
-
-## `contract.ts` is the one home
-
-Every attribute an author may write lives in `contract.ts` with its values, its safe range, its
-default, the code that is raised when it is wrong, and the seconds of motion it puts between its cue
-and the next one. Every other runtime module reads its attribute names from there rather than
-spelling a `data-` literal of its own.
-
-Two rules decide what may live there. An attribute survives only when its value can change a
-judgement or be named by a finding, and the five rows that do neither are listed in `EXEMPT` with
-the sentence that says why. No span a page can declare may reach `MEASURABLE_SPAN_SECONDS`, because
-an effect still moving half a second after its cue makes its own cue unmeasurable.
-
-`src/decktalk/page.py` is generated from `contract.ts`, so Python and the page cannot disagree about
-what an attribute means. It is vocabulary and arithmetic and nothing else: it opens no file, reads
-no settings and imports only the finding codes from the rest of DeckTalk, because each attribute
-names the code that judges it. So every layer above it can read the contract without a browser and
-without a project.
+The contract lives in one file, `src/decktalk/runtime/src/contract.ts`. `src/decktalk/page.py` is
+generated from it, and Python and the page cannot disagree about what an attribute means.
 
 ```bash
 decktalk schema page
 uv run python -c "from decktalk import page; print(sorted(a.value for a in page.ATTRS))"
 ```
 
-### Building the bundle
-
-```bash
-npm ci                                   # once, for the pinned esbuild, tsc and Biome
-uv run python scripts/build_runtime.py --write  # type check, bundle, and write every artifact
-uv run python scripts/build_runtime.py --check  # exit 1 if any committed artifact would change
-```
-
-The script is the only thing that reads the contract. esbuild builds `contract.ts` as a CommonJS
-module, node prints `CONTRACT` as JSON, and every artifact is written from that JSON, so no regular
-expression ever reads TypeScript. Each artifact is written through the formatter that owns its
-language, the pinned Biome for JavaScript and the project's ruff for Python, so `--check` compares
-two files that were made the same way.
-
-Four artifacts are committed and held to their source by `--check`.
-
-| Artifact | What it is |
-|---|---|
-| `src/decktalk/runtime/decktalk-runtime.js` | The bundle a deck loads, which the origin serves at `/__decktalk/decktalk-runtime.js`. |
-| `src/decktalk/runtime/decktalk-probe.js` | The bundle a command injects into every page it opens. |
-| `src/decktalk/runtime/contract.json` | The intermediate, committed so everything after it is pure Python. |
-| `src/decktalk/page.py` | The vocabulary the library and the command line read. |
-
-A module reaches a bundle only by being imported from one of the two entry points, which is what
-keeps the probe out of the runtime and the runtime out of the probe.
-
-## What a page declares
-
-A `[data-scene]` element declares a scene, and every `<template data-slide>` inside it declares one
-slide, in document order. The wrapper never draws, and the runtime clones a template's content each
-time its slide mounts.
-
-An element has four moments, each naming a cue local to its slide. It arrives, it steps back, it
-comes to the front, and it leaves. The runtime qualifies a cue name with its slide into the
-[cue id](/concepts/cues#the-cue-id) `cues.json` carries.
-
-```html deck/index.html
-<div data-scene="2" data-name="How it works">
-  <template data-slide="2.1" data-preview-seconds="16">
-    <h1 data-in="average" data-describe="the heading, the average of n numbers">The average of n numbers.</h1>
-    <p data-in="formula" data-tex="\bar{x}=\frac{1}{n}\sum_{i=1}^{n} x_i" data-tex-display>
-      the mean of n numbers
-    </p>
-  </template>
-</div>
-```
-
-`data-in="formula"` inside `<template data-slide="2.1">` is the cue id `2.1:formula`, and that is
-what `cues.json` gives a second to. No attribute says when a cue fires, because `cues.json` owns
-that and the page owns what a thing looks like and what it means.
-
-`decktalk schema page` publishes every attribute with its values, its default, its range, its code
-and its motion span. Read that and write from it.
-
-| Written on | Attributes |
-|---|---|
-| An element or a container | `data-in`, `data-describe`, `data-tex`, `data-tex-display`, `data-in-style`, `data-back`, `data-front`, `data-out`, `data-words`, `data-count`, `data-class`, `data-describe-class`, `data-stagger`, `data-spotlight`, `data-in-seconds`, `data-out-style`, `data-swaps`, `data-describe-out`, `data-motion`, `data-motion-from`, `data-motion-to`, `data-motion-ease`, `data-loop`, `data-loop-seconds` |
-| The scene wrapper | `data-scene`, `data-name` |
-| A slide template | `data-slide`, `data-preview-seconds`, `data-owns`, `data-enter`, `data-describe` |
-
-Three numbers bound every span a page may declare.
+These numbers bound every span a page may declare.
 
 | Number | Value | What it is |
 |---|---|---|
-| `MEASURABLE_SPAN_SECONDS` | 0.5 | The one ceiling above which a cue cannot be measured, which is also the reduced-motion clamp and the stagger ceiling. |
-| `SLOWEST_FPS` | 25 | The slowest rate a film is recorded at, which is the lowest `video.fps` admits. |
-| `FRAME_STEP_MS` | 40 | One frame at the slowest rate, which is the finest interval any range may name. |
+| `MEASURABLE_SPAN_SECONDS` | 0.5 | The ceiling above which a cue cannot be measured. It is also the reduced-motion clamp and the stagger ceiling. |
+| `SLOWEST_FPS` | 25 | The slowest rate a film is recorded at, the lowest `video.fps` admits. |
+| `FRAME_STEP_MS` | 40 | One frame at the slowest rate, the finest interval any range may name. |
 
 [How long a moment may move](/concepts/page-contract#how-long-a-moment-may-move) gives the range of
 each attribute in those frames, and the stagger's arithmetic.
 
-A motion is not bounded by them, because its length is the seconds between its two cues. Two
+A motion is not bounded by them, because its length is the seconds between its two cues. These
 constants say how it moves.
 
 | Constant | Value | What it is |
 |---|---|---|
-| `MOTION_EASES` | `firm` is `cubic-bezier(0.25, 0.8, 0.5, 0.95)`, `glide` is `cubic-bezier(0, 0, 1, 1)`, `settle` is `cubic-bezier(0.16, 1, 0.3, 1)`, and `spring` is a spring with no curve | Each ease's curve and whether its arrival is an `edge` verify can measure or comes to `rest`. `firm` and `glide` arrive on an edge, and `settle` and `spring` come to rest. |
-| `SPRING_SETTLE_RADIANS` | 9.23 | How far a critically damped spring runs over the length of its motion, which leaves it within a thousandth of rest on the last frame and with no bounce. |
+| `MOTION_EASES` | `firm` is `cubic-bezier(0.25, 0.8, 0.5, 0.95)`, `glide` is `cubic-bezier(0, 0, 1, 1)`, `settle` is `cubic-bezier(0.16, 1, 0.3, 1)`, and `spring` is a spring with no curve | Each ease's curve, and whether its arrival is an `edge` verify can measure or comes to `rest`. `firm` and `glide` arrive on an edge. `settle` and `spring` come to rest. |
+| `SPRING_SETTLE_RADIANS` | 9.23 | How far a critically damped spring runs over the length of its motion. It ends within a thousandth of rest on the last frame, with no bounce. |
 
-A motion in markup plays its `@keyframes` with the CSS timing function of its ease, and a script
-motion is handed the same curve's progress, so the two arrive alike. The spring reaches CSS as a
+A motion in markup plays its `@keyframes` with the CSS timing function of its ease. A script motion
+is handed the same curve's progress, and the two arrive alike. The spring reaches CSS as a
 `linear()` curve through 33 points.
 
 ## The query keys
 
-Every key a DeckTalk page reads is published by the contract, and each is read once, in `modes.ts`,
-so no other module ever touches the URL.
+The contract publishes every key a DeckTalk page reads. Each is read once, in `modes.ts`, and no
+other module touches the URL.
 
 ```bash
 uv run python -c "from decktalk import page; print(page.QUERY)"
@@ -194,8 +106,8 @@ uv run python -c "from decktalk import page; print(page.QUERY)"
 | `before` | Freeze just before this cue, so it and every later cue stay hidden. |
 | `caption` | Set to `1`, draws the caption band alone over a clear frame, one caption at a time, which is what the captioned copy is drawn from. |
 
-`after` and `before` are read by the probe alone, so a page opened by hand at `?freeze=2.1` shows
-every reveal and ignores both.
+The probe alone reads `after` and `before`. A page opened by hand at `?freeze=2.1` shows every
+reveal and ignores both.
 
 ## Modes
 
@@ -203,33 +115,36 @@ The URL picks one, and `window.__decktalk.mode` reports it.
 
 | Mode | URL | What happens |
 |---|---|---|
-| `index` | No `scene`, `cues` or `freeze`. | The page lists its scenes and slides. Every slide is laid out once in a hidden layer and measured, which is the catalog a judgement without a recording is read from. |
-| `preview` | `?scene=N` | The scene plays at the speed a person reads it. The page asks the origin for the cue times the last run resolved and uses them, and falls back to one second per cue when there are none. |
-| `record` | `?cues=…` | The scene plays against the section clock, which is the mode a recording is made in. |
-| `freeze` | `?freeze=ID` | One slide is drawn with its cues already fired and nothing in motion, which is what makes two frozen frames comparable. |
-| `caption` | `?caption=1` | No scene is mounted. The root takes the class `dt-captioning`, which clears the page's background and hides everything but the caption band `#dt-captions` at the bottom of the canvas, and `assemble` hands the page one caption at a time through `window.__decktalk.caption()` to draw the captioned copy. |
+| `index` | No `scene`, `cues` or `freeze`. | The page lists its scenes and slides. Every slide is laid out once in a hidden layer and measured. That is the catalog a judgement without a recording is read from. |
+| `preview` | `?scene=N` | The scene plays at the speed a person reads it. The page asks the origin for the cue times the last run resolved and uses them. It falls back to one second per cue when there are none. |
+| `record` | `?cues=…` | The scene plays against the section clock. Every recording is made in this mode. |
+| `freeze` | `?freeze=ID` | One slide is drawn with its cues already fired and nothing in motion. Two frozen frames are comparable for that reason. |
+| `caption` | `?caption=1` | No scene is mounted. The root takes the class `dt-captioning`. That clears the page's background and hides everything but the caption band `#dt-captions` at the bottom of the canvas. `assemble` hands the page one caption at a time through `window.__decktalk.caption()` to draw the captioned copy. |
 
-`caption` wins over every other key, and `freeze` wins over `scene` and `cues`. With `cues` and no `scene`, the scene that owns the earliest
-cue plays. `speed` divides preview time and its floor is 0.05. With `t0=signal` the clock waits for the
-recorder, which moves it one frame at a time through `DeckTalk.stepTo(t)`.
+- `caption` wins over every other key, and `freeze` wins over `scene` and `cues`.
+- With `cues` and no `scene`, the scene that owns the earliest cue plays.
+- `speed` divides preview time, and its floor is 0.05.
+- With `t0=signal` the clock waits for the recorder, which moves it one frame at a time through
+  `DeckTalk.stepTo(t)`.
 
 ## The `DeckTalk` object
 
 A scene is markup, and a page that needs no behaviour needs no JavaScript at all. A page that wants
-behaviour of its own drives this object.
+behaviour of its own drives this object. `scene`, `on`, `frame`, `motion` and `waitFor` return
+`DeckTalk`, and their calls chain.
 
 | Member | What it does |
 |---|---|
 | `DeckTalk.version` | The runtime version this page carries. |
-| `DeckTalk.scene(id, input)` | Declare one scene from script, for a deck that would rather build its slides than write them. It returns `DeckTalk`. |
-| `DeckTalk.on(cue, fn)` | Run a function at one cue, wherever in the deck that cue belongs. It returns `DeckTalk`. |
+| `DeckTalk.scene(id, input)` | Declare one scene from script, for a deck that would rather build its slides than write them. |
+| `DeckTalk.on(cue, fn)` | Run a function at one cue, wherever in the deck that cue belongs. |
 | `DeckTalk.start()` | Read the page and start it, which a page that loads the runtime late may need to call itself. |
-| `DeckTalk.stepTo(t)` | Move the section clock to second `t` and show it: every cue and task due by `t` runs in the order it was due, each with every animation held at its own second, every frame hook draws, and every animation is held at `t`. It answers `{ due, changed, stillUntil }`: the second the next task is due, or null when nothing is owed, whether anything the runtime knows of changed the picture since the step before, and the earliest second anything it knows of can next change, which is `t` itself while a frame hook draws, an animation plays or a declared motion or loop is under way, and otherwise the earliest of the next task, the end of an animation's delay and a declared motion's departure, or null when none is to come. A change is a task that ran, a frame hook that drew, an animation whose progress moved, or a declared motion or loop under way. The recorder calls it through the probe, and a page has no reason to. |
-| `DeckTalk.frame(fn, { region })` | Call `fn(t)` every frame with the section second, to draw a canvas, a typed line or anything else that moves. `region` is the element, or a selector for it, that the hook draws inside, which verify masks. A hook with no region raises `PAGE_MOTION_UNDECLARED`, and a hook that throws is reported once as `PAGE_FRAME_THREW` and stops. It returns `DeckTalk`. |
-| `DeckTalk.motion(el, { from, to, ease, draw })` | Draw a motion from script between two cue ids. `draw(progress, seconds)` is called every frame from the departure, with the progress eased by `ease`, which is `firm` when it is left out, and the last call is exactly at the arrival with progress 1. Nothing is drawn after the arrival: just before that last call `draw` is called once with progress 1 at half a second past the arrival, and an element that shows something different there raises `PAGE_MOTION_UNFINISHED` at the arrival's cue. `el` is the element, or a selector for it, the motion draws inside. A cue the page does not play raises `PAGE_MOTION_CUE_UNKNOWN`. It returns `DeckTalk`. |
-| `DeckTalk.cues` | Every cue this page plays, keyed by cue id, against the second on the section clock it is due, which a composition page keys its drawing on. |
-| `DeckTalk.words` | Every word the section speaks as `{ word, at, voice, turn }`, with the word lower case and its punctuation taken out, the second the voice reaches it, the voice that says it and the turn of the section it is said in, counted from one. A page places what it draws by `voice` or `turn` without showing a name. `voice` and `turn` are null on a page handed no turns, and a preview carries no words, so it is empty there. |
-| `DeckTalk.waitFor(promise)` | Hold readiness until a promise of the page's own has settled. It returns `DeckTalk`. |
+| `DeckTalk.stepTo(t)` | Move the section clock to second `t` and show it. The recorder calls it through the probe, and a page has no reason to. |
+| `DeckTalk.frame(fn, { region })` | Call `fn(t)` every frame with the section second, to draw a canvas, a typed line or anything else that moves. `region` is the element, or a selector for it, that the hook draws inside, which verify masks. A hook with no region raises `PAGE_MOTION_UNDECLARED`. A hook that throws is reported once as `PAGE_FRAME_THREW` and stops. |
+| `DeckTalk.motion(el, { from, to, ease, draw })` | Draw a motion from script between two cue ids. `el` is the element, or a selector for it, the motion draws inside. `ease` is `firm` when it is left out. A cue the page does not play raises `PAGE_MOTION_CUE_UNKNOWN`. |
+| `DeckTalk.cues` | Every cue this page plays, keyed by cue id, against the second on the section clock it is due. A composition page keys its drawing on it. |
+| `DeckTalk.words` | Every word the section speaks, as `{ word, at, voice, turn }`. |
+| `DeckTalk.waitFor(promise)` | Hold readiness until a promise of the page's own has settled. |
 | `DeckTalk.scenes` | Every scene the page declared, which a deck reads to walk its own slides. |
 | `DeckTalk.params` | The page's own query, for anything the contract does not answer. |
 | `DeckTalk.findSlide(id)` | The scene and the slide with this id, or null when no slide carries it. |
@@ -241,56 +156,96 @@ behaviour of its own drives this object.
 </script>
 ```
 
-A promise handed to `waitFor` never fails the page. One that rejects raises `PAGE_WAIT_REJECTED` and
-one that has not settled after five seconds raises `PAGE_WAIT_UNSETTLED`, and the page is drawn
-either way, because a deck that stopped at its first broken promise would cost a recording rather
-than save one.
+### `stepTo`
 
-`window.__decktalk` is the live view whoever is reading the page back uses. Every field is a getter,
-so a reader sees the page as it stands: `version`, `ready`, `mode`, `scene`, `slide`, `cues`,
-`fired`, `warnings`, `catalog`, `motions`, `frozen` and `signalled`. `now()` and `started()` are the clock's own
-two functions, which say the second on the section clock and whether the clock has begun.
-`undeclared(nodes)` answers `{ what, box }` for those of some nodes the page changed that sit inside
-nothing declared as moving: `what` names the first, and `box` is where all of them are laid out, in
-viewport pixels, or null when one is laid out nowhere. It answers null when every node is declared,
-which is how the probe asks about a change it saw between two steps.
-`caption({ lines, voice, turn, spoken })` draws one caption in the band of a page opened with
-`?caption=1`, or none when it is handed null, and answers once the caption's fonts have loaded and
-two frames have painted. `spoken` is the first line the voice speaks and the line after its last,
-and every other line is a sound, which takes `data-sound`.
+`DeckTalk.stepTo(t)` runs every cue and task due by `t` in the order it was due, each with every
+animation held at its own second. Every frame hook then draws, and every animation is held at `t`.
+
+It answers `{ due, changed, stillUntil }`. `due` is the second the next task is due. `changed` says
+whether the picture changed since the step before. `stillUntil` is the earliest second it can next
+change.
+[Still frames](/decisions/the-recorder-steps-the-clock#still-frames) lists what counts as a change
+and what ends a still stretch.
+
+### `motion`
+
+`draw(progress, seconds)` is called every frame from the departure, with the progress eased by
+`ease`. The last call is exactly at the arrival, with progress 1. Nothing is drawn after the arrival.
+
+Before that last call, `draw` is called once with progress 1 at half a second past the arrival. An
+element that shows something different there raises `PAGE_MOTION_UNFINISHED` at the arrival's cue.
+
+### `words`
+
+Each word is lower case with its punctuation taken out. `at` is the second the voice reaches it, and
+`voice` is the voice that says it. `turn` is the turn of the section it is said in, counted from
+one. A page places what it draws by `voice` or `turn` without showing a name. `voice` and `turn` are
+null on a page handed no turns. A preview carries no words, and the list is empty there.
+
+### `waitFor`
+
+A promise handed to `waitFor` never fails the page. One that rejects raises `PAGE_WAIT_REJECTED`.
+One that has not settled after five seconds raises `PAGE_WAIT_UNSETTLED`. The page is drawn either
+way, because a deck that stopped at its first broken promise would cost a recording.
+
+### `window.__decktalk`
+
+`window.__decktalk` is the live view that whoever reads the page back uses. Every field is a getter,
+and a reader sees the page as it stands.
+
+| Member | What it is |
+|---|---|
+| `version`, `ready`, `mode`, `scene`, `slide`, `cues`, `fired`, `warnings`, `catalog`, `motions`, `frozen`, `signalled` | The fields. |
+| `now()` | The second on the section clock. |
+| `started()` | Whether the clock has begun. |
+| `undeclared(nodes)` | Answers `{ what, box }` for those of some nodes the page changed that sit inside nothing declared as moving. `what` names the first. `box` is where all of them are laid out, in viewport pixels, or null when one is laid out nowhere. It answers null when every node is declared. The probe asks it about a change it saw between two steps. |
+| `caption({ lines, voice, turn, spoken })` | Draws one caption in the band of a page opened with `?caption=1`, or none when it is handed null. It answers once the caption's fonts have loaded and two frames have painted. `spoken` is the first line the voice speaks and the line after its last. Every other line is a sound, which takes `data-sound`. |
 
 ## The probe
 
 `decktalk-probe.js` is the instrumentation every command that opens a page needs and no deck
-carries: a step that moves the section clock to one recorded frame, a helper that says when the
-page has settled, a measured catalog that says where every reveal sits, a freeze that stops
-at one cue, and a record of how the page behaved while it was captured.
+carries. It steps the clock, measures the catalog, freezes a slide at one cue and records how the
+page behaved.
 
-Playwright adds it with an init script, so it runs before the page's own scripts and no page ever
+Playwright adds it with an init script. It runs before the page's own scripts, and no page ever
 references it. It is never a `<script>` tag, and `decktalk init` never writes it. A page opened
 without it plays, previews, freezes and lists its scenes exactly the same, and keeps nothing. Once
-it is on the window it is frozen and made read-only, so a deck cannot take its name.
+it is on the window it is frozen and made read-only, and a deck cannot take its name.
 
 The recorder holds it as `window.__decktalkProbe`.
 
 | Call | What it does |
 |---|---|
-| `step(t, wait)` | Move the section clock to second `t` through `DeckTalk.stepTo(t)`, which is everything one recorded frame is, and answer `{ due, changed, stillUntil, undeclared }` once the page has drawn `t`: a whole rendering update has laid out, painted and committed the step, every font the page shows has loaded and every image has decoded. A page that has not drawn `t` within `wait` seconds is refused, and the recording stops at that frame. The recorder calls it once a frame, after it has moved the page's timers on by one frame, and captures only once it answers. When a task falls due between two frames, the recorder steps to that task's own second first, so a timer a cue sets runs from the cue and not from the frame after it. `due` is the runtime's, and `changed` is the runtime's answer joined with what only the browser knows: the DOM changed or scrolled, a font or an image arrived, or the page holds a `<canvas>`, `<video>`, `<iframe>`, `<embed>` or `<object>`, which always counts as changed. A page with no runtime always changed. `stillUntil` is the runtime's, or the second the page's own next timer is due if that is sooner, and `t` itself when the page holds one of those elements, has no runtime, or heard of a font, an image or a DOM change while the step was drawn. `undeclared` is `undeclared(nodes)`'s answer for what the page changed since the step before, by a timer or an animation frame of its own rather than anything the step ran, outside every declared motion, loop or region: the first element named and where they all lie, or null. [Still frames](/decisions/the-recorder-steps-the-clock#still-frames) says what the recorder does with both. |
-| `started(wait)` | Answer once no animation on the page is still waiting for the browser to start it, which the recorder waits on before it holds the clock, so a loop the first slide set turning is paused at second zero rather than where the browser was about to start it. A page whose animations have not started within `wait` seconds is refused. |
+| `step(t, wait)` | Move the section clock to second `t` through `DeckTalk.stepTo(t)`, and answer once the page has drawn `t`. |
+| `started(wait)` | Answer once no animation on the page is still waiting for the browser to start it. The recorder waits on it before it holds the clock. A loop the first slide set turning is then paused at second zero, not where the browser was about to start it. A page whose animations have not started within `wait` seconds is refused. |
 | `ready()` | The page's fonts and `window.__decktalk.ready`, whichever exist. |
 | `report()` | Everything the recorder reads back off the page, in one call. |
-| `within(p, s)` | What the promise `p` settles with, or a refusal once `s` seconds pass on the browser's own timer, which the probe took before Playwright's clock or the page could replace it. Every other call the recorder makes into the page is raced through it, so its deadline fires on a page whose clock the recorder holds. |
+| `within(p, s)` | What the promise `p` settles with, or a refusal once `s` seconds pass on the browser's own timer. The probe took that timer before Playwright's clock or the page could replace it. Every other call the recorder makes into the page is raced through it, and its deadline fires on a page whose clock the recorder holds. |
 
-Three more are read by the runtime, and only when the probe is there: `recorder` is the telemetry
-sink, read once at startup, `freezeCues(order, slide, warn)` narrows a frozen slide's cues to the
-stop the URL names, and `measure(catalog, canvas)` adds one measured box per element onto the
-catalog.
+The runtime reads three more members, and only when the probe is there. `recorder` is the telemetry
+sink, read once at startup. `freezeCues(order, slide, warn)` narrows a frozen slide's cues to the
+stop the URL names. `measure(catalog, canvas)` adds one measured box per element onto the catalog.
+
+### One step
+
+`step(t, wait)` is everything one recorded frame is. The recorder calls it once a frame, after it
+has moved the page's timers on by one frame, and captures only once it answers. A page that has not
+drawn `t` within `wait` seconds is refused, and the recording stops at that frame.
+
+When a task falls due between two frames, the recorder steps to that task's own second first. A
+timer a cue sets then runs from the cue and not from the frame after it.
+
+It answers `{ due, changed, stillUntil, undeclared }`. The first three are the runtime's answers,
+joined with what only the browser knows. `undeclared` is the answer of `undeclared(nodes)` for what
+the page changed since the step before by a timer or an animation frame of its own.
+[The recorder steps the clock](/decisions/the-recorder-steps-the-clock) says when a page has drawn a
+step. [Still frames](/decisions/the-recorder-steps-the-clock#still-frames) says what the recorder
+does with each answer.
 
 ### One `report()` call
 
-`record` and `check` read what a page says about itself through this one call rather than through a
-handful of evaluations, so what a command knows about a page is one snapshot taken at one moment.
-Its fields are exactly `page.REPORT`.
+`record` and `check` read what a page says about itself through this one call. What a command knows
+about a page is one snapshot taken at one moment. Its fields are exactly `page.REPORT`.
 
 ```bash
 uv run python -c "from decktalk import page; print(page.REPORT)"
@@ -308,37 +263,33 @@ uv run python -c "from decktalk import page; print(page.REPORT)"
 | `words` | Each synced line, when its cue ran, when the voice reaches it and when its first word showed. |
 | `motions` | Every declared motion, loop and region, the box it swept, when it moved and the cues it lands on. |
 
-The telemetry the probe keeps is what only the runtime can describe. A cue row carries the second it
-was due, the second it ran, the second of the frame that showed it and the sentence its reveals
-describe themselves as, leaving out any sentence an earlier cue of the same slide already wrote. A word row carries the line, the second its cue ran, the second
-the voice reaches it and the second its first word was drawn, which the debug log prints. Each list is capped at five thousand rows, so a long
-recording cannot grow without a bound.
+A cue row also carries the sentence its reveals describe themselves as. It leaves out any sentence
+an earlier cue of the same slide already wrote. The debug log prints the word rows. Each list is
+capped at five thousand rows.
 
-A deck in a browser tab pays nothing for any of this. The runtime reports through the seam in
-`telemetry.ts`, and a page opened without the probe keeps the no-op default and allocates nothing.
+A deck in a browser tab pays nothing for any of this. A page opened without the probe keeps a no-op
+default and allocates nothing.
 
 Python reads the answer once, at the boundary where the page stops being trusted. Every row is
-validated into a model before anything above uses it, and a row that cannot be read is dropped with
-the reason rather than carried into an artifact.
+validated into a model before anything above uses it. A row that cannot be read is dropped with the
+reason.
 
 ## The codes the page raises
 
 The page never throws at its author. It records what it could not honour, echoes the sentence to the
 console with a `decktalk:` prefix, and carries on drawing. A row is recorded once per code, slide,
-cue and attribute, so a repeat adds nothing.
+cue and attribute, and a repeat adds nothing.
 
 ```bash
 decktalk schema finding
 ```
 
-A warning travels as five fields: `code`, `message`, `slide`, `cue` and `attr`. The sentence belongs
-to the contract and never to the module that raises it, so a code's wording changes in one file and
-reaches the console, the finding and this documentation at once.
+A warning carries `code`, `message`, `slide`, `cue` and `attr`. `record` and `check` turn each row
+into a finding under the same code. Its location is the slide or the cue, and its file is the page.
 
-`record` and `check` read those rows and turn each into a finding under the same code, with the
-slide or the cue as its location and the page as its file. Python refuses a code the page has no
-business raising, because the page codes measured from the frames or from the catalog after the run
-belong to Python, and a page that reported one of those would be a deck judging itself.
+Python refuses a code the page has no business raising. The page codes measured from the frames, or
+from the catalog after the run, belong to Python. A page that reported one of those would be a deck
+judging itself.
 
 {/* page codes: generated by scripts/build_code_pages.py */}
 
@@ -384,47 +335,49 @@ Each has its own row in [Finding codes](/reference/findings), and `code.url` on 
 
 ## Reduced motion
 
-Reduced motion is a render rather than an attribute, so the same page produces both films and an
-author writes neither twice.
+Reduced motion is a render and not an attribute. The same page produces both films, and an author
+writes neither twice. Two settings keys ask for it, and no flag does:
+`--set motion.reduce=true` and `--set motion.scale=1.5`.
 
-`motion.reduce` asks Chromium for a page that prefers reduced motion, and the runtime reads
-`prefers-reduced-motion: reduce` through `matchMedia`. A person who has asked their own machine for
-it gets the same render in a preview. When it is on, the runtime adds the class `dt-reduced` to the
-root element, which the page's own stylesheet must honour. A class change that declares no reduced
-form raises `PAGE_CLASS_NOT_REDUCED`, because a reduced render would otherwise animate anyway.
+`motion.reduce` asks Chromium for a page that prefers reduced motion. The runtime reads
+`prefers-reduced-motion: reduce` through `matchMedia`, and a person who has asked their own machine
+for it gets the same render in a preview. When it is on:
 
-`motion.scale` reaches the page as one declaration on `:root`, which the recorder adds and an author
-may write for themselves.
+- The runtime adds the class `dt-reduced` to the root element.
+- Every entrance the runtime owns becomes a plain fade, with no travel, no scale and no overshoot.
+- The page's own stylesheet must honour `dt-reduced`. A class change that declares no reduced form
+  raises `PAGE_CLASS_NOT_REDUCED`.
+
+`motion.scale` reaches the page as one declaration on `:root`. The recorder adds it, and an author
+may write it for themselves.
 
 ```css deck/style.css
 :root { --dt-motion-scale: 1.5; }
 ```
 
-The runtime reads that custom property, and every declared span and duration is multiplied by it and
-then clamped, so a project that slows its motion down cannot slow it past the point where its own
-cues stop being measurable. A value that is not a positive number reads as 1. `motion.scale` runs
-from 0.25 to 4.0, and a span it pushes past the ceiling raises `PAGE_MOTION_OVERRUN`.
-
-Neither is a flag. Both are settings keys, so `--set motion.reduce=true` and
-`--set motion.scale=1.5` are how a run asks for them.
+The runtime multiplies every declared span and duration by that property and then clamps it. A
+project that slows its motion down cannot slow it past the point where its cues stop being
+measurable. A value that is not a positive number reads as 1. `motion.scale` runs from 0.25 to 4.0,
+and a span it pushes past the ceiling raises `PAGE_MOTION_OVERRUN`.
 
 ## CSS hooks
 
 The runtime prepends one generated stylesheet as `#dt-style`, before anything the page declares.
-Every selector in it sits inside `:where()`, which gives it no specificity at all, so a page rule of
-equal weight wins on document order and an author never reaches for `!important`.
+Every selector in it sits inside `:where()`, which gives it no specificity at all. A page rule of
+equal weight wins on document order, and an author never reaches for `!important`.
 
-A deck is drawn into a canvas of the project's frame shape with a short side of 1080 CSS pixels, 1920
-by 1080 for `[video] size = "wide"`, scaled and centred in whatever window the page is opened in, so
-an element measured on a laptop is at the pixel a recording will put it at. The recorder tells a page
-its canvas before any script of it runs, and a page previewed in a browser asks its origin for
-`/__decktalk/canvas.json` and lays itself out again on the answer.
+A deck is drawn into a canvas of the project's frame shape with a short side of 1080 CSS pixels. For
+`[video] size = "wide"` that is 1920 by 1080. The canvas is scaled and centred in whatever window
+the page is opened in. An element measured on a laptop is at the pixel a recording puts it at.
+
+The recorder tells a page its canvas before any script of it runs. A page previewed in a browser
+asks its origin for `/__decktalk/canvas.json` and lays itself out again on the answer.
 
 | Selector | What it is |
 |---|---|
-| `#dt-canvas` | The canvas every deck is laid out on, which is the frame a recording captures. |
+| `#dt-canvas` | The canvas every deck is laid out on. It is the frame a recording captures. |
 | `#dt-camera` | The layer the canvas moves inside. |
-| `#dt-pan` | The layer slides are mounted into, which is where every reveal is drawn. |
+| `#dt-pan` | The layer slides are mounted into, where every reveal is drawn. |
 | `#dt-hud` | The heads-up display, drawn only under `?hud=1`. |
 | `#dt-style` | The runtime's own stylesheet. |
 | `#dt-captions` | The band the captions of the captioned copy are drawn in, inside the canvas. |
@@ -433,9 +386,12 @@ its canvas before any script of it runs, and a page previewed in a browser asks 
 | `--dt-motion-scale` | The custom property on `:root` that slows every length down. |
 | `--dt-span` | The custom property each element's own motion length is written into. |
 
-The classes the runtime puts on what it draws are `dt-slide`, `dt-leaving`, `dt-arriving`,
-`dt-hidden`, `dt-shown`, `dt-back`, `dt-front`, `dt-word`, `dt-frozen`, `dt-reduced`, `dt-captioning`,
-`dt-caption` and `dt-caption-line`.
+The runtime puts these classes on what it draws:
+
+- `dt-slide`, `dt-leaving`, `dt-arriving`
+- `dt-hidden`, `dt-shown`, `dt-back`, `dt-front`, `dt-word`
+- `dt-frozen`, `dt-reduced`, `dt-captioning`
+- `dt-caption`, `dt-caption-line`
 
 ## Related
 

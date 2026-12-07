@@ -3,20 +3,19 @@ title: Python API
 description: "Call DeckTalk from Python: open a project, run a stage, read its findings, apply a fix, and watch its events."
 ---
 
-`decktalk` is a library first and a command line second. The command line is the first client of
-exactly the surface this page documents, so anything `decktalk build` does, `project.build()` does
-the same way and returns the same object the command prints.
+The `decktalk` command line is a client of the library this page documents. `project.build()` does
+what `decktalk build` does and returns the object the command prints.
 
 Three rules hold over the whole package.
 
-- **Nothing in the library prints.** A run reports through its event stream, and a renderer
-  subscribes to it. Its log records go to the standard `decktalk` logger, and
-  [three readers of one account](#three-readers-of-one-account) says where they reach.
-- **`Machine.from_environment()` is the only function that reads the environment, the per-machine
-  settings file or the working directory.** Everything below it takes what it needs as an argument,
-  so two projects held in one process cannot reach each other.
-- **Every path a result carries is relative to the project root**, spelled with forward slashes on
-  all three platforms, so `result.model_dump_json()` needs no root to be correct.
+- **Nothing in the library prints.** A run reports through its event stream. Its log records go to
+  the standard `decktalk` logger, as [three readers of one account](#three-readers-of-one-account)
+  describes.
+- **Only `Machine.from_environment()` reads the environment, the per-machine settings file or the
+  working directory.** Everything below it takes what it needs as an argument. Two projects held in
+  one process cannot reach each other.
+- **Every path a result carries is relative to the project root**, with forward slashes on every
+  platform. `result.model_dump_json()` needs no root to be correct.
 
 ```python
 import decktalk
@@ -29,10 +28,10 @@ for finding in result.findings:
 
 ## The whole public surface
 
-The supported API is the root, `decktalk.__all__`, and six public modules, each with its own
-`__all__`. Nothing else is public, and any name outside them may move without notice.
+The supported API is the root, `decktalk.__all__`, and the public modules in the second table, each
+with its own `__all__`. Any name outside them may move without notice.
 
-The root holds the entry points, the errors and the few types every caller names:
+The root holds the entry points, the errors and the types every caller names:
 
 | Group | Names |
 |---|---|
@@ -54,18 +53,16 @@ Every other public type lives in the module that defines its kind:
 | `decktalk.speech` | The voice protocol: `SpeechProvider`, `SpeechRequest`, `Speech`, `Piece`, `SpeechFactory`, `SpeechContext`, `Secrets`, `Secret`, `SpeechProviders`, `Billing`, `Output` and `BEAT`. The aligner protocol: `Aligner`, `AlignerIdentity`, `AlignmentRequest` and `AlignerContext`. |
 | `decktalk.speech.sound` | The sound boundary: `SoundProvider`, `SoundRequest`, `SoundContext` and `request_body`, the body the adapter sends a request as, which a ledger digest is taken over. |
 
-A type any public field, parameter or return value names is importable from one of them, which
-`tests/contract/test_api.py` holds by walking every public signature.
+`tests/contract/test_api.py` walks every public signature. Each type a public field, parameter or
+return value names is importable from one of these modules.
 
-The Python API is the package a project depends on, which the `decktalk` command line does not put
-on any other Python's path. In a uv project, `uv add decktalk` adds it, and then:
+The `decktalk` command line does not put the package on any other Python's path. In a uv project,
+`uv add decktalk` adds it. These two commands print the lists, and the lists are the authority:
 
 ```bash
 uv run python -c "import decktalk; print(sorted(decktalk.__all__))"
 uv run python -c "import decktalk.results as r; print(sorted(r.__all__))"
 ```
-
-Those lists are the one authority. Check a name against them before you write it.
 
 ## Opening a project
 
@@ -76,12 +73,11 @@ decktalk.open(path=None, *, machine=None, overrides=(), threshold=Threshold()) -
 | Parameter | Default | Meaning |
 |---|---|---|
 | `path` | `DECKTALK_PROJECT`, then the directory the process started in | The project directory, or the path of its `decktalk.toml`. |
-| `machine` | a machine made from the environment | The `Machine` to open this project on, which is how two projects share one toolchain and one event stream. |
-| `overrides` | `()` | `table.key=value` strings, which are the top settings layer for every call on this project. When `machine` is given they may set project-scoped keys only, and a machine-scoped key belongs in that machine's own overrides. |
-| `threshold` | `Threshold()`, which fails on an error of any code | Which findings fail a call on this project. Every result's `ok` is read from it, and so is the stage a build stops after. |
+| `machine` | a machine made from the environment | The `Machine` to open this project on. Two projects opened on one machine share its toolchain and its event stream. |
+| `overrides` | `()` | `table.key=value` strings, the top settings layer for every call on this project. When `machine` is given they may set project-scoped keys only. A machine-scoped key belongs in that machine's own overrides. |
+| `threshold` | `Threshold()`, which fails on an error of any code | Which findings fail a call on this project. It decides every result's `ok` and the stage a build stops after. |
 
-A script that opens two projects should make one `Machine` itself and hand it to both, because the
-machine is what carries the shared toolchain and the shared stream.
+A script that opens two projects makes one `Machine` and hands it to both.
 
 ```python
 import decktalk
@@ -98,27 +94,27 @@ print(lesson.settings.motion.reduce, demo.settings.motion.reduce)
 |---|---|---|
 | `root` | field | The project directory, resolved to an absolute path. |
 | `machine` | field | The machine this project was opened on. |
-| `threshold` | field | The `Threshold` this project was opened with, which every call's `ok` is judged by. |
+| `threshold` | field | The `Threshold` this project was opened with. |
 | `events` | field | This project's view of the machine's stream, filtered to the runs this project opens. |
 | `settings` | property | Every setting in force here, with every layer already applied. |
-| `layers` | property | What every layer said about every key, which is where a setting's provenance is read from. |
+| `layers` | property | What every layer said about every key. A setting's provenance is read from it. |
 
-To write a project rather than open one:
+To write a project:
 
 ```python
 decktalk.init(path, *, machine=None, name=None, example=None, skills=True, overwrite=False) -> InitResult
 ```
 
-`init` is a machine call rather than a project one, because there is no project until it returns.
-`example` names a packaged project to write instead of the starter, and `skills` writes the six
-packaged skills into the new directory.
+`init` is a machine call, because there is no project until it returns. `example` names a packaged
+project to write in place of the starter. `skills` writes the packaged skills into the new
+directory.
 
-`decktalk.section_numbers("3,5-7")` turns the one spelling a command line and a query string use
-into `(3, 5, 6, 7)`. The library itself always takes a run of numbers and never a string.
+`decktalk.section_numbers("3,5-7")` returns `(3, 5, 6, 7)`. It parses the spelling a command line
+and a query string use. The library itself always takes a run of numbers and never a string.
 
 ## The twelve calls
 
-Every one of these opens a run, takes `cancel`, and returns the frozen result named after it.
+Each of these opens a run, takes `cancel`, and returns the frozen result named after it.
 
 ```python
 project.narrate(*, only=None, spend=False, max_cost=None,
@@ -144,8 +140,8 @@ project.clip(section, *, start, end, out, gain_db=0.0, hold_seconds=0.0,
              cancel=None) -> ClipResult
 ```
 
-`only` is a sequence of section numbers on every call that takes it. `Stage` is the enum the six
-stages are members of, in run order: `NARRATE`, `CUE`, `RECORD`, `SCORE`, `ASSEMBLE`, `VERIFY`.
+`only` is a sequence of section numbers on every call that takes it. `Stage` is the enum of the six
+stages, in run order: `NARRATE`, `CUE`, `RECORD`, `SCORE`, `ASSEMBLE`, `VERIFY`.
 
 | Call | What it does | What it writes |
 |---|---|---|
@@ -168,27 +164,38 @@ Every call in the table also appends its own events file, `build/events/<run>.js
 
 | Parameter | Calls | What it does |
 |---|---|---|
-| `spend` | `narrate`, `score`, `build` | True buys what is missing. False, the default, buys nothing: `narrate` plays every take on disk and a placeholder with estimated words for each missing one, reported as `TAKE_MISSING`, and `score` reports its plan with each unbought item as `SOUND_MISSING`, which the film plays as silence. The library buys nothing without `spend=True`, whatever the price. |
+| `spend` | `narrate`, `score`, `build` | True buys what is missing. False, the default, buys nothing, whatever the price. [The build that does not spend](/concepts/how-it-works#the-build-that-does-not-spend) says what such a run plays. |
 | `max_cost` | `narrate`, `score`, `build` | A ceiling in US dollars on the most the run can cost, checked before the first paid request. A run over it raises `ApprovalRequired`. |
-| `only` | every call but `status` and `clip`, and `price` | Limits the run to these section numbers, which limits what is voiced as well as what is recorded. `None`, the default, is every section. A number no section carries, or an empty sequence, raises `InputError` naming the sections there are, before any run opens. `Project.select(only)` makes that same judgement alone and returns the numbers. A `build` hands each stage the selected sections it can act on, the spoken ones to `narrate` and the page ones to `record`, and skips a stage with none, so a selection of a clip alone rebuilds that clip. |
-| `force` | `narrate`, `record`, `build` | Does the free work again where what is on disk still matches, and never spends. `narrate` makes each placeholder again and keeps every voiced take, and `build` keeps every voiced take and every item of the score. On `build` it also runs `assemble` and `verify` where the build would have kept them. |
-| `replace_voiced` | `narrate`, `build` | Sets aside the voiced take a section holds, in the takes directory's `rejected/` folder. A run that spends voices the section again and plays the new take. One that does not plays a placeholder in its place for that run, and the voiced take stays on disk. Without it, a run that does not spend plays every voiced take on disk. It never buys a sound. |
-| `turns`, `takes` | `narrate`, `check`, and `price` | The turns to voice again as new takes, and nothing else. `turns` names each as a section and a turn counted from one, such as `(4, 2)`, so a section one voice reads is the turn `(N, 1)`. `takes` names each by the take it plays, its digest or as much of its start as no other take shares, and a take two turns share names both. A run given either voices exactly those turns, keeps every other take, and sets each take it replaces aside in the takes directory's `rejected/` folder. `check` prices that run. A turn the script does not have, a name no take answers to, and `only` or `replace_voiced` beside them raise `InputError` before anything is bought. |
-| `replace_score` | `score`, `build` | Buys every bought sound the run selects again, each music part included. A run that does not spend ignores it and keeps every bought sound on disk. It never buys a take. |
-| `stages`, `skip` | `build` | `stages` is the span to run, as `Stage` members in run order, which `Stage.span(first, last)` builds. `skip` leaves stages out of it, and a build whose `skip` names `Stage.SCORE` also leaves the score's audio out of the mix. |
+| `only` | every call but `status` and `clip`, and `price` | Limits the run to these section numbers. `None`, the default, is every section. A number no section carries, or an empty sequence, raises `InputError` before any run opens. `Project.select(only)` makes the same judgement alone and returns the numbers. |
+| `force` | `narrate`, `record`, `build` | Does the free work again where what is on disk still matches. It never spends. `narrate` makes each placeholder again and keeps every voiced take. `build` also keeps every item of the score, and runs `assemble` and `verify` where it would have kept them. |
+| `replace_voiced` | `narrate`, `build` | Sets aside the voiced take a section holds, in the takes directory's `rejected/` folder. A run that spends voices the section again. A run that does not plays a placeholder for that run. It never buys a sound. |
+| `turns`, `takes` | `narrate`, `check`, and `price` | The turns to voice again as new takes, and nothing else. `turns` names each as a section and a turn counted from one, such as `(4, 2)`. `takes` names each by its digest, or by as much of its start as no other take shares. Each take replaced is set aside in `rejected/`. `check` prices that run. A turn the script does not have, a name no take answers to, and `only` or `replace_voiced` beside them raise `InputError` before anything is bought. |
+| `replace_score` | `score`, `build` | Buys every bought sound the run selects again, each music part included. A run that does not spend ignores it. It never buys a take. |
+| `stages`, `skip` | `build` | `stages` is the span to run, as `Stage` members in run order. `Stage.span(first, last)` builds it. `skip` leaves stages out. A build whose `skip` names `Stage.SCORE` also leaves the score's audio out of the mix. |
 | `score` | `assemble` | False leaves the score's audio out of the mix. |
-| `loudness` | `assemble`, `build` | False skips the loudness pass, so the soundtrack is encoded as it was mixed. A placeholder narration skips it in any case. |
-| `strict` | `assemble`, `build` | True raises `ToolError` when the mix misses the loudness it was mastered to, rather than reporting `MIX_LOUDNESS` and writing the film. |
+| `loudness` | `assemble`, `build` | False skips the loudness pass, and the soundtrack is encoded as it was mixed. A placeholder narration skips it in any case. |
+| `strict` | `assemble`, `build` | True raises `ToolError` when the mix misses the loudness it was mastered to. False reports `MIX_LOUDNESS` and writes the film. |
 
-A project's `Threshold` has two fields. `stop_on` is the least severe finding that fails a call:
-`Severity.ERROR`, the default, fails on an error, `Severity.WARNING` on any finding, and None on
-nothing. `allow` is a set of codes that never fail a call, whatever their severity, and they are
-still reported. A call's `ok` is false when a finding reaches it, and a build stops after the first
-stage whose findings reach it, so `verify` measures a film only when every earlier stage passed.
+A `build` hands each stage the selected sections it can act on: the spoken ones to `narrate` and the
+page ones to `record`. It skips a stage with none. A selection of a clip alone rebuilds that clip.
 
-A build that stops is not an error. It returns its `BuildResult` with `ok` false, every finding the
-stages that ran made, the cost so far, the stages it did not reach as `skipped`, and `stopped_at`
-naming the stage it stopped after. `stopped_at` is None on a build that ran through.
+A take that two turns share is named by both, and `takes` voices both.
+[Voice one turn again](/guides/rebuild-one-section#voice-one-turn-again) walks through `turns` and
+`takes`.
+
+A project's `Threshold` has two fields.
+
+- `stop_on` is the least severe finding that fails a call. `Severity.ERROR`, the default, fails on
+  an error. `Severity.WARNING` fails on any finding. `None` fails on nothing.
+- `allow` is a set of codes that never fail a call, whatever their severity. They are still
+  reported.
+
+A call's `ok` is false when a finding reaches the threshold. A build stops after the first stage
+whose findings reach it. `verify` measures a film only when every earlier stage passed.
+
+A build that stops is not an error. It returns its `BuildResult` with `ok` false, and `stopped_at`
+names the stage it stopped after. [A build that stopped](/agents/json#a-build-that-stopped) shows
+one.
 
 ```python
 import decktalk
@@ -201,23 +208,16 @@ if result.stopped_at is not None:
         print(finding.code.name, finding.message)
 ```
 
-### What a call raises
+### The build lock
 
-| Exception | Raised by |
-|---|---|
-| `ApprovalRequired` | `narrate`, `score` and `build`, when buying was not approved or `max_cost` refuses it, and every call that opens a page under `record.page_policy = "untrusted"` while it may spend. |
-| `ProjectLocked` | Every call that writes, when another writer holds the build directory, and `narrate` and `build`, when another run on this machine is still voicing the same take into the take store after one whole take request could have run, every attempt `narration.timeout_seconds` long with the waits between `narration.retries`. |
-| `NotBuiltError` | A call that needs an artifact no earlier run made, such as `cue`, `words` or `verify` before any `narrate`. |
-| `ProviderError` | `narrate`, `score` and `build` on a paid run, when the voice service fails. |
-| `ToolError` | Every call that opens a page or runs ffmpeg, when Chromium or ffmpeg is missing or fails. |
-| `InputError` | Every call, when a file the author writes is missing, unreadable or malformed. |
-| `Cancelled` | Every call, when its `cancel` token is set, and `narrate`, `score` and `build` on a Ctrl-C. |
+[Errors](#errors) lists what a call raises.
 
-[Errors](#errors) says what each one carries.
+A call that writes holds a lock on the build directory for its whole length. A second writer meets
+`ProjectLocked`. `status`, `words` and `check(pages=False)` take no lock and run beside a build.
 
-A call that writes holds a lock on the build directory for its whole length, so two writing runs
-cannot overwrite each other's work. A second writer meets `ProjectLocked`. `status`, `words` and
-`check(pages=False)` take nothing and run beside a build.
+A run waits for another run's take before it raises `ProjectLocked`. The wait is as long as one
+whole take request could run: every attempt `narration.timeout_seconds` long, with the waits between
+`narration.retries`.
 
 ```python
 import decktalk
@@ -232,11 +232,9 @@ for section in project.words().sections:
 
 ### `check` without a browser
 
-`pages=False` judges the written files with no browser at all and says which judgements it could not
-reach, so a new deck gets its first rows without a download and a hook with no browser still runs.
-`frames=False` keeps the browser and drops the freeze comparison. A check that opens pages freezes
-frames into the build directory and draws the storyboard over them, so it holds the build lock for
-as long as a stage that produces would.
+`pages=False` judges the written files with no browser. `frames=False` keeps the browser and drops
+the freeze comparison. A check that opens pages holds the build lock while it does.
+[What judges, and what produces](/concepts/how-it-works#what-judges-and-what-produces) covers `check`.
 
 ```python
 import decktalk
@@ -248,9 +246,13 @@ print(result.ok, result.judged, result.cost.ceiling_dollars)
 
 ### `storyboard` selectors
 
-`slides` names the slides, `after` and `before` name the state just after and just before one cue,
-which are the pair an author compares to see what a reveal changed, and `times` names seconds of the
-section's own clock. Each one takes a sequence, and one that matches nothing draws nothing.
+| Parameter | What it names |
+|---|---|
+| `slides` | The slides to draw. |
+| `after`, `before` | The state just after and just before one cue. Compare the pair to see what a reveal changed. |
+| `times` | Seconds of the section's own clock. |
+
+Each takes a sequence. One that matches nothing draws nothing.
 
 ```python
 import decktalk
@@ -275,22 +277,20 @@ print(result.file, result.words_file, result.seconds, result.estimated)
 
 ## `spend`, `max_cost` and `ApprovalRequired`
 
-No library call buys anything without `spend=True`, whatever the price. One switch decides it, so
-there is nothing two flags could contradict. The command line adds one rule of its own: with neither
-`--spend` nor `--no-spend`, a voice whose adapter declares it free, such as `dtsp`, is bought from
-without asking, and a build still asks about any score it would buy beside it.
-The voice is built only when a take must be bought, so a call that buys nothing reads no key.
+No library call buys anything without `spend=True`, whatever the price. The voice is built only when
+a take must be bought. A call that buys nothing reads no key.
 
-A call with `spend=False`, the default, plays every take on disk, voiced or placeholder. For `narrate`
-each turn whose take is missing plays a placeholder with estimated words and is reported as
-[`TAKE_MISSING`](/reference/findings#TAKE_MISSING), which is a warning, so the default threshold
-builds the film past it. `score` reports its plan without buying it. A repository that commits
-its takes and its `[voices.narrator] id` therefore builds its real film on a machine that holds no key.
+A provider that declares it bills nothing makes each missing take with `spend=False` too, once its
+voice is named. The command line adds one rule of its own: a prompt on a terminal.
+[What spends and what does not](/requirements#what-spends-and-what-does-not) states it.
 
-`max_cost` is the `--max-cost` ceiling in US dollars on the whole run, compared against
+A repository that commits its takes and its `[voices.narrator] id` builds its real film on a machine
+that holds no key. A call with `spend=False` plays every take on disk.
+
+`max_cost` is the `--max-cost` ceiling in US dollars on the whole run. It is compared against
 `cost.ceiling_dollars`. [The ceiling](/requirements#the-ceiling) says when it is checked and why.
 
-`ApprovalRequired` is raised at the spend gate rather than buying, in four cases.
+`ApprovalRequired` is raised at the spend gate, before anything is bought, in four cases.
 
 | When | What the message says |
 |---|---|
@@ -300,7 +300,7 @@ its takes and its `[voices.narrator] id` therefore builds its real film on a mac
 | The run's ceiling is over `max_cost`. | The ceiling, the cap, and the value that would let it through. |
 
 It is also raised before any browser starts when a run that may spend opens a page under
-`record.page_policy = "untrusted"`, as
+`record.page_policy = "untrusted"`.
 [Voice and render in separate processes](#voice-and-render-in-separate-processes) explains.
 
 ```python
@@ -317,45 +317,52 @@ except decktalk.ApprovalRequired as refused:
     print(refused.code)     # ErrorCode.APPROVAL
 ```
 
-`Cost` is the priced object every result that can buy carries in `cost`, and every `cost.priced` event line reports.
+`Cost` is the priced object in the `cost` of every result that can buy, and on every `cost.priced`
+event. [How the price is worked out](/requirements#how-the-price-is-worked-out) gives each field.
+Python reads these fields as enums:
 
-| Field | Meaning |
+| Field | Type |
 |---|---|
 | `state` | `CostState.ESTIMATE` for what the run would cost, `CostState.CHARGED` for what it did. |
-| `sections` | The sections this price covers, in script order. |
-| `characters` | How many characters of script this price is for. |
-| `seconds` | How many seconds of audio this price is for, which a per-second bill is priced on. |
-| `dollars` | The price at the stated rate, rounded up to the cent. |
-| `ceiling_dollars` | The most this run can cost, rounded up to the cent for each stage, which is what `max_cost` is compared against. |
-| `billing` | How the provider declares it bills: `BillingBasis.PER_CHARACTER`, `PER_SECOND`, `FREE` or `UNDECLARED`. A build's total that adds characters to seconds is `MIXED` and carries both rates. |
-| `dollars_per_1000_characters` | The rate a per-character bill was worked out at, in US dollars per 1,000 characters. |
-| `dollars_per_minute` | The rate a per-second bill was worked out at, in US dollars per minute of audio, which is the unit a sound's `dollars_per_minute` setting is typed in. |
-| `price_key` | The dotted key that states the rate, or `None` when the voice has no rate to state. |
-| `averaged` | True when the price is several rates together, as a score that buys music and effects at their own rates is, so the rate is what they average to and `price_key` names the one least surely stated. |
-| `price_layer` | Which layer set that rate. `Layer.DEFAULT` means nobody stated it. |
-| `stages` | One `StageCost` per stage that buys, in pipeline order, each with the same fields, its own `state` and the `stage` it prices. A charged cost counts only its charged rows. |
+| `billing` | `BillingBasis.PER_CHARACTER`, `PER_SECOND`, `FREE` or `UNDECLARED`. A build's total that adds characters to seconds is `MIXED`. |
+| `price_layer` | The `Layer` that set the rate. `Layer.DEFAULT` means nobody stated it. |
+| `stages` | One `StageCost` per stage that buys, in pipeline order. |
 
-Set the rate under the key `price_key` names, `[elevenlabs] dollars_per_1000_characters` for
-ElevenLabs, so that a ceiling guards a real number. A provider that declares itself free is never asked
-about and passes any ceiling.
+Set the rate under the key `price_key` names. For ElevenLabs that is
+`[elevenlabs] dollars_per_1000_characters`. A ceiling then guards a real number. A provider that
+declares itself free passes any ceiling.
 
 ## `Cancel`
 
-Every mutating call takes `cancel`. `Cancel` is the token a host holds to stop a run between
-sections, and it is thread safe, because the caller that stops a run, such as a renderer's own
-thread, is never the thread doing the work. A stage checks the token between sections, so a
-cancelled run leaves whole artifacts behind rather than half of one, and raises `Cancelled`.
+Every mutating call takes `cancel`. `Cancel` is the token a host holds to stop a run. It is thread
+safe, because the caller that stops a run is never the thread doing the work.
 
-Nothing in the CLI sets the token. A Ctrl-C reaches the run as `KeyboardInterrupt`: the first starts
-no new section and waits for the ones in flight, keeping every take already made, and a second
-leaves at once. A Ctrl-C during `narrate`'s takes, `score`'s requests or anywhere in a `build` raises `Cancelled` from
-the interrupt instead, so it can carry what the run made.
+A stage checks the token between sections. A cancelled run leaves whole artifacts behind and raises
+`Cancelled`.
 
-A refusal raised after a run paid for something carries the result its command answers with: a
-`narrate` stopped or refused while it makes takes carries a `NarrateResult` of every take finished so
-far, a `score` stopped or refused after a request was paid for carries a `ScoreResult`, and a `build`
-stopped or refused after it paid for something carries a `BuildResult`. Each has `ok` false, the
-refusal as its `error` and what the run spent. Every other refusal's `result` is `None`.
+| Method | What it does |
+|---|---|
+| `cancel()` | Asks the run to stop. |
+| `is_set()` | Says whether it has been asked. |
+| `check()` | Raises `Cancelled`. A stage calls it. |
+
+Nothing in the CLI sets the token. A Ctrl-C reaches the run as `KeyboardInterrupt`. The first one
+starts no new section and waits for the ones in flight, keeping every take already made. A second
+leaves at once.
+
+A Ctrl-C during `narrate`'s takes, `score`'s requests or anywhere in a `build` raises `Cancelled`
+from the interrupt. That exception can carry what the run made.
+
+A refusal raised after a run paid for something carries the result its command answers with, in
+`result`:
+
+- A `narrate` stopped or refused while it makes takes carries a `NarrateResult` of every take
+  finished so far.
+- A `score` stopped or refused after a request was paid for carries a `ScoreResult`.
+- A `build` stopped or refused after it paid for something carries a `BuildResult`.
+
+Each has `ok` false, the refusal as its `error` and what the run spent. Every other refusal's
+`result` is `None`.
 
 ```python
 import threading
@@ -371,24 +378,17 @@ except decktalk.Cancelled:
     print("stopped between sections, and every finished recording is still on disk")
 ```
 
-`Cancel` has `cancel()` to ask the run to stop, `is_set()` to ask whether it has been asked, and
-`check()`, which raises `Cancelled` and is what a stage calls.
-
 ## What every result carries
 
-`Result` reserves four keys and every result has them. A result whose command opens a run also
-declares `run`, and one whose command writes files also declares `written`.
+Every result is a frozen pydantic model. `result.model_dump_json()` gives exactly what the command
+line prints under `--json`. [The JSON contract](/agents/json) describes the reserved keys, `run` and
+`written`. Three things differ in Python:
 
-| Key | Meaning |
-|---|---|
-| `schema` | The shape version of the object, which is always `1`. It is spelled `schema_` in Python and `schema` in JSON. |
-| `ok` | True when the call ran and judged nothing that reaches its threshold. Its threshold is the one the project was opened with, which fails on an error by default. On the command line the threshold is the one `--fail-on` and `--allow` set, so `ok` is true exactly when the command exits 0. |
-| `findings` | Every judgement this call made, in the order it made them. |
-| `error` | An `ErrorInfo`, filled when the command could not run, or when a run stopped or was refused after it made something and carries its own result. |
-| `run` | The id of the run this call opened, which names its events file. |
-| `written` | Every file this run wrote, project-relative, in the order it wrote them. |
+- `schema` is spelled `schema_` in Python and `schema` in JSON.
+- `ok` is judged by the threshold the project was opened with.
+- `error` is an `ErrorInfo`.
 
-`written` is how an artifact is found without knowing a path.
+`written` finds an artifact without knowing a path.
 
 ```python
 import decktalk
@@ -400,39 +400,34 @@ for path in result.written:
 print(result.takes)      # build/narrate/takes.json
 ```
 
-Two class facts sit beside the fields rather than in them. `Result.reports_findings` is true when
-the command can report a judgement, and `Result.spends` is true when it can buy something. The
-command line derives its own flags from those two, which is why no list of commands lives beside the
-models.
-
-Every result is a frozen pydantic model, so `result.model_dump_json()` gives exactly what the
-command line prints under `--json`, and `decktalk schema NAME` prints the schema of the
-result named after that command.
+Two class facts sit beside the fields. `Result.reports_findings` is true when the command can report
+a judgement. `Result.spends` is true when it can buy something. The command line derives its own
+flags from those two.
 
 ## Findings and fixes
 
-A finding is a judgement about the film or about the files it is made from. It is never an error,
-because an error means DeckTalk could not run at all.
+[A finding](/agents/json#a-finding) gives the fields. In Python they are typed:
 
-| Field | Meaning |
+| Field | Type |
 |---|---|
-| `code` | A member of `Code`, which is the closed list of every judgement DeckTalk can make. |
-| `message` | One sentence, with every measured number and its limit written into it. |
-| `severity` | `Severity.ERROR` or `Severity.WARNING`, which the code owns. |
-| `location` | A `Location`, whose `where` names the object judged. |
-| `stage` | The `Stage` that raised it, or `None` when no stage did. |
-| `fix` | A change that resolves it, or `None` when none is known. |
-| `docs` | The docs page for this code, which the code owns. |
+| `code` | A member of `Code`, the closed list of every judgement DeckTalk can make. |
+| `severity` | `Severity.ERROR` or `Severity.WARNING`. |
+| `location` | A `Location`. `where` is required. `file`, `line`, `section` and `cue` are `None` when nothing knows them. |
+| `stage` | The `Stage` that raised it, or `None`. |
+| `fix` | An `EditFix`, or `None`. |
 
-`Location` carries a required `where` plus `file`, `line`, `section` and `cue`, each of which is
-`None` when nothing knows it.
+A `Code` member carries more than its name.
 
-A `Code` member carries more than its name. `code.sentence` is what the condition is,
-`code.severity` is whether it fails the default run, `code.raised_by` is `RaisedBy.RUNTIME` when the page reports it
-from the browser and `RaisedBy.PYTHON` when DeckTalk judges it itself, from the project's files or from what a run produced, `code.raised_in` names the commands
-whose run can report it, and `code.url` is its row in the docs. The
-settings keys that move a code are declared on the keys themselves, and `decktalk.explain(KEY)`
-lists the codes one key decides.
+| Attribute | Meaning |
+|---|---|
+| `code.sentence` | What the condition is. |
+| `code.severity` | Whether it fails the default run. |
+| `code.raised_by` | `RaisedBy.RUNTIME` when the page reports it from the browser. `RaisedBy.PYTHON` when DeckTalk judges it itself. |
+| `code.raised_in` | The commands whose run can report it. |
+| `code.url` | Its row in the docs. |
+
+The settings keys that move a code are declared on the keys. `decktalk.explain(KEY)` lists the codes
+one key decides.
 
 ```python
 import decktalk
@@ -445,14 +440,9 @@ for finding in project.check(pages=False).findings:
     print("  read more:", code.url)
 ```
 
-A fix is an `EditFix`, whose `kind` is `edit`. It carries a `title`, which is one sentence saying
-what applying it does, an `applicability`, and `edits`, a run of `Edit` objects applied together or
-not at all. Each `Edit` names a `file`, the `line` it is made at, the `old` text there and the `new`
-text that replaces it.
-
-`Applicability.SAFE` cannot lose the author's work. `Applicability.UNSAFE` can, so it is applied only
-when the caller asked for that. `Applicability.DISPLAY` is a change only a person can make, so it is
-reported and never applied.
+A fix is an `EditFix`. It carries a `title`, an `applicability` and `edits`, a run of `Edit` objects
+applied together or not at all. Each `Edit` has a `file`, a `line`, the `old` text and the `new`
+text. [The fix](/agents/json#the-fix) says what each `Applicability` means.
 
 ```python
 decktalk.Project.apply(findings, *, unsafe=False) -> ApplyResult
@@ -468,24 +458,24 @@ for row in outcome.fixes:
     print(row.code.name, row.applied, row.files, row.why)
 ```
 
-`apply` takes one finding or any iterable of them, and takes the fix from its finding rather than on
-its own, because what a fix resolves is the finding's own code. Each `FixOutcome` carries `code`,
-`title`, `applied`, `why` for one that was left alone, and `files` for the ones it changed.
+`apply` takes one finding or any iterable of them. It applies each safe fix, and each unsafe one
+when `unsafe=True`. It never applies a display fix.
+
+Each `FixOutcome` carries `code`, `title`, `applied`, `why` for one that was left alone, and `files`
+for the ones it changed.
 
 ## Events
 
-`Machine.events` is the stream every run of every project writes to, and `Project.events` is its
-view filtered to the runs that project opened. The stream lives on the machine because `install` and
-`doctor` hold no project and would otherwise leave a renderer silent through the two commands that
-download a few hundred megabytes.
+`Machine.events` is the stream every run of every project writes to. `Project.events` is its view,
+filtered to the runs that project opened. The stream lives on the machine because `install` and
+`doctor` hold no project.
 
 ```python
 events.subscribe(listener, *, runs=None) -> Subscription
 ```
 
-A project's view reads its run set when a line is delivered rather than when a renderer attaches, so
-a caller may subscribe before it makes the call it wants to watch. A `Subscription` detaches by
-`close()` or by leaving its `with`. A renderer that raises never stops a run: the failure becomes a
+A caller may subscribe before it makes the call it wants to watch. A `Subscription` detaches by
+`close()` or by leaving its `with`. A listener that raises never stops a run: the failure becomes a
 `run.log` line at `Level.ERROR`.
 
 ```python
@@ -506,17 +496,8 @@ with project.events.subscribe(render):
     project.build()
 ```
 
-Every line carries four fields the library mints, so an emitter states only what it measured.
-
-| Field | Meaning |
-|---|---|
-| `event` | The discriminator, which is what a reader dispatches on. |
-| `time` | When this happened, as an instant. |
-| `seq` | This line's place in its run, counting from zero. |
-| `run` | The id of the run this line belongs to. |
-
-Each name has one model. Skip and fail are not names, because `stage.done` and
-`section.done` carry an `outcome` instead.
+Each event name has one model. [The event stream](/agents/json#the-event-stream) gives the fields of
+each line.
 
 | `event` | Class |
 |---|---|
@@ -534,16 +515,13 @@ Each name has one model. Skip and fail are not names, because `stage.done` and
 | `tool.fetch` | `ToolFetch` |
 | `run.log` | `RunLog` |
 
-[The event stream](/agents/json#the-event-stream) gives the fields each line carries beyond the four.
-
-`Outcome`, `Unit` and `Level` are the enums behind the `outcome`, `unit` and `level` fields, with the
-same members in capitals.
+`Outcome`, `Unit` and `Level` are the enums behind the `outcome`, `unit` and `level` fields, with
+the same members in capitals.
 
 `JsonlSink` is the subscriber that appends one JSON line per event to a file. Every run of a project
-gets one, at `build/events/<run>.jsonl`, and `events.keep_runs` prunes the oldest. A sink given
-`max_bytes`, as every project run's is from `events.max_bytes`, leaves progress, fetch, debug
-and info lines out once the file reaches it, keeps every line about the run's shape, its findings
-and its costs, and reports how many it left out as `dropped` on `run.done`.
+gets one, at `build/events/<run>.jsonl`. A sink given `max_bytes` leaves out progress, fetch, debug
+and info lines once the file reaches that size. It reports the number left out as `dropped` on
+`run.done`.
 
 ```python
 import decktalk
@@ -554,8 +532,8 @@ with project.events.subscribe(decktalk.JsonlSink(Path("run.jsonl"))):
     project.cue()
 ```
 
-`decktalk.events.AnyEvent` is the discriminated union of these models, so a reader parses a stored
-line by its `event` and never by trying each shape.
+`decktalk.events.AnyEvent` is the discriminated union of these models. A reader parses a stored line
+by its `event`.
 
 ```python
 import decktalk
@@ -575,19 +553,20 @@ with (project.root / "build" / "events" / f"{run}.jsonl").open(encoding="utf-8")
 decktalk.Project.serve(*, host="127.0.0.1", port=0) -> Origin
 ```
 
-`serve` hands back the origin rather than a result, because the caller holds it open. The origin
-answers only for the deck directory and the files the document declares, each by the spelling the
-document gives it, so a page the recorder drives and a preview an author leaves running reach the
-same short list and neither can read the credential beside it. It also answers two aliases, which are where a previewed page reads the cue times
-the last run resolved and the canvas the project lays its page out on.
+`serve` returns the origin, and the caller holds it open. The origin answers only for the deck
+directory and the files the document declares, each by the spelling the document gives it. A page
+cannot read the credential beside the project through it.
+
+It also answers two aliases. A previewed page reads from them the cue times the last run resolved
+and the canvas the project lays its page out on.
 
 | Member | Meaning |
 |---|---|
-| `result` | The `ServeResult`: `url` is where the deck is served, `port` is the port the origin listens on, which a caller reads when it asked for any free one. |
-| `wait()` | Block until the origin is closed, which is what a command with no other work to do does. |
-| `close()` | Stop serving, after which the URL answers nothing. |
+| `result` | The `ServeResult`. `url` is where the deck is served. `port` is the port the origin listens on, which a caller reads when it asked for any free one. |
+| `wait()` | Block until the origin is closed. |
+| `close()` | Stop serving. The URL then answers nothing. |
 
-It is also a context manager, so the `with` form closes it.
+It is also a context manager, and the `with` form closes it.
 
 ```python
 import decktalk
@@ -601,12 +580,14 @@ with project.serve(port=0) as origin:
 
 ## Watching a project
 
-`Project.reload()` reads the project again from disk and returns a new `Project` on the same
-machine, with the same overrides. `Project.sections_touching(path)` says which sections a change to
-one file would change: a page belongs to the sections that play it, a clip to the section that plays
-it, and the script, the cue file and `decktalk.toml` each belong to every section at once.
+`Project.reload()` reads the project again from disk. It returns a new `Project` on the same
+machine, with the same overrides.
 
-Those two are the whole of what a watch loop needs.
+`Project.sections_touching(path)` says which sections a change to one file would change. A page
+belongs to the sections that play it, and a clip to the section that plays it. The script, the cue
+file and `decktalk.toml` each belong to every section.
+
+A watch loop needs only those two.
 
 ```python
 import decktalk
@@ -622,46 +603,42 @@ def changed(path: Path) -> None:
         project.build(only=touched, stages=decktalk.Stage.span(decktalk.Stage.RECORD, decktalk.Stage.ASSEMBLE))
 ```
 
-`build` hands each stage the touched sections it can act on, so a saved clip skips `record` and is
-cut again.
-
 ## Errors
 
-Every refusal DeckTalk makes on purpose is a `DeckTalkError`, so `except DeckTalkError` catches an
-environment DeckTalk cannot work in and never catches a bug in DeckTalk itself. An interrupt that lands in
-`narrate`'s takes, `score`'s requests or anywhere in a `build` arrives as `Cancelled`, which is a `DeckTalkError`.
-One that lands anywhere else, including `cue`, `record`, `assemble` or `verify` called alone, arrives as
-`KeyboardInterrupt`. A loop that should end on Ctrl-C catches `Cancelled` and `KeyboardInterrupt` before it catches
-`DeckTalkError`.
+Every refusal DeckTalk makes on purpose is a `DeckTalkError`. `except DeckTalkError` never catches a
+bug in DeckTalk itself.
 
-A host that misuses the library itself gets a `ValueError` rather than a `DeckTalkError`, because the
-fault is in the host's code and not in the environment. Registering its own voice
-under a name DeckTalk ships is one, which [Speech providers](#speech-providers) describes.
+An interrupt that lands in `narrate`'s takes, `score`'s requests or anywhere in a `build` arrives as
+`Cancelled`, which is a `DeckTalkError`. One that lands anywhere else arrives as
+`KeyboardInterrupt`. That includes `cue`, `record`, `assemble` or `verify` called alone. A loop that
+should end on Ctrl-C catches `Cancelled` and `KeyboardInterrupt` before it catches `DeckTalkError`.
 
-Each one carries `hint`, which is a whole command with its flags rather than a topic, and
-`location`, which is the place the reader should open. Either is `None` when nothing knows it.
+A host that misuses the library gets a `ValueError`, because the fault is in the host's code.
+Registering its own voice under a name DeckTalk ships is one case, as
+[Speech providers](#speech-providers) describes.
+
+Each error carries `hint`, a whole command with its flags, and `location`, the place the reader
+should open. Either is `None` when nothing knows it.
 
 | Class | `code` | Raised when |
 |---|---|---|
 | `DeckTalkError` | `INTERNAL` | The base of every class below. It is never raised on its own. |
-| `InputError` | `INPUT` | A file the author writes is missing, unreadable or malformed. |
-| `NotBuiltError` | `NOT_BUILT` | A stage needs an artifact no earlier run produced. The hint names the command that makes it. |
-| `ProviderError` | `PROVIDER` | The voice could not be reached, refused the request, or failed it. |
+| `InputError` | `INPUT` | A file the author writes is missing, unreadable or malformed. Any call can raise it. |
+| `NotBuiltError` | `NOT_BUILT` | A call needs an artifact no earlier run made, such as `cue`, `words` or `verify` before any `narrate`. The hint names the command that makes it. |
+| `ProviderError` | `PROVIDER` | The voice could not be reached, refused the request, or failed it. `narrate`, `score` and `build` raise it on a paid run. |
 | `ToolError` | `TOOL` | ffmpeg, ffprobe or Chromium is unavailable, or one of them failed a call. |
-| `ProjectLocked` | `LOCKED` | Another writer holds this project's build directory. |
-| `ApprovalRequired` | `APPROVAL` | A run that spends money was not approved. |
-| `Cancelled` | `CANCELLED` | The caller stopped the run through its cancel token, or a Ctrl-C landed in `narrate`'s takes, `score`'s requests or a `build`. |
+| `ProjectLocked` | `LOCKED` | Another writer holds this project's build directory. `narrate` and `build` also raise it when another run on this machine is still voicing the same take into the take store. |
+| `ApprovalRequired` | `APPROVAL` | `narrate`, `score` or `build` would buy and nothing approved it, or `max_cost` refuses it. Also a call that opens a page under `record.page_policy = "untrusted"` while it may spend. |
+| `Cancelled` | `CANCELLED` | The `cancel` token was set, or a Ctrl-C landed in `narrate`'s takes, `score`'s requests or a `build`. |
 
-`ProviderError` adds `retryable`, which is true when the same request may succeed later, and is what
-decides whether a caller waits.
+`ProviderError` adds `retryable`, which is true when the same request may succeed later.
 
-The count of classes is the count of distinct recoveries and not the count of codes. `ErrorCode` has
-nine members, and `USAGE` and `INTERNAL` are the two with no class: a command line the parser
-refused is the command line's own refusal, and anything DeckTalk did not mean to raise reaches the
-caller as it is.
+`ErrorCode` has two members with no class, `USAGE` and `INTERNAL`. A command line the parser refused
+is the command line's own refusal. Anything DeckTalk did not mean to raise reaches the caller as it
+is.
 
-A member carries `value`, which is the code as JSON writes it, `sentence`, `exit_code` and `url`.
-[Error codes](/reference/cli#error-codes) lists each code with its exit code.
+A member carries `value`, the code as JSON writes it, and `sentence`, `exit_code` and `url`.
+[Error codes](/reference/errors) lists each code with its exit code.
 
 ```python
 import decktalk
@@ -674,9 +651,8 @@ except decktalk.DeckTalkError as refused:
     print(refused.code.value, refused.code.exit_code, refused.code.url)
 ```
 
-`ErrorInfo` is the same refusal as data, which is what a result's `error` holds. It carries `code`,
-`message`, `hint`, `location` and `docs`, and `ErrorInfo.of(error)` is the one place an exception
-becomes one.
+`ErrorInfo` is the same refusal as data, and a result's `error` holds one. It carries `code`,
+`message`, `hint`, `location` and `docs`. `ErrorInfo.of(error)` makes one from an exception.
 
 ## The machine
 
@@ -684,8 +660,8 @@ becomes one.
 decktalk.Machine.from_environment(*, overrides=()) -> Machine
 ```
 
-This is the only reading of the environment there is. `overrides` is an iterable of `key=value`
-strings, spelled as `--set` spells them.
+`overrides` is an iterable of `key=value` strings, spelled as `--set` spells them.
+[Which value wins](/reference/configuration#which-value-wins) gives the order of the layers.
 
 | Member | Meaning |
 |---|---|
@@ -696,12 +672,12 @@ strings, spelled as `--set` spells them.
 | `toolchain` | A `Toolchain`, with `tools`, `ffmpeg`, `ffprobe`, `cache_dir`, `complete`, `paths()` and `fetch()`. |
 | `events` | The stream every run on this machine writes to. |
 | `cache_dir` | Where this machine keeps the browser and the encoder it fetches. |
-| `api_keys` | One `ProviderKey` per shipped provider that is bought with a key, each with its `provider`, the `variable` it is read from and a `state` of `ApiKeyState.SET` or `MISSING`, asked and never revealed. `doctor` reports them as `api_keys`. |
-| `speech_providers` | The voices this machine answers with by name, as `decktalk.speech.SpeechFactory` values, or None for the closed set DeckTalk ships. A host's table replaces the shipped one rather than sitting over it. |
-| `aligners` | The aligners it answers with by name, each a function from a `decktalk.speech.AlignerContext` to a `decktalk.speech.Aligner`, which time a take whose voice sent no word times. |
+| `api_keys` | One `ProviderKey` per shipped provider that is bought with a key. Each has its `provider`, the `variable` it is read from and a `state` of `ApiKeyState.SET` or `MISSING`. The key is never revealed. `doctor` reports them as `api_keys`. |
+| `speech_providers` | The voices this machine answers with by name, as `decktalk.speech.SpeechFactory` values. `None` is the closed set DeckTalk ships. A host's table replaces the shipped one. |
+| `aligners` | The aligners it answers with by name. Each is a function from a `decktalk.speech.AlignerContext` to a `decktalk.speech.Aligner`. An aligner times a take whose voice sent no word times. |
 | `dotenv` | Whether a project's `.env` is read. True from the environment, false from `Machine.of` unless the host says otherwise. |
 | `install(*, cancel=None)` | Fetch the browser and the encoder, before a build asks for them. |
-| `doctor(*, threshold=Threshold(), cancel=None)` | Report what this machine holds and what a run on it would use, fetching nothing. `threshold` is which of its findings make `ok` false. |
+| `doctor(*, threshold=Threshold(), cancel=None)` | Report what this machine holds and what a run on it would use. `threshold` is which of its findings make `ok` false. |
 
 ```python
 import decktalk
@@ -715,9 +691,9 @@ print(report.python, report.platform, report.cache, report.api_keys)
 
 ## Running DeckTalk inside a service
 
-A service that renders other people's projects holds three things apart that an author's own machine
-holds together: the API key, the pages, and the processes that touch each. This section is the
-contract a host builds on.
+A service that renders other people's projects holds three things apart: the API key, the pages, and
+the processes that touch each. [Trust](/reference/trust) explains why. This section is the API a
+host builds on.
 
 ### A machine the host builds
 
@@ -726,25 +702,24 @@ decktalk.Machine.of(*, environ, machine_file, cwd, cache_dir, store_dir=None, sp
                     aligners=None, overrides=(), dotenv=False) -> Machine
 ```
 
-`Machine.from_environment()` reads the process. `Machine.of` reads nothing, so every value a job may
+`Machine.from_environment()` reads the process. `Machine.of` reads nothing: every value a job may
 see is one the host chose.
 
 | Parameter | Meaning |
 |---|---|
 | `environ` | Every variable a run on this machine may see. A render job passes none, and a voice job passes the key. The voice id is the project's own `[voices.narrator] id`, which `DECKTALK_VOICES_NARRATOR_ID` here overrides. |
-| `machine_file` | The per-machine settings file, read when it is there. The host writes the machine-scoped keys it sets, such as `[record] concurrency`, here. |
+| `machine_file` | The per-machine settings file, read when it is there. The host writes the machine-scoped keys it sets here, such as `[record] concurrency`. |
 | `cwd` | The directory a relative project path is read from. |
 | `cache_dir` | Where the fetched Chromium and ffmpeg live. |
-| `store_dir` | The take store a project on this machine keeps a second copy of every voiced take in, when `[narration] store_dir` names none. The default is none, so a host that runs other people's projects shares no takes across them unless it passes one. |
-| `speech_providers` | The voices this machine answers with by name. It replaces the shipped table, so a machine built with a fake voice reaches no real one by a name the host left out. A name DeckTalk ships holds only the shipped adapter, and a host's own factory under one raises `ValueError`. [Speech providers](#speech-providers) shows one. |
-| `aligners` | The aligners it answers with by name, which time a take whose voice sent no word times. A machine given `speech_providers` and no aligner table answers with none, and one given neither answers with the local server `[dtsp] base_url` names. |
-| `overrides` | `key=value` strings, spelled as `--set` spells them, that override settings on this machine. A project opened on it starts from them, and the overrides `decktalk.open` is given come after them. |
-| `dotenv` | False by default, so a project's `.env` is never read and a tenant's upload cannot supply a credential. |
+| `store_dir` | The take store a project on this machine keeps a second copy of every voiced take in, when `[narration] store_dir` names none. The default is none. A host shares no takes across projects unless it passes one. |
+| `speech_providers` | The voices this machine answers with by name. It replaces the shipped table. A machine built with a fake voice reaches no real one. [Speech providers](#speech-providers) shows one. |
+| `aligners` | The aligners it answers with by name. A machine given `speech_providers` and no aligner table answers with none. One given neither answers with the local server `[dtsp] base_url` names. |
+| `overrides` | `key=value` strings, spelled as `--set` spells them, that override settings on this machine. The overrides `decktalk.open` is given come after them. |
+| `dotenv` | False by default. A project's `.env` is then never read, and a tenant's upload cannot supply a credential. |
 
-The page policy and every base URL are machine-scoped, so the host sets them on its machine, in the
-file at `machine_file` or in `overrides`, and a project file that names one is refused. A voice
-therefore sends its key and its script only to the `[elevenlabs] base_url` or `[dtsp] base_url` the
-host named.
+The page policy and every base URL are machine-scoped. The host sets them in the file at
+`machine_file` or in `overrides`, and a project file that names one is refused. A voice sends its
+key and its script only to the `[elevenlabs] base_url` or `[dtsp] base_url` the host named.
 
 ```python
 from pathlib import Path
@@ -760,52 +735,57 @@ render = decktalk.Machine.of(environ={}, machine_file=Path("/etc/decktalk/render
 ### One call on one worker thread
 
 Every call is synchronous and blocks until its run is over. Chromium is driven through Playwright's
-synchronous API, which refuses to run on a thread whose asyncio loop is running, so an async host
-runs each call on a worker thread, for example with `asyncio.to_thread`. Each call opens and closes
-its own run, and the machine's toolchain and `.env` rule are bound for that run alone, so two calls on
-two threads do not share them. The machine's voices travel on the run itself, so every provider the
-run builds comes from the table the machine was given, on whichever thread builds it.
+synchronous API, which refuses to run on a thread whose asyncio loop is running. An async host runs
+each call on a worker thread, for example with `asyncio.to_thread`.
 
-A run checks its `Cancel` between sections, and `tools.timeout_seconds` stops any one ffmpeg call that
+Each call opens and closes its own run. The machine's toolchain and `.env` rule are bound for that
+run alone, and two calls on two threads do not share them. Every provider the run builds comes from
+the table the machine was given, on whichever thread builds it.
+
+A run checks its `Cancel` between sections. `tools.timeout_seconds` stops any one ffmpeg call that
 runs longer than it allows.
 
 ### Three readers of one account
 
-A run's account reaches a host three ways, and all three carry the same sentences. A subscriber to
-`Machine.events` receives every line as it is minted. The run's file under `build/events/` holds the
-same lines. And a module below the stages writes standard `logging` records under the `decktalk.*`
-loggers, which one handler DeckTalk puts on the `decktalk` logger turns into `run.log` lines of the run
-bound to the current thread, and which then propagate to whatever logging the host configured,
-stamped with `decktalk_run`, `decktalk_stage` and `decktalk_section` for its formatter. Nothing is
-printed, a record written while no run is bound reaches the host's logging alone, and every value of
-a credential the machine holds is replaced by its name before any of the three sees it. The
-`decktalk` logger is set to `DEBUG` only when the host chose no level before importing DeckTalk, so a
-host that set one keeps it.
+A run's account reaches a host three ways, and all three carry the same sentences.
+
+1. A subscriber to `Machine.events` receives every line as it is minted.
+2. The run's file under `build/events/` holds the same lines.
+3. Modules below the stages write standard `logging` records under the `decktalk.*` loggers. A
+   handler on the `decktalk` logger turns them into `run.log` lines of the run bound to the current
+   thread. They then propagate to the host's own logging, stamped with `decktalk_run`,
+   `decktalk_stage` and `decktalk_section`.
+
+A record written while no run is bound reaches the host's logging alone. Every value of a credential
+the machine holds is replaced by its name before any of the three sees it.
+
+The `decktalk` logger is set to `DEBUG` only when the host chose no level before importing DeckTalk.
 
 ### Voice and render in separate processes
 
-The API key must never share a process with a page, because a page is someone else's script and
-runs in a Chromium the process started. So a host runs the stages in two kinds of process, and the
-build directory is the only thing that moves between them.
+The API key must never share a process with a page. A page is someone else's script, and it runs in
+a Chromium the process started. A host runs the stages in two kinds of process. The build directory
+is the only thing that moves between them.
 
 | Process | Calls | What it holds |
 |---|---|---|
 | Voice | `narrate` and `score`, with `spend=True` | The key. It opens no page. |
-| Render | `check`, `storyboard`, `record`, `assemble` and `verify` | No key. Its pages run under `record.page_policy = "untrusted"`. |
+| Render | `check`, `storyboard`, `cue`, `record`, `assemble` and `verify` | No key. Its pages run under `record.page_policy = "untrusted"`. |
 
-`cue` reads only files and opens no page, so it runs in either. `assemble` draws the poster from the
-page, which is why it belongs to the render side.
+`cue` opens a page when a section's recording no longer stands, and it belongs to the render side.
+`assemble` draws the poster from the page, and belongs there too.
 
-The two parts are read off the pipeline rather than kept in a list of the host's own:
-`decktalk.Stage.keyed_stages()` is every stage whose row `holds_api_key`, and `decktalk.Stage.keyless_stages()`
-is every other. No row both holds the key and `opens_pages`.
+Read the two parts off the pipeline. `decktalk.Stage.keyed_stages()` is every stage whose row
+`holds_api_key`, and `decktalk.Stage.keyless_stages()` is every other. No row both holds the key and
+`opens_pages`.
 
 A run that may spend refuses to open a page under `record.page_policy = "untrusted"`, with
-`APPROVAL`, before any browser starts. So a host that sets that policy on both machines cannot put
-the key beside a page: a `build(spend=True)` whose stages open a page is refused before its first stage
-buys anything. A
-render job may call `build()` once the voice job has bought every take, because a build that does not
-spend plays them and never builds the voice, so no key is read in the process that opens the pages.
+`APPROVAL`, before any browser starts. A host that sets that policy on both machines cannot put the
+key beside a page. A `build(spend=True)` whose stages open a page is refused before its first stage
+buys anything.
+
+A render job may call `build()` once the voice job has bought every take. A build that does not
+spend plays them and never builds the voice. No key is read in the process that opens the pages.
 
 ```python
 import decktalk
@@ -837,35 +817,26 @@ result = project.verify()
 
 ### A ledger of what was bought
 
-A `cost.priced` line prices a whole run, before or after it. A `take.charged` line is written the moment
-the provider is paid for one take, once per take, after the provider answered and before anything
-that could fail writes the take. So a host that keeps its own ledger records every take it paid for,
-including one whose file never reached the disk, and a run that fails on its fourth take still leaves
-three lines. A provider that declares it bills nothing, such as `dtsp`, is paid nothing, so its takes
-write no `take.charged` line.
+A `cost.priced` line prices a whole run, before or after it. A `take.charged` line is written once
+per take, the moment the provider is paid. It is written after the provider answered and before
+anything that could fail writes the take.
 
-| Field | Meaning |
-|---|---|
-| `section` | The section the take voices. |
-| `turn` | The turn of its section this take reads, counted from one. |
-| `digest` | The take's input digest, which names its files. |
-| `voice` | The voice that read it, by its name in decktalk.toml. |
-| `provider` | The provider that was paid for it. |
-| `characters` | How many characters were sent for this take. |
-| `dollars` | What the take cost at the price in force. |
-| `possibly_charged` | True when the request was sent and its reply broke, so the provider may have billed it and no take was written. Its `dollars` count toward the run's ceiling and never toward what it spent. |
+A host that keeps its own ledger therefore records every take it paid for, including one whose file
+never reached the disk. A run that fails on its fourth take still leaves three lines. A provider
+that declares it bills nothing writes no `take.charged` line.
 
-The digest is what makes a retry safe to meter. A take already on disk is read from the cache and never
-bought again, so it earns no line, and a ledger keyed on `digest` sees at once when two runs bought
-the same words.
+Key the ledger on `digest`, the take's input digest. A take already on disk is never bought again
+and earns no line. A ledger keyed on `digest` shows when two runs bought the same words.
 
-`score` writes a `sound.charged` line the same way, once for each request the sound provider is
-paid for: one per ambience bed or effect, and one per part of the music. `name` is the name the item
-has in `decktalk.toml`, `kind` is `music`, `ambience` or `effect`, `digest` is the request's digest
-in the sound ledger, `seconds` is how much audio was asked for, and `dollars` is those seconds at the
-rate per minute its kind's table states. A request whose reply broke after it was sent, or that a
-Ctrl-C abandoned, writes its line
-with `possibly_charged` true, as a take's does.
+`score` writes a `sound.charged` line the same way, once for each request the sound provider is paid
+for: one per ambience bed or effect, and one per part of the music. Its `digest` is the request's
+digest in the sound ledger. Its `dollars` is the `seconds` asked for at the rate per minute its
+kind's table states.
+
+A line with `possibly_charged` true is a request that was sent and whose reply broke, or that a
+Ctrl-C abandoned. The provider may have billed it. Its `dollars` count toward the run's ceiling and
+never toward what it spent. [The event stream](/agents/json#the-event-stream) lists every field of
+both lines.
 
 ```python
 import decktalk
@@ -884,14 +855,15 @@ with project.events.subscribe(meter):
 
 ## Speech providers
 
-The voices a project can name in `[voices.NAME] provider` are a closed set of adapters in the engine:
-`elevenlabs`, the cloud voice, and `dtsp`, which speaks the DeckTalk speech protocol to
-`decktalk-voice`, a separate local server that is not part of this repository and is not yet public. Nothing is loaded
-from entry points, and a project file names an adapter and never code.
+The voices a project can name in `[voices.NAME] provider` are a closed set of adapters in the
+engine: `elevenlabs` and `dtsp`. `dtsp` speaks the DeckTalk speech protocol to `decktalk-voice`, a
+separate local server that is not yet public.
+[What a voiced run needs](/requirements#what-a-voiced-run-needs) covers both. Nothing is loaded from
+entry points, and a project file names an adapter and never code.
 
-A host can still hand `Machine.of` its own table, which is code it wrote and imported itself, and is
-how a test or a service runs the real stages against a voice that spends nothing. The types it
-builds against are public in `decktalk.speech`.
+A host can hand `Machine.of` its own table, which is code it wrote and imported itself. A test or a
+service uses one to run the real stages against a voice that spends nothing. The types it builds
+against are public in `decktalk.speech`.
 
 ```python
 from collections.abc import Sequence
@@ -921,19 +893,23 @@ machine = decktalk.Machine.of(environ={}, machine_file=Path("machine.toml"), cwd
 ```
 
 A project opened on that machine with `provider = "silent"` voices through it, and can name no voice
-the table leaves out. The bytes a provider answers with must be a take ffprobe can decode, such as the
-short silent MP3 this host keeps beside it, because DeckTalk measures every take it is handed. A host's provider declares no bill, so a run that buys from it is priced at
-nothing anybody stated, and `max_cost` refuses to guard it.
+the table leaves out. The bytes a provider answers with must be a take ffprobe can decode, such as
+the short silent MP3 this host keeps beside it. DeckTalk measures every take it is handed.
 
-A voice is billed by the name it is registered under, so a name DeckTalk ships holds only the adapter
-DeckTalk ships. A table that puts a host's own factory under `elevenlabs` or `dtsp`, or under any
-spelling of one in another case, width or with space around it, raises `ValueError` when the machine
-is built, naming the shipped voice and saying to register the factory under another name. Without
-that, a host's code under `dtsp` would be billed as the free local voice and bought by a run that may
-not spend. The table is copied when the machine is built, so changing the mapping afterwards changes
-no provider. The score is always bought from the sound adapter DeckTalk ships, which refuses without
-its key. The key is read from the machine's `environ`, and from a project's `.env` when `dotenv` is
-true, so a machine that holds no key and reads no `.env` buys no sound.
+A host's provider declares no bill. A run that buys from it has no stated price, and `max_cost`
+refuses to guard it.
+
+A voice is billed by the name it is registered under. A name DeckTalk ships holds only the adapter
+DeckTalk ships. A table that puts a host's own factory under `elevenlabs` or `dtsp` raises
+`ValueError` when the machine is built. So does any spelling of one in another case or width, or
+with space around it. Without that rule, a host's code under `dtsp` would be billed as the free
+local voice and bought by a run that may not spend.
+
+The table is copied when the machine is built. Changing the mapping afterwards changes no provider.
+
+The score is always bought from the sound adapter DeckTalk ships, which refuses without its key. The
+key is read from the machine's `environ`, and from a project's `.env` when `dotenv` is true. A
+machine that holds no key and reads no `.env` buys no sound.
 
 ## Settings
 
@@ -944,13 +920,15 @@ true, so a machine that holds no key and reads no `.env` buys no sound.
 decktalk.explain(key, *, project=None, value=None, machine=None) -> ConfigExplainResult
 ```
 
-`explain` reads one setting whole: its type, its unit, its safe range, the value in force, every layer
-that stated it, the variable that sets it, the findings it decides, the published numbers it feeds, and
-what a candidate value would clamp in this project. It is the result `config explain` prints. Without
-`project` the answer is about the defaults and the machine alone, which is what an agent reading the
-instruction set before it has a project needs. `machine` is the machine whose file and environment are
-the layers under and over the project, this process's own when none is given. `value` is a candidate
-spelled the way a command line spells it, held to the same safe range as a value that is written.
+`explain` reads one setting whole and returns the result `config explain` prints. It covers the
+setting's type, unit and safe range, the value in force and every layer that stated it. It also
+gives the variable that sets it, the findings it decides and the published numbers it feeds.
+
+| Parameter | Meaning |
+|---|---|
+| `project` | The project to answer for. Without it the answer is about the defaults and the machine alone. |
+| `machine` | The machine whose file and environment are the layers under and over the project. This process's own when none is given. |
+| `value` | A candidate, spelled the way a command line spells it. The result says what it would clamp in this project. It is held to the same safe range as a value that is written. |
 
 ```python
 import decktalk
@@ -961,13 +939,14 @@ for layer in explained.layers:
     print(" ", layer.layer.value, layer.value, layer.file, layer.line)
 ```
 
-`decktalk.results.Layer` is the five layers, lowest first: `DEFAULT`, `MACHINE`, `PROJECT`,
+`decktalk.results.Layer` is the layers, lowest first: `DEFAULT`, `MACHINE`, `PROJECT`,
 `ENVIRONMENT`, `OVERRIDE`. `decktalk.results.Scope` says which file a settings write lands in,
 `PROJECT` or `MACHINE`.
 
 ## Related
 
 - **Run the same calls from a shell:** [CLI](/reference/cli)
+- **Read the same objects as JSON:** [The JSON contract](/agents/json)
 - **Look up a settings key, its range and its hazard:** [Configuration](/reference/configuration)
 - **Look up the files a run writes:** [Build artifacts](/reference/artifacts)
 - **Look up what a page may declare:** [Runtime](/reference/runtime)

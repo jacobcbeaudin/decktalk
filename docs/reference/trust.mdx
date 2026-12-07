@@ -8,24 +8,21 @@ that renders other people's decks.
 
 ## What runs when you build a project
 
-A build runs two kinds of code that come with the project. Every page section is a web page, and its
-script runs in the Chromium that records it. A render section names a program in `render_command`,
-and `record` starts it to draw the section's picture. Both run as your user. On your own work that is
-what you want, and on someone else's it means their code reaches what you can reach.
+A build runs two kinds of code that come with the project.
+
+- Every page section is a web page. Its script runs in the Chromium that records it.
+- A render section names a program in `render_command`. `record` starts it to draw the section's
+  picture.
+
+Both run as your user. On someone else's project, their code reaches what you can reach.
 
 Two machine keys decide how far each is trusted: `record.page_policy` for the pages and
-`record.programs` for the programs. A project file that names either is refused, so a project cannot
-trust itself, and both are set with `decktalk config set KEY VALUE --scope machine`.
+`record.programs` for the programs. A project file that names either is refused, so a project
+cannot trust itself. Set both with `decktalk config set KEY VALUE --scope machine`.
 
 ## A page someone else wrote
 
-On your own machine a deck is your own work, so by default its page is trusted: it reaches the
-network the way it would in your browser, and a font or a library it loads from another origin is
-reported as [`PAGE_CDN_ASSET`](/reference/findings#PAGE_CDN_ASSET) rather than stopped.
-
-A service that renders pages other people wrote cannot extend that trust, because a trusted page
-reaches anything the machine can reach, a cloud metadata endpoint included. `record.page_policy`
-says how far a page is trusted.
+`record.page_policy` says how far a page is trusted.
 
 | Value | What the page may do |
 |---|---|
@@ -36,33 +33,37 @@ says how far a page is trusted.
 decktalk config set record.page_policy untrusted --scope machine
 ```
 
+A trusted page reaches anything the machine can reach, a cloud metadata endpoint included. That
+suits a deck you wrote. A font or a library it loads from another origin is reported as
+[`PAGE_CDN_ASSET`](/reference/findings#PAGE_CDN_ASSET) and not stopped.
+
 Under `untrusted`, three things hold at once.
 
 - **The sandbox is on, or nothing runs.** A Chromium that cannot start its sandbox is refused with a
   `TOOL` error. The run never falls back to a browser without one.
-- **No request leaves the origin.** The page is served at the project's own origin, and a request for
+- **No request leaves the origin.** The page is served at the project's own origin. A request for
   any other one is aborted before it reaches the network, whatever its scheme. The browser is also
-  pointed at a proxy that answers nothing, and WebRTC may not send UDP past it, which closes the
-  channels request routing never sees: a WebSocket, a DNS lookup and a WebRTC probe. The recording
-  still names every host the page reached for, as `PAGE_CDN_ASSET`.
+  pointed at a proxy that answers nothing, and WebRTC may not send UDP past it. That closes a
+  WebSocket, a DNS lookup and a WebRTC probe, which request routing never sees. The recording still
+  names every host the page reached for, as `PAGE_CDN_ASSET`.
 - **The browser environment is scrubbed.** Chromium is handed only the variables that say where a
-  file, a display, a locale or a proxy is, so a key the host holds never reaches the process that runs
+  file, a display, a locale or a proxy is. A key the host holds never reaches the process that runs
   a page's script. ffmpeg and ffprobe are handed the same set. This holds under `trusted` too.
 
-The policy is read by every launch that opens a project's page, which is `record`, `check`,
-`storyboard`, `cue` when a section's recording no longer stands, and every picture `assemble` draws.
+Every launch that opens a project's page reads the policy:
 
-A run that may spend never opens an untrusted page, because the API key is within its reach whether
-or not it finds anything to buy, so it is refused with `APPROVAL` before any browser starts. Voice in
-a run of its own with `decktalk narrate --spend`, then
-render in a run without `--spend`.
+- `record`, `check` and `storyboard`
+- `cue`, when a section's recording no longer stands
+- every picture `assemble` draws
+
+A run that may spend never opens an untrusted page, because the API key is within its reach. It is
+refused with `APPROVAL` before any browser starts, whether or not it finds anything to buy. Voice
+in a run of its own with `decktalk narrate --spend`, then render in a run without `--spend`.
 
 ## Programs a project names
 
-A project can name programs as well as pages: a render section's `render_command` draws its picture.
-A program runs with your user's rights and can read every file you can, the project's `.env`
-included. So cloning someone else's deck and building it would run their code as you, and
-`record.programs` decides whether it does.
+A render section's `render_command` names a program. It runs with your user's rights and can read
+every file you can, the project's `.env` included. `record.programs` decides whether it runs.
 
 | Value | What `record` and `build` do with a project's programs |
 |---|---|
@@ -71,8 +72,7 @@ included. So cloning someone else's deck and building it would run their code as
 | `run` | Every program runs without asking. |
 
 `untrusted` refuses every program whatever `programs` says. A refusal comes before any program
-starts and, in a build, before the first stage. The build below passes `--no-spend` because a build
-with no terminal to ask is otherwise refused with `APPROVAL` for the narration it would buy.
+starts and, in a build, before the first stage.
 
 ```console
 decktalk check                                          # lists every program as PROGRAM_NAMED
@@ -80,26 +80,27 @@ decktalk build --no-spend --set record.programs=run     # allow them for this on
 decktalk config set record.programs ask --scope machine # ask on every run on this machine
 ```
 
-`DECKTALK_RECORD_PROGRAMS=run` allows them for every command a job runs. Read the programs that
+The build above passes `--no-spend`. Without it, a build with no terminal to ask is refused with
+`APPROVAL` for the narration it would buy. `DECKTALK_RECORD_PROGRAMS=run` allows the programs for
+every command a job runs. Read the programs that
 [`PROGRAM_NAMED`](/reference/findings#PROGRAM_NAMED) lists before you allow them.
 
-A program runs in an empty scratch folder rather than in the project, and a word of its command that
-names a project file by a relative path is handed over as that file's absolute path. It gets the
-scrubbed environment with no proxy variable, because a proxy URL can carry a password. None of that
-keeps it from a file: DeckTalk hides no file from a program on any platform, `.env` included, so a
-machine that allows a project's programs trusts that project's author with every file the user can
-read.
+A program runs in an empty scratch folder and not in the project. A word of its command that names
+a project file by a relative path is handed over as that file's absolute path. The program gets the
+scrubbed environment with no proxy variable, because a proxy URL can carry a password.
+
+None of that keeps a program from a file. DeckTalk hides no file from it on any platform, `.env`
+included. A machine that allows a project's programs trusts that project's author with every file
+the user can read.
 
 ## The sandbox in a Linux container
 
-Chromium's sandbox needs user namespaces. In a Linux container that takes two things, and a container
-missing either one refuses an untrusted run.
+Chromium's sandbox needs user namespaces. In a Linux container that takes two things, and a
+container missing either one refuses an untrusted run.
 
-- **A user other than root.** Chromium refuses its sandbox to root, so run the render as an ordinary
-  user.
+- **A user other than root.** Chromium refuses its sandbox to root.
 - **A seccomp profile that allows user namespaces.** Docker's default profile blocks the calls the
-  sandbox makes. A render running as an ordinary user under the default profile is still refused, and
-  the same render under a profile that allows those calls launches.
+  sandbox makes, even for an ordinary user.
 
 The refusal names both:
 
@@ -109,12 +110,12 @@ error[TOOL]: could not launch Chromium with its sandbox on (...).
   docs: https://docs.decktalk.ai/reference/errors#TOOL
 ```
 
-The engine's refusal is defence in depth. A service that renders strangers' pages still runs each
-render in a network namespace with no egress of its own, because the machine is where the boundary
-belongs.
+The engine's refusal is one layer. A service that renders strangers' pages still runs each render
+in a network namespace with no egress of its own.
 
 ## Related
 
 - **Every host DeckTalk and a page contact:** [What leaves your machine](/reference/what-leaves-your-machine)
 - **The machine keys and their layers:** [Configuration](/reference/configuration#record)
 - **Render sections and the programs that draw them:** [Things that move](/guides/motion)
+- **Running DeckTalk as a service:** [Python API](/reference/python-api#running-decktalk-inside-a-service)

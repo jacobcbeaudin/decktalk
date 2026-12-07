@@ -1,6 +1,7 @@
 # Security
 
-This file says how DeckTalk handles your ElevenLabs API key, how to check that a release is the one CI built, and how to report a vulnerability.
+This file covers three things: how DeckTalk handles your ElevenLabs API key, how to verify a
+release, and how to report a vulnerability.
 
 ## How DeckTalk handles your API key
 
@@ -8,30 +9,28 @@ DeckTalk reads the ElevenLabs API key from the environment or from `.env` in the
 
 - DeckTalk never prints the key.
 - DeckTalk never writes the key under `build/`.
-- DeckTalk sends the key only to the ElevenLabs base URL this machine names (`[elevenlabs] base_url`), which no
-  project file can set.
-- The voice id is a published name rather than a secret, so it is committed in `decktalk.toml` and
-  may appear in a message.
+- DeckTalk sends the key only to the ElevenLabs base URL this machine names
+  (`[elevenlabs] base_url`), which no project file can set.
+- The voice id is a published name and not a secret. It is committed in `decktalk.toml` and may
+  appear in a message.
 
 ## A project's programs can read your key
 
-A project can name programs: a render section's `render_command`, which draws the section's picture. A
-program runs with your user's rights and can read every file you can, the `.env` that holds your key
-included. DeckTalk refuses a project's programs by default: `record` and `build` stop before any of
-them starts, and `decktalk check` lists each one. A machine allows them with `record.programs`
-(`ask` or `run`), which no project file can set, and `record.page_policy = "untrusted"` refuses them
-whatever it says. A program gets the scrubbed environment, with no key and no proxy variable, and runs
-in an empty scratch folder, but DeckTalk hides no file from it, so allow a project's programs only
-after you have read them.
+A render section names a program in `render_command`. The program runs with your user's rights and
+can read every file you can, the `.env` that holds your key included. DeckTalk refuses a project's
+programs by default, and only this machine's `record.programs` key allows them. Read a project's
+programs before you allow them.
+[Programs a project names](https://docs.decktalk.ai/reference/trust#programs-a-project-names) has
+the detail.
 
 ## A project's pages run in a browser with your network
 
 A deck is HTML and JavaScript, and `check`, `storyboard`, `record` and `build` open it in headless
-Chromium. By default `record.page_policy` is `trusted`: Chromium runs without its sandbox, and the
-page can reach anything this machine can, which includes localhost, the local network and a cloud
-metadata endpoint. That suits a deck you wrote. Before you open a project someone else wrote, set
-`record.page_policy = "untrusted"` in this machine's file. It turns the Chromium sandbox on and
-refuses every request that is not for a file of the project. No project file can set it.
+Chromium. By default Chromium runs without its sandbox, and the page can reach anything this machine
+can. Before you open a project someone else wrote, set `record.page_policy = "untrusted"` in this
+machine's file.
+[A page someone else wrote](https://docs.decktalk.ai/reference/trust#a-page-someone-else-wrote) says
+what that setting does.
 
 ## Verify a release
 

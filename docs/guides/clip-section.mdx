@@ -3,21 +3,13 @@ title: Play a clip
 description: Play a video of your own as one section of the film, and cut a piece of the finished film into a video of its own.
 ---
 
-A clip is one thing in DeckTalk, which is a short video file. The word is used two ways on this page
-and means the same thing each time.
-
-- A `[[section]]` with `clip = "media/intro.mp4"` plays a video file you supply, with its own audio,
-  as one section of the film. The voice says nothing there, because the clip carries its own sound.
-- `decktalk clip` writes a video file cut from a section of the finished film, with its own audio and
-  its own words file, so a piece of the film can be played again or handed to somebody else.
-
-One noun names a short video file whoever made it, so a clip you supply, a film DeckTalk built and a
-clip DeckTalk cuts are the same kind of thing, and a clip section plays any of them the same way.
+A clip is a short video file. A section can play one you supply, and `decktalk clip` cuts one out
+of the finished film. A clip section plays either kind the same way.
 
 ## A section that plays your own video
 
-A clip section names its file and nothing else about the picture. It has no `page` and no `scene`,
-`cues.json` says nothing about it, and `script.md` needs no heading for it.
+A clip section names its file, and the clip carries its own sound. The section has no `page` and
+no `scene`. `cues.json` says nothing about it, and `script.md` needs no heading for it.
 
 ```toml decktalk.toml
 [[section]]
@@ -36,81 +28,61 @@ slate_seconds = 4                 # how long the slate plays while the file is m
 | `optional` | `false` | Says this section is allowed to play its slate. |
 | `seamless` | `false` | Says the clip opens on the previous section's last picture, which `verify` measures. |
 
-A clip that is not the project's frame size is scaled to fit and padded with black, so a portrait
-phone video plays in a letterbox rather than distorted. A clip with no audio track plays silent, and
-`assemble` says so on the stream.
+A clip that is not the project's frame size is scaled to fit and padded with black. A clip with no
+audio track plays silent, and `assemble` says so on the stream.
 
 ### While the file is not there
 
-A clip section whose file is missing plays a titled slate for `slate_seconds`, so a project can carry
-the section before the video exists and everyone can watch the film with a hole labelled rather than
-a hole. The slate carries the section number, the line `Your clip goes here`, and the path to drop the
-file at. It is kept under `build/stills/` by everything it shows, so a renamed chapter or a new colour
-draws it again. It is drawn on the colour
-[`[video] slate_color`](/reference/configuration#video) names, and `[mix] slate` points at an image of
-your own to use in its place.
+A clip section whose file is missing plays a titled slate for `slate_seconds`. The slate shows the
+section number, the line `Your clip goes here`, and the path to drop the file at.
+[`[video] slate_color`](/reference/configuration#video) names its colour, and `[mix] slate` names
+an image of your own to use in its place.
 
-Nothing about a slate is silent about itself: `decktalk status` reports the missing file as an error,
-[`FILE_MISSING`](/reference/findings#FILE_MISSING), naming the section and the path, and a build writes
-the film with the slate in it and then stops before `verify`. A section marked `optional` is the one
-exception, because it has said the slate is allowed, so its film is measured and the build exits 0.
+`decktalk status` reports the missing file as [`FILE_MISSING`](/reference/findings#FILE_MISSING),
+an error. A build writes the film with the slate in it and then stops before `verify`. A section
+marked `optional` is the exception: its film is measured and the build exits 0.
 
 ### Putting one between two page sections
 
-A section's number is its place in the film, so adding a clip in the middle renumbers what follows it.
+A clip added in the middle renumbers the sections after it.
 
 1. In `decktalk.toml`, add 1 to the `number` of every section after the new clip, from the last one
-   upward, then add the clip section's own table.
-2. In `script.md`, renumber the same headings. The clip section needs no heading of its own, and a
-   heading there is never voiced, because the voice reads every section that does not play a clip.
-3. In `cues.json`, rename each later section key, from the last one upward. The [cue id](/concepts/cues#the-cue-id)s do not
-   move, because they name slides, and the slides of the page are untouched by a renumbering of the
-   film.
+   upward. Then add the clip section's own table.
+2. In `script.md`, renumber the same headings. The clip section needs no heading, and a heading
+   there is never voiced.
+3. In `cues.json`, rename each later section key, from the last one upward. The
+   [cue ids](/concepts/cues#the-cue-id) do not move, because they name slides.
 4. Run `decktalk build`.
 
-A renumbered section is voiced again by nothing. A take is named by the digest of what was sent to
-the voice, and the section number is not one of those things, so the take is found by its content and
-the run buys nothing. [Rebuild one section](/guides/rebuild-one-section) is the whole of that rule.
+The renumbering buys nothing. A take is found by its content and not by its section number, as
+[What makes a take stale](/guides/rebuild-one-section#what-makes-a-take-stale) says.
 
 ## How a clip splits the narration
 
-The joined narration holds the spoken sections back to back with no gap, and the film does not. A
-clip between two page sections pauses the narration, and the next page section resumes it on its own
-first frame. So the track plays in runs of consecutive page sections, and each run starts where its
-first section starts in the film.
+The joined narration holds the spoken sections back to back. A clip between two page sections
+pauses the narration, and the next page section resumes it on its own first frame.
 
 <Frame caption="A nine-section film: the narration pauses for each clip and resumes with the next page section.">
   <img className="block dark:hidden" src="/images/narration-split-light.svg" alt="The narration track holds sections 1, 2, 3, 4, 6, 8 and 9 back to back. The video plays section 5, a clip of 4.00 seconds, after section 4, and section 7, a clip of 5.04 seconds, after section 6. The narration splits before each page section that follows a clip, and sections 6, 8 and 9 start later in the video. Captions sit under page sections only. Each chapter starts with a section, and consecutive sections with the same title share one." />
   <img className="hidden dark:block" src="/images/narration-split-dark.svg" alt="The narration track holds sections 1, 2, 3, 4, 6, 8 and 9 back to back. The video plays section 5, a clip of 4.00 seconds, after section 4, and section 7, a clip of 5.04 seconds, after section 6. The narration splits before each page section that follows a clip, and sections 6, 8 and 9 start later in the video. Captions sit under page sections only. Each chapter starts with a section, and consecutive sections with the same title share one." />
 </Frame>
 
-One rule places the track, and the captions and the cut check read it too, so all three agree about
-where a moment of the narration plays.
+The captions and the cut check place the narration by the same rule.
 
-- A page section's `hold_seconds` splits the narration exactly as a clip does, because the hold is
-  picture with no speech under it.
-- The clip's own audio joins the mix at its section start, matched to the narration's loudness,
-  trimmed to its picture and faded over twenty milliseconds at each edge, so a cut into it never
-  clicks.
-- The music ducks under the whole of a clip, because a clip's dialogue is its own. [Sound](/concepts/sound)
-  is the whole mix.
+- A page section's `hold_seconds` splits the narration as a clip does.
+- The clip's own audio joins the mix at its section start. It is matched to the narration's
+  loudness, trimmed to its picture and faded over twenty milliseconds at each edge.
+- The music ducks under the whole of a clip. [Sound](/concepts/sound) covers the mix.
 - A clip section gets its own chapter marker, unless the section before it carries the same
-  `chapter`, in which case the two share one.
-- The narration does not depend on how long a clip runs. After you replace a clip file, run
-  `decktalk assemble` and then `decktalk verify`, and nothing is voiced or recorded.
-
-## Play a film DeckTalk built
-
-A film DeckTalk built writes its words beside itself, as `build/final/<name>.words.json`: every word
-the film says, as its captions show it, with its voice and its turn. Copy the film and that file into
-the project under one name, such as `media/larkbill.mp4` and `media/larkbill.words.json`, and a clip
-section that plays the film has its speech captioned on this film's clock.
+  `chapter`. Then the two share one.
+- After you replace a clip file, run `decktalk assemble` and then `decktalk verify`. Nothing is
+  voiced or recorded.
 
 ## Caption the speech inside a clip
 
-The captions are built from the narration's word times, so a clip's own speech is captioned from
-the words file beside the clip, `<clip>.words.json`, and by nothing when there is none. A words file
-is one object with a `words` list, and each word carries its span in seconds after the clip starts.
+The captions are built from the narration's word times. A clip's own speech is captioned from the
+words file beside the clip, `<clip>.words.json`, and by nothing when there is none. A words file is
+one object with a `words` list. Each word carries its span in seconds after the clip starts.
 
 ```json media/intro.words.json
 {
@@ -121,43 +93,35 @@ is one object with a `words` list, and each word carries its span in seconds aft
 }
 ```
 
-Give each word its own punctuation and case, because the captions break where the sentences end. Save
-it beside the clip under the clip's name, as `media/intro.words.json` beside `media/intro.mp4`, and
-run `decktalk assemble`. `decktalk clip` writes this file beside every clip it cuts, and every build
-beside its film.
+Give each word its own punctuation and case, because the captions break where the sentences end.
+Save the file beside the clip under the clip's name, as `media/intro.words.json` beside
+`media/intro.mp4`, and run `decktalk assemble`.
 
 - A word that starts after the clip's picture ends is left out.
 - A slate has no captions, and neither has a clip with no audio track.
-- A clip with no words file beside it plays with no captions.
-- The transcript page carries the same words as one paragraph, so a reader is not left with a silent
-  gap where the clip is.
+- The transcript page carries the same words as one paragraph.
+- A word may also carry `voice` and `turn`. The captioned copy carries them as `data-voice` and
+  `data-turn`, and no caption file names them.
 
-A take's own `<digest>.words.json` in `takes/` has this shape, and so does the file
-`decktalk clip` writes beside every clip it cuts. A word may also carry `voice` and `turn`, which
-`decktalk clip` and a build's `<name>.words.json` write: a caption of it carries them as
-`data-voice` and `data-turn` in the captioned copy, so a page sets it by its voice, and no caption
-file names them.
+`decktalk clip` writes this file beside every clip it cuts. A build writes it beside its film, as
+`build/final/<name>.words.json`. To play a film DeckTalk built with its captions, copy the film and
+that file into the project under one name, such as `media/larkbill.mp4` and
+`media/larkbill.words.json`.
 
 ## Cut a clip out of the film
 
-`decktalk clip` cuts a span of one built page or render section into its own file. The picture is a run of whole
-frames of `build/sections/NN.mp4` and the sound is the finished film's over the same span, so a clip
-is a piece of the film rather than a second render of it: it carries the voice, the effects and the
-score, as the film mixed them.
-
-The clock is the section's own. Zero is where the section starts, and the lead of silence before its
-first word is part of the span like anything else.
+`decktalk clip` cuts a span of one built page or render section into its own file. The picture is a
+run of whole frames of `build/sections/NN.mp4`. The sound is the finished film's over the same
+span. The clock is the section's own, and zero is where the section starts.
 
 <Steps>
   <Step title="Find the span">
-    `decktalk words` is the one command that maps script text to seconds, and it is the clock
-    `--start` and `--end` are written against.
+    `decktalk words` prints each word with its start and its end, in seconds after the section
+    starts. `--start` and `--end` are written against that clock.
 
     ```console
     decktalk words --section 1
     ```
-
-    Each row is one word with its start and its end, in seconds after the section starts.
   </Step>
 
   <Step title="Cut it">
@@ -177,13 +141,10 @@ first word is part of the span like anything else.
     A `clip` without `--end` is refused as a [`USAGE`](/reference/errors#USAGE) error, which exits 2,
     before anything is read.
 
-    The span is rounded outward to whole frames, because a clip that began part way through a frame
-    would play its first frame twice. At the default twenty-five frames a second, that is a fortieth
-    of a second either way.
-
-    Two files are written: the clip, and `<name>.words.json` beside it, holding every word wholly
-    inside the span in seconds after the clip starts. A word the span cuts in two is left out and
-    said aloud on the stream, so move `--end` into the silence beside the word to keep it.
+    The span is rounded outward to whole frames. The command writes the clip, and
+    `<name>.words.json` beside it with every word wholly inside the span. A word the span cuts in
+    two is left out, and the stream says so. Move `--end` into the silence beside the word to keep
+    it.
 
     {/* sample: clip, decktalk clip --section 1 --start 0.48 --end 1.92 --hold-seconds 0.5 --out media/open-line.mp4, on a starter built with --no-spend */}
     ```text
@@ -196,9 +157,6 @@ first word is part of the span like anything else.
   </Step>
 
   <Step title="Play it in a clip section">
-    A clip section names the clip, and its captions come from the words file the command wrote
-    beside it.
-
     ```toml decktalk.toml
     [[section]]
     number = 4
@@ -210,7 +168,7 @@ first word is part of the span like anything else.
   </Step>
 </Steps>
 
-The JSON is one flat object, so a caller reads what was written without parsing a line.
+`--json` prints one flat object.
 
 {/* sample: clip-json, decktalk clip --section 1 --start 0.48 --end 1.92 --hold-seconds 0.5 --out media/open-line.mp4 --json, on a starter built with --no-spend */}
 ```json
@@ -233,16 +191,14 @@ The JSON is one flat object, so a caller reads what was written without parsing 
 }
 ```
 
-`seconds` is the whole clip, the span and the hold together, and `hold_seconds` is the hold as whole
-frames.
-
-`estimated` is true when the section carries placeholder narration, which is the one fact that
-decides whether the word times in the file beside the clip can be trusted.
+`seconds` is the whole clip, the span and the hold together. `hold_seconds` is the hold as whole
+frames. `estimated` is true when the section carries placeholder narration, and the word times in
+the words file are then estimates.
 
 ### What it refuses, and why
 
-`clip` reads two things the pipeline wrote, so it refuses rather than guessing when either is not
-there. Each refusal names the command that makes what is missing.
+`clip` reads files the pipeline wrote. It refuses when one is not there, and each refusal names
+the command that makes it.
 
 | The refusal | What to do |
 |---|---|

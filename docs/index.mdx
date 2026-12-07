@@ -10,25 +10,21 @@ description: Make a narrated video from a Markdown script and HTML slides, where
 
 DeckTalk turns a Markdown script, HTML slides and your voice into one narrated mp4. You write the
 words in `script.md` and the pictures in an HTML page. `cues.json` names the spoken phrase each
-picture lands on, and the finished film is measured against that promise before you are told it is
-built.
+picture lands on. DeckTalk measures the finished film against those phrases before it reports the
+film built.
 
 ## Start here
 
-Two pages take you from an empty machine to a section of your own.
-
 - [Quickstart](/quickstart) installs DeckTalk and builds the starter film with no account and no spend.
 - [Your first deck](/guides/first-deck) writes one section across the four files, then checks, builds and verifies it.
-
-[Requirements and costs](/requirements) covers what a machine needs, what it downloads, and which
-commands spend money, and [Examples](/examples) lists the finished projects `decktalk init` writes.
+- [Requirements and costs](/requirements) covers what a machine needs, what it downloads, and which commands spend money.
+- [Examples](/examples) lists the finished projects `decktalk init` writes.
 
 ## Understand the model
 
 - [How it works](/concepts/how-it-works) walks the six stages, from the spoken takes to the measured film.
 - [Cues](/concepts/cues) explains how a phrase from the script becomes a second on a section clock.
-- [The page contract](/concepts/page-contract) is how a slide tells the recorder what it is doing, and [Design a slide](/guides/design-a-slide) turns that into a slide worth watching.
-- [Writing for the ear](/guides/writing-for-the-ear) gives every picture a word worth landing on.
+- [The page contract](/concepts/page-contract) is how a slide tells the recorder what it is doing.
 - [Sound](/concepts/sound) covers the music, the ambience bed and the effects.
 
 ## What a section can be
@@ -49,9 +45,8 @@ commands spend money, and [Examples](/examples) lists the finished projects `dec
 
 <div className="dt-note">
 
-Building with an agent? The command line is the instruction set and it documents itself: `decktalk
---help`, `decktalk schema`, `decktalk schema setting` and `decktalk status --json` answer most of
-it. [Skills](/agents/skills) covers the craft those four calls cannot say, and the [reference
-card](/reference/card) puts every file, command and rule on one page.
+If you build with an agent, [AGENTS.md](/agents/agents-md#the-four-calls-that-tell-an-agent-everything)
+names the calls that document the command line, and [Skills](/agents/skills) covers the craft those
+calls cannot teach.
 
 </div>

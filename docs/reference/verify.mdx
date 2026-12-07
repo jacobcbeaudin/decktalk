@@ -3,21 +3,22 @@ title: Verify
 description: What decktalk verify measures on the finished film, every column it prints, every finding it can raise, and the setting that moves each one.
 ---
 
-`decktalk verify` is the last stage and the only one that makes no artifact. It opens the finished
-mp4 and measures it against the clock the earlier stages promised it would keep. It changes nothing
-a later run reads: the only files it touches are its own events file and the build lock it holds
-while it measures. This is the page to read when a number it printed is not the number you expected.
+`decktalk verify` is the last stage, and the only one that makes no artifact. It opens the finished
+mp4 and measures it against the clock the earlier stages promised. The only files it touches are
+its own events file and the build lock.
 
-Five things are measured. Every section must open on a real picture past its dip to black. The
-No take may still be sounding past the point where the narration cuts it, so no cut lands on a word. A section that
-declares itself seamless must open on the picture the section before it ended on. Every cue must
-change the picture, by enough to be seen, within the offset limit of the word it was promised to,
-with every declared motion around it masked out. And every declared motion must depart and arrive on
-its own lane within that same limit of its words.
+It measures these things:
 
-Beside those five it repeats what every recording log already judged, rather than measuring it again,
-so a page that threw or an equation that was never typeset is still a finding after the build that
-recorded it, and after a build somebody else recorded.
+- **Section starts.** Every section opens on a real picture, past its dip to black.
+- **Cuts.** No take is still sounding where the narration cuts it.
+- **Seams.** A section that declares itself seamless opens on the picture the section before it
+  ended on.
+- **Cues.** Every cue changes the picture, by enough to be seen, within the offset limit of its
+  word. Declared motion around it is masked out.
+- **Motions.** Every declared motion departs and arrives within that same limit of its words.
+
+It also repeats every finding the recording logs hold, without measuring again. A page that threw
+is still a finding after the build that recorded it.
 
 ## Running it
 
@@ -27,20 +28,19 @@ decktalk verify --section 2
 decktalk verify --json
 ```
 
-`--section N` narrows every measurement to those sections, taking `3`, `3,5` or `7-9` and repeating.
-`--fail-on` and `--allow` decide what fails the run, as
+`--section N` narrows every measurement to those sections. It takes `3`, `3,5` or `7-9`, and it
+repeats. `--fail-on` and `--allow` decide what fails the run, as
 [Which findings fail a run](/agents/json#which-findings-fail-a-run) says. `decktalk verify --help`
-prints every flag.
+prints every flag. The stage inside `decktalk build` is the same call.
 
-The stage inside `decktalk build` is the same call, so a build measures everything a bare `verify`
-would.
+`verify` refuses with `NOT_BUILT` before it measures anything in these cases:
 
-Three refusals come before any measurement. A film that is not there is `NOT_BUILT`, and so is a film
-that carries no placements file and has no section files to read a shape from. Both say to run
-`decktalk assemble` first. A film whose recorded page sections have no recording log under
-`build/recordings/` is `NOT_BUILT` too, because without the logs `verify` would repeat none of the
-recorder's findings and measure none of the motion, so a film moved to another machine takes
-`build/recordings/` with it. A section the film filled with black was never recorded and needs none.
+- The film is not there. Run `decktalk assemble` first.
+- The film has no placements file and no section files to read a shape from. Run
+  `decktalk assemble` first.
+- A recorded page section has no recording log under `build/recordings/`. The logs hold the
+  recorder's findings and the motion lanes, so a film moved to another machine takes
+  `build/recordings/` with it.
 
 ## What it prints
 
@@ -64,85 +64,74 @@ Verifying build/final/my-lesson.mp4, 0:50 long.
  3         3.1:make      44.39    44.40   +0.01
 ```
 
-The table holds one row per cue that was measured all the way to an onset. A cue that was skipped has
-no row, and neither has one that changed nothing or whose reveal never stepped. Each of those raises
-a finding of its own, except a cue that `cues.json` opted out of, which is silent by design. The
-starts, the cuts and the seams print no table at all: their numbers are in `decktalk verify --json`,
-and what is wrong about any of them is a finding.
+The table holds one row per cue that was measured all the way to an onset. A cue with no row was
+skipped, changed nothing, or never stepped. Each of those raises a finding, except a cue that
+`cues.json` opted out of. The starts, the cuts and the seams print no table. Their numbers are in
+`decktalk verify --json`.
 
 | Column | JSON field | Meaning |
 |---|---|---|
 | `Section` | `section` | The section number, which is the number in `decktalk.toml` and not the scene number. |
-| `Cue` | `cue` | The cue id, which is the slide id, a colon and the cue name the page wrote. |
-| `Spoken` | `spoken` | When the cue's word is spoken in the film, in seconds. After a build on placeholders this is where the click for that word actually sounds. After a voiced build it is the cue's own second in the film. |
+| `Cue` | `cue` | The [cue id](/concepts/cues#the-cue-id). |
+| `Spoken` | `spoken` | When the cue's word is spoken in the film, in seconds. [The word the onset is measured against](#the-word-the-onset-is-measured-against) says how it is found. |
 | `Shown` | `shown` | When the picture changed, in seconds, which is the onset. |
 | `Offset` | `offset_seconds` | `Shown` less `Spoken`, in seconds. A negative value means the picture moved early. |
 | `Masked` | `masked_percent` | How much of the frame declared motion masked out of this cue, or empty when nothing did. [Motions](#motions) says what is masked. |
 
-A deck that declares motions prints a second table under the first, with one row per landing that
-was measured. [Motions](#motions) gives its columns.
+A deck that declares motions prints a second table under the first, with one row per measured
+landing. [Motions](#motions) gives its columns.
 
-`change_percent` is in the JSON and not in the table: it is how much of the picture the reported
+`change_percent` is in the JSON and not in the table. It is how much of the picture the reported
 probe found changed.
 
 ## The frame of reference
 
-Every second on this page is a second in the finished film. `verify` reads the film's own placements,
-`build/final/placements.json`, for where each section starts and how long the whole film runs, because that
-file is the film's own record of its shape. With no placements file it adds up the section files instead and
-says on its stream that it did.
+Every second on this page is a second in the finished film. `verify` reads
+`build/final/placements.json` for where each section starts and how long the film runs.
 
-Shares are measured on a quarter-size copy of the frame, which is `verify.probe_width` by
-`verify.probe_height`, both derived from the frame size. A share is the percentage of pixels whose
-luma differs by more than a level, so the comparison reads brightness and never colour: a reveal that
-changes only colour at the same brightness reads as no change, and the way to keep such a cue is
+Shares are measured on a quarter-size copy of the frame. A share is the percentage of pixels whose
+luma differs by more than a level, so the comparison reads brightness and never colour. A reveal
+that changes only colour at the same brightness reads as no change. Mark such a cue
 `"verify": false` in `cues.json`.
 
 ## Section starts
 
-For each section that the film plays, `verify` reads the frame `verify.after_dip_seconds` past the
-section's start and takes its brightest luma. A frame whose brightest pixel is at or under
-`verify.black_max_luma` is black, and the section opens on nothing.
+For each section the film plays, `verify` reads the frame `verify.after_dip_seconds` past the
+section's start and takes its brightest luma. At or under `verify.black_max_luma` the frame is
+black, which is `RECORD_BLACK`.
 
-The probe sits a fixed distance past the start whatever the dip is, so a dip longer than the default
+The probe sits a fixed distance past the start whatever the dip is. A dip longer than the default
 needs `after_dip_seconds` raised past it. A clip section gets a row like any other.
 
 ## Cuts
 
-The narration plays each take to its sound end and cuts it there, so that is where a word can be
-sliced. For each section that has a take, `verify` reads every one of its takes from its own file
-and measures the level in the window just after that take's sound end, which is the sound the cut
-throws away. The window is `verify.cut_window_seconds` or what is left of the file, whichever is
-shorter, and the level is an RMS. The row carries the loudest of the section's takes. Above
-`verify.cut_max_dbfs` a take was still sounding where it was cut, which is `CUT_SPEECH`.
+The narration plays each take to its sound end and cuts it there. For each section that has a take,
+`verify` reads every one of its takes from its own file. It measures the RMS level in the window
+after that take's sound end. The window is `verify.cut_window_seconds` or what is left of the file,
+whichever is shorter. Above `verify.cut_max_dbfs` a take was still sounding where it was cut, which
+is `CUT_SPEECH`. The row carries the loudest of the section's takes.
 
-Each take is read alone on purpose, so music or a sound effect at a boundary is never taken for
-speech, and the silence DeckTalk places after a take is never measured in place of the take. A clip
-section carries its own audio and has no row.
+Each take is read alone, and music or a sound effect at a boundary is never taken for speech. A
+clip section carries its own audio and has no row.
 
-Each row also carries a step, which is how far the level of the finished film jumps across the cut,
-measured over a twentieth of a second on each side. It is reported for a reader and no limit is held
-against it.
+Each row also carries `step_dbfs`: how far the level of the finished film jumps across the cut. No
+limit is held against it.
 
 ## Seams
 
 A section that sets `seamless = true` in `decktalk.toml` claims it opens on the picture the section
 before it ended on. `verify` compares the outgoing section's last whole frame with the incoming
-section's first, both taken outside any dip so that a fade through black is never read as a jump.
-Over `verify.cut_change_max_percent` of the frame changing is a visible seam, and `verify` raises
-`CUT_POP` against it. A seam is only ever a seamless cut, so a section that does not set `seamless`
-has no row here and its cut is never judged for the picture.
+section's first. Both are taken outside any dip. Over `verify.cut_change_max_percent` of the frame
+changing is `CUT_POP`. A section that does not set `seamless` has no row.
 
-The recorder steps the section clock, so a seamless section opens on the very frame the section
-before it ended on, and the first frame alone decides `CUT_POP`. A picture that arrives even one frame
-late is a frame a viewer sees jump. When the two do not match, the next three frames are read as well,
-so the row can say how late the outgoing picture arrived: `drift_seconds` is how far past the cut it
-was found, in seconds, and it is zero when the seam matched straight away.
+The first frame alone decides `CUT_POP`. When the two frames do not match, the next three frames
+are read as well. `drift_seconds` is how far past the cut the outgoing picture was found, and it is
+zero when the seam matched straight away.
 
 ## Cues
 
-A cue check asks one question: did the picture change because of this cue, and did it change when the
-word was said. It is answered in stages, and each stage has its own way of failing.
+A cue check asks whether the picture changed because of this cue, and whether it changed when the
+word was said.
 
 ### Reference frame
 
@@ -155,66 +144,43 @@ verify.reference_lead_seconds = verify.cue_offset_max_ms / 1000
                               + verify.reference_lead_extra_ms / 1000
 ```
 
-`GUARD_FRAMES` is 1.5, which is half a frame of rounding guard on each side of the window the offset
-limit allows, and `video.fps` is the rate the recorder steps the section clock at, so the guard is
-always one and a half of the film's own frames. The lead has to be at least that wide: a reveal that lands at the early edge of
-the offset limit would otherwise already be showing in the reference frame, and the check would
-measure the change only once the reveal had settled.
+`GUARD_FRAMES` is 1.5, which is half a frame of rounding guard on each side of the window the
+offset limit allows. With a shorter lead, a reveal at the early edge of the offset limit would
+already show in the reference frame. `verify.reference_lead_extra_ms` widens the lead for a deck
+whose reference frame is still inside its own reveal. It defaults to 0.
 
-`verify.reference_lead_extra_ms` is the escape hatch for a deck whose reference frame is still inside
-its own reveal. It defaults to 0 because the lead is already as wide as the limit implies.
-
-The reference may not sit inside the section's fade-in, where the picture is still coming up from
-black, and it must sit at least one frame before the cue. When no frame satisfies both, the cue is
-skipped with `at_section_start` as its reason.
+The reference may not sit inside the section's fade-in, and it must sit at least one frame before
+the cue. When no frame satisfies both, the cue is skipped with `at_section_start` as its reason.
 
 ### Probes
 
-A probe is the frame a fixed delay after the cue. `verify.probe_delays_seconds` names the delays, 0.7
-and 1.5 seconds by default, and the later one is what catches a slow reveal. A probe that would fall
-within 0.05 seconds of the section's end is dropped, and a cue whose probes are all dropped is
-skipped with `too_close_to_end` as its reason.
+A probe is the frame a fixed delay after the cue. `verify.probe_delays_seconds` names the delays,
+0.7 and 1.5 seconds by default. The later one catches a slow reveal. A probe that would fall within
+0.05 seconds of the section's end is dropped. A cue whose probes are all dropped is skipped with
+`too_close_to_end` as its reason.
 
 Each probe gets a control share, which measures motion that has nothing to do with the cue. The
-control is the quieter of two back-to-back spans of the probe's own length that end at the reference
-frame. Steady motion, such as a camera push, shows in both spans. An earlier reveal that is still
-settling shows in only one, so taking the smaller of the two leaves it out. A span that would start
-before the section's floor is dropped, and with both dropped the control is zero.
+control is the quieter of two back-to-back spans of the probe's own length that end at the
+reference frame. Steady motion shows in both spans. An earlier reveal that is still settling shows
+in only one, and taking the smaller share leaves it out.
 
 <Frame caption="Probes run forward from the reference frame to each delay after the cue, and two back-to-back control spans of the same length run back from the reference.">
   <img className="block dark:hidden" src="/images/verify-probes-light.svg" alt="A time axis around one cue. A dashed line marks the reference frame a short way before the cue. Bars run from it forward to two probes after the cue, each labelled with the share of the frame that changed, and the earlier probe is marked as the reported one. Two equal control spans run back from the reference, each labelled with its own share." />
   <img className="hidden dark:block" src="/images/verify-probes-dark.svg" alt="A time axis around one cue. A dashed line marks the reference frame a short way before the cue. Bars run from it forward to two probes after the cue, each labelled with the share of the frame that changed, and the earlier probe is marked as the reported one. Two equal control spans run back from the reference, each labelled with its own share." />
 </Frame>
 
-The figure shows the arrangement rather than this release's numbers, which were measured on an
-earlier one. Run `decktalk verify --json` for what your own film measures.
+The figure shows the arrangement and not this release's numbers.
 
 ### The neighbour allowance
 
-Another cue of the same section can spoil a probe. Its own reveal would count as this cue's change if
-it can fall inside the probe's span, or as motion that was always there if it can fall inside every
-control span that is measured. The allowance that decides whether a neighbour reaches into a span is
-deliberately not symmetric.
+Another cue of the same section can spoil a probe. It does when its reveal can fall inside the
+probe's span, or inside every measured control span. Backward, a neighbour is allowed the reference
+lead, because a reveal may land that early and still pass. Forward, it is allowed its own declared
+span, scaled by `motion.scale`. A neighbour closer than the reference lead is treated as part of
+the same reveal.
 
-- **Backward** it is the reference lead, which is `verify.cue_offset_max_ms / 1000` plus the guard
-  frames over the capture rate plus `verify.reference_lead_extra_ms / 1000`. A reveal may legally land
-  that early and still pass, so the check has to assume a neighbour might.
-- **Forward** it is the neighbouring effect's own declared span, taken from the attribute registry
-  through the catalog the page published and scaled by `motion.scale`. An effect stops moving when its
-  own animation ends, and not a fixed distance later.
-
-One symmetric constant cannot serve both directions. It is too short for a draw, which keeps moving
-for most of half a second, and too long for a cut, which is over the instant it fires. Reading the
-span the effect itself declares is what makes a tight passage of cues measurable at all.
-
-A neighbour closer to this cue than the backward allowance is not a neighbour. It cannot be told apart
-from the cue being measured, so it is part of the same reveal.
-
-When a probe is spoiled, it is fitted to the longest shorter delay that nothing spoils, down to one
-frame past the offset limit, so a reveal at the late edge of that limit still shows. Two probes fitted
-to the same delay count once. `verify` says on its stream which cue was fitted and to what, as a
-detail line that `-v` prints, because a fitted probe is how a close pair is measured and not a
-problem.
+A spoiled probe is fitted to the longest shorter delay that nothing spoils, down to one frame past
+the offset limit. `-v` prints which cue was fitted and to what.
 
 {/* sample: verify-close-pair, decktalk -v verify, a --no-spend build of a fresh starter */}
 ```text
@@ -236,25 +202,18 @@ thin when      changed share <  verify.thin_change_factor * verify.changed_share
 ```
 
 Both shares are measured at `verify.probe_diff_luma`. A cue that fails the test raises
-`CUE_NO_CHANGE` and nothing further is measured for it. A cue that passes by less than the factor
-raises `CUE_THIN_CHANGE`, which is a warning: the cue did pass, and a slightly smaller reveal or a
-little more motion around it would not have been measured at all. Setting
-`verify.thin_change_factor` to 1 turns that second opinion off.
+`CUE_NO_CHANGE`, and nothing further is measured for it. A cue that passes by less than the factor
+raises `CUE_THIN_CHANGE`, which is a warning. Setting `verify.thin_change_factor` to 1 turns that
+warning off. `video.crf` moves both, because harder compression smooths away small changes.
 
-The `change_percent` in the JSON is the reported probe's share, which is not always the largest share
+The `change_percent` in the JSON is the reported probe's share. It is not always the largest share
 measured, because the reported probe is chosen on margin.
 
 ### `PAGE_THIN_DRAW`
 
-`decktalk check` runs the same arithmetic over two frozen frames rather than over the film, and it
-has one code of its own for the case a stroke makes. `PAGE_THIN_DRAW` is a warning, and it says that
-an entrance drawn as a stroke sweeps less of the frame than a change has to cross to be seen. A
-stroke that thin is a stroke nobody will see rather than a reveal that never happened, which is why it
-is not `CUE_NO_CHANGE`.
-
-It is measured in Python from the frozen frames and never raised by the page itself, because the
-floor it is read against is `verify.changed_share_min_percent`, a settings key no browser can read.
-`video.crf` moves it too, since the encoder's own ringing competes with a thin stroke.
+`decktalk check` runs the same arithmetic over two frozen frames. `PAGE_THIN_DRAW` is its warning
+for an entrance drawn as a stroke that sweeps less of the frame than a change must cross to be
+seen. The floor is `verify.changed_share_min_percent`.
 
 ### The onset
 
@@ -266,50 +225,45 @@ Once a cue has passed the change test, `verify` finds the frame the reveal began
    `verify.block_height`, which is one pixel per H.264 transform block.
 3. The onset is the first frame after the reference whose share rises by at least
    `verify.onset_rise_points` over the frame before it, and whose block share is above zero.
-4. When no frame rises that much, the onset is the first frame after the reference whose share passes
-   a floor, and whose block share is above zero. That floor is the larger of
+4. When no frame rises that much, the onset is the first frame after the reference whose share
+   passes a floor, and whose block share is above zero. That floor is the larger of
    `verify.onset_rise_points` and the largest share measured up to the point that sits the offset
-   limit plus half a frame before the cue, so a picture that was already moving before the cue cannot
-   pass for the reveal.
+   limit plus half a frame before the cue.
 5. When no frame does either, the cue raises `CUE_NO_ONSET` and has no row in the table.
 
-A reveal is a step: between two consecutive frames the changed share jumps. Motion that was always
-there, such as a curve still drawing, is a slope that grows a little every frame and never jumps,
-which is why the first test looks for a rise rather than for a level. The fallback catches a reveal
-that grows slowly, such as a number counting up.
-
-The block series is what keeps the encoder out of the answer. The x264 encoder leaves a little
-ringing on a still picture in the frame or two before a change. Ringing is as much lighter as darker,
-so it cancels over a block and leaves the block share at zero, while a real reveal changes whole
-blocks and its first frame has a block share above zero.
-
-The onset may sit before the cue.
+The first test looks for a jump between two consecutive frames. Motion that was always there grows
+a little every frame and never jumps. The fallback in step 4 catches a reveal that grows slowly,
+such as a number counting up. The block share keeps the encoder's ringing on a still picture from
+reading as a change. The onset may sit before the cue.
 
 <Frame caption="Consecutive frames from the reference frame onward, each with its share against the reference, and the first frame that steps up is the onset.">
   <img className="block dark:hidden" src="/images/verify-onset-light.svg" alt="A row of frames one frame apart, starting at the reference frame before the cue. Each frame is labelled with the share of the picture that changed against the reference. The first frames read zero, and the frame just after the cue steps up to a larger share and is outlined as the onset. A shaded band marks the offset limit on each side of the cue." />
   <img className="hidden dark:block" src="/images/verify-onset-dark.svg" alt="A row of frames one frame apart, starting at the reference frame before the cue. Each frame is labelled with the share of the picture that changed against the reference. The first frames read zero, and the frame just after the cue steps up to a larger share and is outlined as the onset. A shaded band marks the offset limit on each side of the cue." />
 </Frame>
 
-The figure shows the shape of the scan rather than this release's numbers. Its shares are
-measured at `verify.onset_diff_luma`, which is a much lower luma difference than the change test's
-`verify.probe_diff_luma`, so the same cue reads a different share here than in `change_percent`.
+The figure shows the shape of the scan and not this release's numbers. Its shares are measured at
+`verify.onset_diff_luma`, a lower luma difference than the change test uses. The same cue reads a
+different share here than in `change_percent`.
 
 ### The word the onset is measured against
 
-After a build on placeholders, the narration is click audio with a click at every word start and one
-where the last word ends, so the film's own audio can be measured against its own picture. `verify`
-reads the joined narration, `build/narrate/narration.mp3`, rather than the film, so music and
-effects over it are never taken for a click. It searches `verify.click_search_seconds` on each side
-of the cue's second, inside that cue's section alone, and takes the loudest sample. Only a section
-whose every turn is a placeholder is searched, so a voiced section in a film that also holds a
-placeholder is measured as a voiced one. A sample under `verify.click_floor_dbfs` is not a click, and
-DeckTalk generates its own click at -24 dBFS, so a floor at or above that finds nothing at all.
+For a voiced section, `Spoken` is the cue's own second in the film, and `Offset` is the onset less
+that. A section counts as voiced unless every one of its turns is a placeholder.
 
-- When a click is found, it becomes the row's `Spoken`, and `Offset` is the onset less the click.
-  That measures the picture against the film's own audio, so it covers the recording, the trim at
-  the start of the section clock, the cut, the join and the mix in one number.
-- When no click is found, and after a voiced build, `Spoken` is the cue's own second in the film and
-  `Offset` is the onset less that.
+A placeholder take clicks at every word start, as
+[The build that does not spend](/concepts/how-it-works#the-build-that-does-not-spend) says. In a
+section whose every turn is a placeholder, `verify` searches for the click of the cue's word.
+
+- It reads the joined narration, `build/narrate/narration.mp3`, and not the film. Music and effects
+  are never taken for a click.
+- It searches `verify.click_search_seconds` on each side of the cue's second, inside that cue's
+  section alone, and takes the loudest sample.
+- A sample under `verify.click_floor_dbfs` is not a click. DeckTalk generates its click at
+  -24 dBFS, and a floor at or above that finds nothing.
+
+When a click is found, it becomes the row's `Spoken`, and `Offset` is the onset less the click.
+That one number covers the recording, the trim at the start of the section clock, the cut, the join
+and the mix. When no click is found, `Spoken` is the cue's own second, as for a voiced section.
 
 ### Limits
 
@@ -318,43 +272,40 @@ CUE_OFF when |Offset| > verify.cue_offset_max_ms / 1000 + half a frame
 CUE_OFF when the click sits further than verify.av_offset_max_ms from the second the cue was promised
 ```
 
-The half frame is there so a limit written in frames is not failed by its own rounding. The sound has
-its own wider limit because an mp3 frame smears a transient across about 26 milliseconds and the
-encode adds its own, which is why `verify.av_offset_max_ms` may not be set under 80. Both limits
-raise `CUE_OFF`, and each message says which of the two it is.
+The half frame keeps a limit written in frames from failing on its own rounding. The sound has a
+wider limit because an mp3 frame smears a transient across about 26 milliseconds, and the encode
+adds its own. Both limits raise `CUE_OFF`, and each message says which of the two it is.
 
-A whole run that lands a frame or two late is usually a slow machine rather than a bad deck.
+A whole run that lands a frame or two late is usually a slow machine and not a bad deck.
 [Build in CI and offline](/guides/ci-and-offline) shows how to widen a limit on one runner.
 
 ## Motions
 
-A page declares everything that moves for longer than a moment, as a motion, a loop or the region a
-frame hook draws in, and a render section's program may write the same declarations as its
-landings. The recorder keeps one lane for each in the recording log, with the box it swept and the
-seconds it moved, and verify reads the lanes from there.
+A page declares everything that moves for longer than a moment: a motion, a loop, or the region a
+frame hook draws in. A render section's program may write the same declarations as its landings.
+The recorder keeps one lane for each in the recording log, and `verify` reads the lanes from there.
 [The lane report](/concepts/page-contract#the-lane-report) gives their fields.
 
 ### The mask
 
-Every cue is measured with every lane alive anywhere from the start of its control spans to its last
-probe masked out. The mask is the union of those lanes' boxes, scaled to the probe size, and it is
-taken out of the changed share, the control share and the onset scan alike, so a ring turning in a
-corner never reads as a reveal starting early.
+Every cue is measured with some lanes masked out. A lane is masked when it is alive anywhere from
+the start of the cue's control spans to its last probe. The mask is the union of those lanes'
+boxes, scaled to the probe size. It is taken out of the changed share, the control share and the
+onset scan alike.
 
-`masked_percent` is the share of the frame the mask covered. Over
-`verify.motion_mask_max_percent`, which is 40 by default, verify raises `MOTION_MASK_LARGE`. It is a
-warning, because the cue was still measured, on the part of the picture that was left.
+`masked_percent` is the share of the frame the mask covered. Over `verify.motion_mask_max_percent`,
+which is 40 by default, `verify` raises `MOTION_MASK_LARGE`. It is a warning, because the cue was
+still measured on the part of the picture that was left.
 
 ### Landings
 
-A cue that is only a motion's departure or arrival, where the page reveals nothing else, has no step
-in the frame to read. It is skipped in the cue rows as `motion_landing` and measured on the motion's
-own lane instead. A cue where the page also reveals something is measured both ways: as a reveal
-with the motion masked, and as a landing on the lane.
+A cue that is only a motion's departure or arrival has no step in the frame to read. It is skipped
+in the cue rows as `motion_landing` and measured on the motion's own lane. A cue where the page
+also reveals something is measured both ways.
 
-Inside the lane, frame by frame, the motion counts as moving while more than
-`verify.motion_floor_percent` of the moving element's own area changes from one frame to the next,
-which is 0.5 percent by default. The comparison is made at `verify.onset_diff_luma`.
+Inside the lane, the motion counts as moving while more than `verify.motion_floor_percent` of the
+moving element's own area changes from one frame to the next. The default is 0.5 percent, and the
+comparison is made at `verify.onset_diff_luma`.
 
 ```text
 departure = the first moving frame at or after the cue less verify.reference_lead_seconds
@@ -379,48 +330,43 @@ MOTION_OFF     when a departure never moved, or any other landing is outside the
 ```
 
 The limit is `verify.cue_offset_max_ms` plus half a frame, as it is for a cue. An arrival that came
-to rest early is `MOTION_NO_EDGE` rather than `MOTION_OFF`, because the fix is the ease rather than
-the cue: a motion that eases to rest has no edge on its word, and `firm` gives it one.
+to rest early is `MOTION_NO_EDGE` and not `MOTION_OFF`, because the fix is the ease. A motion that
+eases to rest has no edge on its word, and `firm` gives it one.
 
-A landing on a cue that `cues.json` marks `"verify": false` has no row and no finding, which is how a
-`settle` or `spring` arrival is written.
+A landing on a cue that `cues.json` marks `"verify": false` has no row and no finding. A `settle`
+or `spring` arrival is written that way.
 
 ### A render section
 
-A render section's lanes are the landings its program wrote. When it wrote none, nothing says what
-moves in its picture, so every cue of that section is skipped as `rendered` and verify says once on
-its stream that it measured none of them. Such a cue is never passed.
+A render section's lanes are the landings its program wrote. When it wrote none, every cue of that
+section is skipped as `rendered`, and `verify` says once on its stream that it measured none of
+them. Such a cue is never passed.
 
 ## Every finding `verify` can raise
 
-| Code | Severity | What it means | Keys that move it |
-|---|---|---|---|
-| `RECORD_BLACK` | error | A section opens on a frame with nothing visible in it. | `verify.after_dip_seconds`, `verify.black_max_luma` |
-| `CUT_SPEECH` | error | A take is still sounding past its sound end, where the narration cuts it, so the film slices a word in two. | `verify.cut_window_seconds`, `verify.cut_max_dbfs`, `narration.sound_end_noise_dbfs`, `narration.sound_end_min_run_seconds` |
-| `CUT_POP` | error | A seamless section's cut shows, because too much of the picture changes across it. | `verify.cut_change_max_percent` |
-| `CUE_NO_CHANGE` | error | Nothing measurable happened at the cue's second. | `verify.changed_share_min_percent`, `verify.margin_min_points`, `verify.probe_delays_seconds`, `verify.probe_diff_luma`, `video.crf` |
-| `CUE_THIN_CHANGE` | warning | The cue passed the change test by less than the thin factor. | `verify.thin_change_factor`, `verify.changed_share_min_percent`, `verify.margin_min_points`, `verify.probe_diff_luma`, `video.crf` |
-| `CUE_NO_ONSET` | warning | The reveal changed the picture and no frame of it steps, so there is no second to compare with the word. | `verify.onset_rise_points`, `verify.onset_diff_luma` |
-| `CUE_OFF` | error | The change lands further from its word than the offset limit allows, or the click does. | `verify.cue_offset_max_ms`, `verify.av_offset_max_ms`, `verify.onset_rise_points`, `verify.onset_diff_luma`, `verify.click_search_seconds`, `verify.click_floor_dbfs`, `verify.reference_lead_extra_ms` |
-| `CUE_UNRESOLVED` | error | `cues.json` lists a cue that no run could give a second to, so the film never plays it. | none |
-| `MOTION_OFF` | error | A declared motion departed or arrived outside the offset limit of its word, or a departure never moved. | `verify.cue_offset_max_ms`, `verify.motion_floor_percent` |
-| `MOTION_NO_EDGE` | error | A declared motion came to rest before its word, so no frame shows it land on the word. | `verify.cue_offset_max_ms`, `verify.motion_floor_percent` |
-| `MOTION_MASK_LARGE` | warning | Declared motion covered more of the frame around a cue than the mask allows before it says so. | `verify.motion_mask_max_percent` |
-| `CUE_STALE` | error | The cue times on disk were placed from a different `cues.json` than the project's, or from other words than its takes hold now, so the film was cut to moments nobody asks for now. Run `decktalk build`. | none |
+| Measurement | Codes |
+|---|---|
+| Section starts | `RECORD_BLACK` |
+| Cuts | `CUT_SPEECH` |
+| Seams | `CUT_POP` |
+| Cues | `CUE_NO_CHANGE`, `CUE_THIN_CHANGE`, `CUE_NO_ONSET`, `CUE_OFF`, `CUE_UNRESOLVED`, `CUE_STALE` |
+| Motions | `MOTION_OFF`, `MOTION_NO_EDGE`, `MOTION_MASK_LARGE` |
 
-`verify` also raises again every finding the recording logs hold, such as
-`RECORD_TRUNCATED`, `PAGE_KATEX_ERROR` and every warning the runtime reported while it recorded. Those
-are read from the log rather than measured, which is why recording that section again is the only
-thing that clears one.
+`CUE_UNRESOLVED` means `cues.json` lists a cue that no run could give a second to. `CUE_STALE`
+means the cue times on disk were placed from a different `cues.json`, or from other words than the
+takes hold now. Run `decktalk build` to clear it.
 
-Each finding has a row of its own in [Finding codes](/reference/findings), and
-[Configuration](/reference/configuration#which-key-moves-which-failure) is the same index in reverse.
-`decktalk schema` prints every code with the keys that decide it as JSON, in its `decides` list.
+`verify` also raises again every finding the recording logs hold, such as `RECORD_TRUNCATED` and
+`PAGE_KATEX_ERROR`. Those are read from the log, and only recording that section again clears one.
+
+[Finding codes](/reference/findings) gives each code's meaning and what to do.
+[Configuration](/reference/configuration#which-key-moves-which-failure) lists the keys that move
+each code, and `decktalk schema` prints the same as JSON in its `decides` list.
 
 ## Skipped cues
 
-A skipped cue has no `shown`, no `offset_seconds` and no `change_percent`, and its `skipped` field says why
-it has none. Two of the eight reasons carry a finding, and the table says which.
+A skipped cue has no `shown`, no `offset_seconds` and no `change_percent`. Its `skipped` field says
+why. Some reasons carry a finding, and the table says which.
 
 | `skipped` | Cause | What to do |
 |---|---|---|
@@ -435,8 +381,8 @@ it has none. Two of the eight reasons carry a finding, and the table says which.
 
 ## The JSON
 
-`decktalk verify --json` prints one flat object with the four reserved keys, `run`, and eight fields
-of its own.
+`decktalk verify --json` prints one flat object. [The JSON contract](/agents/json) covers the
+reserved keys and `run`. The other fields are the stage's own.
 
 {/* sample: verify-json, decktalk verify --json, a --no-spend build of a fresh starter */}
 ```json
@@ -483,9 +429,9 @@ of its own.
 | `motions[]` | array | One object per measured landing, with `section`, `cue`, `kind`, `spoken`, `shown` and `offset_seconds`, in film order. |
 | `elapsed_seconds` | number | How long this call took. |
 
-A skipped cue has `null` in `shown`, `offset_seconds` and `change_percent`. A measured cue has `null` in
-`skipped`. What is wrong is in `findings`, never in a row, so a reader dispatches on a finding's
-`code` and reads a row for the number behind it.
+A skipped cue has `null` in `shown`, `offset_seconds` and `change_percent`. A measured cue has
+`null` in `skipped`. What is wrong is in `findings`, never in a row. A reader dispatches on a
+finding's `code` and reads a row for the number behind it.
 
 `decktalk schema verify` prints the whole result model.
 

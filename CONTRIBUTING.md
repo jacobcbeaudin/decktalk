@@ -1,19 +1,18 @@
 # Contributing
 
-DeckTalk is alpha. The command line, the settings keys and the Python names are still moving, so a
-pull request written today may not apply by the time it is read. Please open an issue before writing
-one. A bug report, a question, an idea or a docs page that lost you are all welcome, and each lands
-in the design before the code is written. Expect a reply within about a week.
+DeckTalk is alpha. The command line, the settings keys and the Python names are still moving. A
+pull request written today may not apply by the time it is read. Please open an issue before
+writing one. A bug report, a question, an idea or a docs page that lost you are all welcome. Expect
+a reply within about a week.
 
 Everyone who takes part agrees to the [code of conduct](CODE_OF_CONDUCT.md). Report a vulnerability
 privately, as [SECURITY.md](SECURITY.md) says, and never in a public issue.
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org) 24. uv installs Python,
-the git hook runner and every Python dependency from uv.lock, and installs DeckTalk itself from this
-checkout. uv installs no Node, so install the line `.node-version` names yourself. Run every command
-in this file from the repository root.
+You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org) 24. uv installs Python
+and every Python tool from uv.lock, and DeckTalk from this checkout. It installs no Node, so install
+the line `.node-version` names yourself. Run every command in this file from the repository root.
 
 ```console
 git clone https://github.com/jacobcbeaudin/decktalk.git
@@ -21,28 +20,28 @@ cd decktalk
 uv run python scripts/check.py --setup   # the Node packages, Chromium, ffmpeg and the git hooks
 ```
 
-`uv run` builds the environment in `.venv` before it runs anything: Python 3.12 and every
-dependency, pinned by uv.lock. `--setup` first holds the Node on PATH to the line `.node-version`
-names. Then it installs esbuild and Biome from package-lock.json, fetches headless Chromium and
-ffmpeg once per machine and builds the environment the `floors` group runs in. Last it runs
-`prek install --prepare-hooks`, which writes the lint hooks and the commit message hook and fetches
-the hook repository. Each hook enters the environment itself, so a commit needs only uv and Node on
-PATH. On Linux, `decktalk install` asks for a password to install Chromium's system libraries, so
-run `--setup` where a person can answer it.
+`--setup` does four things, in this order:
 
-`uv run decktalk` runs the working tree's CLI, and every command below uses it. The packaged
-skills and the docs call a bare `decktalk`, so run `source .venv/bin/activate` before you try a
-skill by hand, which puts the working tree's `decktalk` on PATH. The environment is Python 3.12,
-the lowest DeckTalk supports, which `.python-version` names. `UV_PYTHON=3.13` or `UV_PYTHON=3.14`
-before a `uv run` runs it on a later one: uv builds `.venv` again on that Python, and the next plain
-`uv run` builds it again on 3.12.
+1. It checks that the Node on PATH is the release line `.node-version` names.
+2. It installs esbuild and Biome from package-lock.json.
+3. It fetches headless Chromium and ffmpeg once per machine, and builds the environment the
+   `floors` group runs in.
+4. It runs `prek install --prepare-hooks`, which writes the lint hooks and the commit message hook.
 
+On Linux, `decktalk install` asks for a password to install Chromium's system libraries. Run
+`--setup` where a person can answer it.
 [Requirements](https://docs.decktalk.ai/requirements#what-decktalk-downloads) says what
-`decktalk install` fetches, and `uv run decktalk doctor` prints what it found. After `--setup`, a
-group needs the network only when its row names the `network` need, which the table below prints in
-its Needs column.
+`decktalk install` fetches, and `uv run decktalk doctor` prints what it found.
 
-You need no ElevenLabs key. No check calls a paid API, and no key is a CI secret.
+`uv run decktalk` runs the working tree's CLI. The packaged skills and the docs call a bare
+`decktalk`. Run `source .venv/bin/activate` before you try a skill by hand.
+
+The environment is Python 3.12, the lowest DeckTalk supports, which `.python-version` names. Put
+`UV_PYTHON=3.13` or `UV_PYTHON=3.14` before a `uv run` to use a later one. That builds `.venv`
+again on the later Python. The next plain `uv run` builds it again on 3.12.
+
+You need no ElevenLabs key. No check calls a paid API, and no key is a CI secret. After `--setup`,
+a group needs the network only when the Needs column of the table below says `network`.
 
 ## Checks
 
@@ -58,12 +57,12 @@ uv run python scripts/check.py --group generated --write   # bring every generat
 UV_PYTHON=3.14 uv run python scripts/check.py --group unit   # one group on another Python
 ```
 
-The `lint` group runs every hook in `.pre-commit-config.yaml` over every file and nothing else, so it
-judges a change by the rules a commit does. A hook that fixes a file still fails the group, and
-prints the change. A plain `uv run` solves a stale uv.lock again before it starts, and
-`uv run --locked` refuses one instead, which is how every hook and every CI step enters the
-environment. The `uv-lock` hook refuses a commit whose pyproject.toml and uv.lock disagree either
-way.
+The `lint` group runs every hook in `.pre-commit-config.yaml` over every file, so it judges a change
+by the rules a commit does. A hook that fixes a file still fails the group, and prints the change.
+
+A plain `uv run` solves a stale uv.lock again before it starts. `uv run --locked` refuses one, and
+every hook and every CI step enters the environment that way. The `uv-lock` hook refuses a commit
+whose pyproject.toml and uv.lock disagree.
 
 A run that selects fewer groups than the full set prints the rows it did not run and why. Each
 group's log opens with its name and the one local command that reproduces it.
@@ -91,10 +90,8 @@ group's log opens with its name and the one local command that reproduces it.
 | `scaffold` | `python -m pytest -q -rs -n auto -m scaffold` | chromium, ffmpeg | Linux | schedule |
 <!-- checks:end -->
 
-A bare `uv run pytest -q` runs every test that needs no tool. A marker reaches the rest:
-`browser`, `media`, `e2e` and `scaffold` each name a tool, `platform` names the machine and its
-fetched toolchain, and `wheel` names the wheel `python -m build` writes. `uv run pytest --markers`
-says what each one needs, and an empty selection is an error rather than a pass.
+A bare `uv run pytest -q` runs every test that needs no tool. A marker reaches the rest, and
+`uv run pytest --markers` says what each one needs. An empty selection is an error, not a pass.
 
 ```console
 uv run pytest -q
@@ -259,18 +256,23 @@ src/decktalk/
 ```
 <!-- layout:end -->
 
-The test for `src/decktalk/stages/verify/plan.py` is `tests/decktalk/stages/verify/test_plan.py`,
-and `tests/contract/test_layout.py` fails on a module that has no mirrored file. A test that belongs
-to no module goes in `tests/contract/`, which is a closed list. `tests/platform/` holds what exists
-only because there are three platforms, `tests/e2e/` the suites that build a whole project, and
-`tests/support/` what several tests share. [ARCHITECTURE.md](ARCHITECTURE.md) says why the package
-has this shape, and [RELEASING.md](RELEASING.md) says how CI judges a change and how a release ships.
+The tests mirror the source tree. The test for `src/decktalk/stages/verify/plan.py` is
+`tests/decktalk/stages/verify/test_plan.py`, and `tests/contract/test_layout.py` fails on a module
+that has no mirrored file. The other test folders are:
+
+- `tests/contract/`: tests that belong to no module. It is a closed list.
+- `tests/platform/`: what exists only because there are three platforms.
+- `tests/e2e/`: the suites that build a whole project.
+- `tests/support/`: what several tests share.
+
+[ARCHITECTURE.md](ARCHITECTURE.md) says why the package has this shape.
+[RELEASING.md](RELEASING.md) says how CI judges a change and how a release ships.
 
 ## Commit rules
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org). The commit
-message hook checks each one, and the `pr-title` workflow checks pull request titles, because a
-squash merge uses the title as the commit message.
+message hook checks each one. The `pr-title` workflow checks pull request titles, because a squash
+merge uses the title as the commit message.
 
 ```text
 feat(cli): add --only to record
@@ -278,23 +280,23 @@ fix(cue): match a phrase that spans two lines
 docs: state the reveal floor in pixels
 ```
 
-Review holds the rules no mechanism can.
+A reviewer checks the rules no test can.
 
 - **Complete declarative sentences.** Every comment and every docstring is whole sentences.
   `tests/contract/test_prose.py` holds the two mechanical rules, no semicolon and no em dash outside
   data, over every tracked file.
 - **A comment says why, never what.** The code says what, and a comment that narrates it goes stale.
-- **Dead code is a reading.** `ruff` catches unused names and arguments, and a reviewer judges the
+- **A reviewer judges dead code.** `ruff` catches unused names and arguments, and a reviewer judges the
   rest.
 - **A rebuilt module reads like its siblings.**
 - **No deploy note in the repository.** Hosting configuration, a dashboard setting and an account
-  name are given in review rather than committed.
+  name are given in review and never committed.
 - **One word names one thing.** The stage, its module, its command, its `decktalk.toml` table, its
   directory under `build/` and its event value are one word. `tests/contract/test_vocabulary.py`
   holds the string literals.
-- **No number without a home.** A number is a settings key when a project would turn it, an
-  expression when it is computable, or a module-level upper-case name with one sentence opening with
-  truth, derived or calibration. `tests/contract/test_numbers.py` holds it.
+- **No number without a home.** A number a project would change is a settings key. A number
+  that can be computed is an expression. Any other number is a module-level upper-case name with one
+  sentence that opens with truth, derived or calibration. `tests/contract/test_numbers.py` holds it.
 
 Docs are written for people and agents alike.
 
@@ -308,5 +310,5 @@ Docs are written for people and agents alike.
 - Use active voice, present tense and American spelling, with no idioms and no version-specific
   wording.
 
-`uv run python scripts/check_docs_links.py` checks every page's front matter, every internal link, the
-navigation and the redirects, and fetches nothing.
+`uv run python scripts/check_docs_links.py` checks every page's front matter, every internal link,
+the navigation and the redirects, and fetches nothing.
