@@ -11,7 +11,6 @@ from decktalk.inputs.document import PageSection
 from decktalk.machine.fixes import apply_fix
 from decktalk.media.pagereport import MeasuredScene
 from decktalk.pipeline import Stage
-from decktalk.results import Scope
 from decktalk.stages.cue.catalog import cue_findings, declared_cues
 from support.pages import elements
 from support.runs import a_run
@@ -36,7 +35,7 @@ def applied(path: Path, root: Path, findings: list) -> None:
     """Carry out every fix these findings offer through the applier `Project.apply` calls, unsafe ones too."""
     for found in findings:
         if found.fix is not None:
-            outcome = apply_fix(a_run(root), found.code, found.fix, root=root, scope=Scope.PROJECT, unsafe=True)
+            outcome = apply_fix(a_run(root), found.code, found.fix, root=root, unsafe=True)
             assert outcome.applied, outcome.why
     assert json.loads(path.read_text(encoding="utf-8")), "the fix left a file that still parses"
 

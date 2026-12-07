@@ -144,9 +144,8 @@ same way in a year.
 
 Yes. DeckTalk runs on Linux, macOS and Windows.
 
-- The one-line installer covers Linux and macOS and stops on Windows. On Windows, Pixi's PowerShell
-  installer and DeckTalk's channel install it, as the [quickstart](/quickstart) shows, and uv
-  installs it from PyPI, as [Requirements](/requirements) says.
+- `uv tool install decktalk` installs it from PyPI on all three, as the [quickstart](/quickstart)
+  shows.
 - Paths in `decktalk.toml` use forward slashes on every platform, and every path DeckTalk reports
   back is project-relative with forward slashes.
 - What DeckTalk fetches goes under `%LOCALAPPDATA%` on Windows, and `[tools] cache_dir` moves it.

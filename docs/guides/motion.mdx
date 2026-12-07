@@ -42,7 +42,7 @@ machine instead.
 | Footage you already have plays with its own sound, and the voice pauses. | A clip section: `clip` on the `[[section]]`. | Checks its start and its seams. [Play a clip](/guides/clip-section) covers it. |
 
 A `<video>` or an `<audio>` element on a page is
-[`PAGE_REALTIME_MEDIA`](/reference/findings/PAGE_REALTIME_MEDIA). It plays at its own rate rather
+[`PAGE_REALTIME_MEDIA`](/reference/findings#PAGE_REALTIME_MEDIA). It plays at its own rate rather
 than on the stepped clock, so the recording could not say which frame of it shows at which second.
 Footage belongs in a clip section, and a moving picture a program makes belongs in a render section.
 
@@ -65,7 +65,7 @@ viewer sees it settle before the word.
 
 So a `settle` or `spring` arrival is allowed only on a cue that `cues.json` marks `"verify": false`.
 Anywhere else, `decktalk check` raises
-[`MOTION_EASE_UNMEASURABLE`](/reference/findings/MOTION_EASE_UNMEASURABLE) before anything is
+[`MOTION_EASE_UNMEASURABLE`](/reference/findings#MOTION_EASE_UNMEASURABLE) before anything is
 recorded. A departure is measured whatever the ease, because every ease leaves its first frame
 moving.
 
@@ -102,7 +102,7 @@ Until its departure the element rests as its own style draws it, so the first st
 departure frame.
 
 A motion whose arrival is not after its departure, or whose cue has no second, never plays, and the
-page reports it as [`PAGE_MOTION_CUE_UNKNOWN`](/reference/findings/PAGE_MOTION_CUE_UNKNOWN).
+page reports it as [`PAGE_MOTION_CUE_UNKNOWN`](/reference/findings#PAGE_MOTION_CUE_UNKNOWN).
 
 The label beside the packet is an ordinary `data-in` on the same cue the packet arrives on. Verify
 measures it as a reveal with the packet masked out, which is what keeps the cue measured as a step.
@@ -156,7 +156,7 @@ exactly at the arrival with progress 1. This is the bar in the example's second 
 Nothing is drawn after the arrival, so `draw` finishes by then. Just before its last call, `draw` is
 called once more with progress 1 at half a second past the arrival, and when the element shows
 something different there, such as a fade timed from the second once the progress reached 1, the page
-reports [`PAGE_MOTION_UNFINISHED`](/reference/findings/PAGE_MOTION_UNFINISHED) at the arrival's cue:
+reports [`PAGE_MOTION_UNFINISHED`](/reference/findings#PAGE_MOTION_UNFINISHED) at the arrival's cue:
 the picture stops where the arrival left it. Move the arrival to a later cue, or end what `draw`
 changes by the arrival.
 
@@ -178,7 +178,7 @@ No attribute in the markup names "fill" or "finish", so the slide lists them in 
 how a slide owns a cue only a script serves.
 
 A cue the page does not know, or an arrival that is not after its departure, is
-[`PAGE_MOTION_CUE_UNKNOWN`](/reference/findings/PAGE_MOTION_CUE_UNKNOWN), and the motion draws
+[`PAGE_MOTION_CUE_UNKNOWN`](/reference/findings#PAGE_MOTION_CUE_UNKNOWN), and the motion draws
 nothing.
 
 ## A frame hook and its region
@@ -188,13 +188,13 @@ something that is drawn rather than animated: a canvas, a typed line, a scrollin
 `region` is the element, or a selector for it, that the hook draws inside, and verify masks that box
 out of every cue while it is on the page.
 
-A hook with no region is [`PAGE_MOTION_UNDECLARED`](/reference/findings/PAGE_MOTION_UNDECLARED),
+A hook with no region is [`PAGE_MOTION_UNDECLARED`](/reference/findings#PAGE_MOTION_UNDECLARED),
 because nothing tells verify where it draws. A hook is also how the recorder knows a frame changed:
 it writes the frame before again for a frame where nothing it knows of moved, so anything a page
 draws outside the DOM, a cue, an animation or a declared motion is drawn from a hook. A page that
 holds a canvas is captured on every frame regardless. [Still
 frames](/decisions/the-recorder-steps-the-clock#still-frames) lists what counts. A hook that throws is reported once as
-[`PAGE_FRAME_THREW`](/reference/findings/PAGE_FRAME_THREW) and is not called again.
+[`PAGE_FRAME_THREW`](/reference/findings#PAGE_FRAME_THREW) and is not called again.
 
 This voice line scrolls under a fixed playhead at the speed of speech. It is drawn from the second
 alone, so a recorded frame and a preview frame of the same second are the same picture.
@@ -356,7 +356,7 @@ gives its fields.
 its last probe masked out of the changed share, the control share and the onset. The `Masked`
 column of the verify table says how much of the frame that took. Over
 `verify.motion_mask_max_percent` of the frame, 40 percent by default, raises
-[`MOTION_MASK_LARGE`](/reference/findings/MOTION_MASK_LARGE), a warning that the cue was judged on
+[`MOTION_MASK_LARGE`](/reference/findings#MOTION_MASK_LARGE), a warning that the cue was judged on
 what was left.
 
 **Landings.** A cue that is only a motion's departure or arrival, where the page reveals nothing
@@ -387,16 +387,16 @@ motion whose departure cue has fired is drawn where it ends.
 
 | Code | Raised by | What happened | What to do |
 |---|---|---|---|
-| [`PAGE_MOTION_UNDECLARED`](/reference/findings/PAGE_MOTION_UNDECLARED) | `check` and `record` | Something still moves 0.46 seconds after it starts and declares no motion, loop or region. `check` reads every slide's stylesheet for it, and `record` catches anything a script starts. | Declare it as a motion or a loop, or give its frame hook a region. |
-| [`PAGE_MOTION_CUE_UNKNOWN`](/reference/findings/PAGE_MOTION_CUE_UNKNOWN) | `record` | A motion names a cue with no second, or arrives no later than it departs. | Correct the cue name, add its row to `cues.json`, or list a script's cue in `data-owns`. |
-| [`PAGE_CHANGE_UNDECLARED`](/reference/findings/PAGE_CHANGE_UNDECLARED) | `record` | A timer or an animation frame of the page's own changed the picture inside no declared motion, loop or region. | Make the change in a cue's handler, draw it from a frame hook with a region, or declare it as a motion. |
-| [`PAGE_MOTION_UNFINISHED`](/reference/findings/PAGE_MOTION_UNFINISHED) | `record` | A script motion's `draw` still changes its element half a second after the arrival, which is never drawn. | Move the arrival to a later cue, or end the change by the arrival. |
-| [`PAGE_REALTIME_MEDIA`](/reference/findings/PAGE_REALTIME_MEDIA) | `check` and `record` | A slide holds a `<video>` or an `<audio>`. | Play the footage as a clip section, or draw the picture in a render section. |
-| [`PAGE_FRAME_THREW`](/reference/findings/PAGE_FRAME_THREW) | `check` and `record` | A frame hook threw, and it draws nothing from that frame on. Off the recorder, a hook draws once as the page hands it over, so `check` meets the throw too. | Open the browser console under `decktalk serve` and fix the hook. |
-| [`MOTION_EASE_UNMEASURABLE`](/reference/findings/MOTION_EASE_UNMEASURABLE) | `check` | A `settle` or `spring` motion arrives on a cue verify would measure. | Make the ease `firm`, or mark the arrival cue `"verify": false`. |
-| [`MOTION_OFF`](/reference/findings/MOTION_OFF) | `verify` | A departure or an arrival landed outside the offset limit of its word, or a departure never moved. | Read the offset in the message, and look at the cue's phrase as you would for `CUE_OFF`. |
-| [`MOTION_NO_EDGE`](/reference/findings/MOTION_NO_EDGE) | `verify` | An arrival came to rest before its word by more than the limit, or never moved near it. | Make the ease `firm`. |
-| [`MOTION_MASK_LARGE`](/reference/findings/MOTION_MASK_LARGE) | `verify` | Declared motion covered over 40 percent of the frame around a cue. | Make the moving thing smaller or move the cue away from it, so the reveal is judged on more of the picture. |
+| [`PAGE_MOTION_UNDECLARED`](/reference/findings#PAGE_MOTION_UNDECLARED) | `check` and `record` | Something still moves 0.46 seconds after it starts and declares no motion, loop or region. `check` reads every slide's stylesheet for it, and `record` catches anything a script starts. | Declare it as a motion or a loop, or give its frame hook a region. |
+| [`PAGE_MOTION_CUE_UNKNOWN`](/reference/findings#PAGE_MOTION_CUE_UNKNOWN) | `record` | A motion names a cue with no second, or arrives no later than it departs. | Correct the cue name, add its row to `cues.json`, or list a script's cue in `data-owns`. |
+| [`PAGE_CHANGE_UNDECLARED`](/reference/findings#PAGE_CHANGE_UNDECLARED) | `record` | A timer or an animation frame of the page's own changed the picture inside no declared motion, loop or region. | Make the change in a cue's handler, draw it from a frame hook with a region, or declare it as a motion. |
+| [`PAGE_MOTION_UNFINISHED`](/reference/findings#PAGE_MOTION_UNFINISHED) | `record` | A script motion's `draw` still changes its element half a second after the arrival, which is never drawn. | Move the arrival to a later cue, or end the change by the arrival. |
+| [`PAGE_REALTIME_MEDIA`](/reference/findings#PAGE_REALTIME_MEDIA) | `check` and `record` | A slide holds a `<video>` or an `<audio>`. | Play the footage as a clip section, or draw the picture in a render section. |
+| [`PAGE_FRAME_THREW`](/reference/findings#PAGE_FRAME_THREW) | `check` and `record` | A frame hook threw, and it draws nothing from that frame on. Off the recorder, a hook draws once as the page hands it over, so `check` meets the throw too. | Open the browser console under `decktalk serve` and fix the hook. |
+| [`MOTION_EASE_UNMEASURABLE`](/reference/findings#MOTION_EASE_UNMEASURABLE) | `check` | A `settle` or `spring` motion arrives on a cue verify would measure. | Make the ease `firm`, or mark the arrival cue `"verify": false`. |
+| [`MOTION_OFF`](/reference/findings#MOTION_OFF) | `verify` | A departure or an arrival landed outside the offset limit of its word, or a departure never moved. | Read the offset in the message, and look at the cue's phrase as you would for `CUE_OFF`. |
+| [`MOTION_NO_EDGE`](/reference/findings#MOTION_NO_EDGE) | `verify` | An arrival came to rest before its word by more than the limit, or never moved near it. | Make the ease `firm`. |
+| [`MOTION_MASK_LARGE`](/reference/findings#MOTION_MASK_LARGE) | `verify` | Declared motion covered over 40 percent of the frame around a cue. | Make the moving thing smaller or move the cue away from it, so the reveal is judged on more of the picture. |
 
 ## Related
 

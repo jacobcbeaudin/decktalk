@@ -51,9 +51,10 @@ from decktalk.machine.run import Run
 from decktalk.media import browser
 from decktalk.pipeline import Artifact, Outcome, Stage, downstream, required
 from decktalk.results import BuildResult, Cost, CostState, Result, StageRun, counted
-from decktalk.stages import narrate
+from decktalk.stages import narrate, selects
 from decktalk.stages import score as score_stage
 from decktalk.stages.assemble.captioned import require_a_drawing_page
+from decktalk.stages.check import planned_cues
 from decktalk.stages.cost import cost_of, total
 from decktalk.stages.kept import (
     BUILT,
@@ -130,6 +131,7 @@ def build(
             programs.admitted(inputs.settings.record, inputs.programs(only))
         if Stage.ASSEMBLE in plan:
             require_a_drawing_page(inputs)
+        _refuse_cues_the_script_never_speaks(inputs, run, plan, only, replace_voiced=replace_voiced)
         _hold_to_ceiling(inputs, run, plan, only=only, replace_voiced=replace_voiced, replace_score=replace_score)
         film, stopped_at = _stages(inputs, run, plan, options, going, force=force)
         return run.result(
@@ -277,11 +279,12 @@ def _bought_before(failure: DeckTalkError, run: Run, going: _Going) -> BuildResu
     build stopped or refused anywhere still says what it spent. The stage it was at ends as stopped
     or failed, unless its row is already written, on the stream too when the stop came before it
     opened there, and every stage after it as skipped. The film an assemble left is named. A build that
-    paid nothing, and might have paid nothing, carries nothing, so its refusal reads as any other.
+    sent a billing provider nothing carries nothing, so its refusal reads as any other. What was sent
+    is counted rather than what it cost, because a rate nobody stated prices a real request at zero.
     """
     own = getattr(failure.result, "cost", None)
     costs = [*going.spends, *([own] if isinstance(own, Cost) else [])]
-    if not any(cost.state is CostState.CHARGED and cost.ceiling_dollars > 0 for cost in costs):
+    if not any(cost.state is CostState.CHARGED and cost.buys and not cost.free for cost in costs):
         # A free voice's takes are charged nothing, so a run that paid nothing has nothing to report.
         return None
     done = {row.stage for row in going.rows}
@@ -448,6 +451,36 @@ def _skipped(run: Run, stage: Stage) -> StageRun:
     """Close a stage this run leaves out, so a renderer meets every stage of the pipeline once."""
     run.emit(StageDone, stage=stage, outcome=Outcome.SKIPPED, elapsed_seconds=0.0)
     return StageRun(stage=stage, outcome=Outcome.SKIPPED, elapsed_seconds=0.0)
+
+
+def _refuse_cues_the_script_never_speaks(
+    inputs: Inputs, run: Run, plan: tuple[Stage, ...], only: Sequence[int] | None, *, replace_voiced: bool
+) -> None:
+    """Refuse a run that would buy its takes and then stop at `cue`, before `narrate` buys anything.
+
+    The cues are resolved against the words each take would hold, which `check` does for nothing. A
+    phrase the script never speaks is often put right by editing the script, and a turn bought
+    before that edit is bought again after it. A run that may not spend, one that runs no `cue`
+    after its `narrate`, or one whose `narrate` holds every take it needs has nothing to lose by
+    going on, and `cue` then reports every finding itself. The takes are read as `narrate` will read
+    them, so a damaged take the run was told to replace is not refused here before it is replaced.
+    """
+    if not run.spend or Stage.NARRATE not in plan or Stage.CUE not in plan:
+        return
+    wanted = selects(only)
+    spoken = [section for section in inputs.spoken() if wanted(section.number)]
+    states = narrate.take_states(inputs, spoken, replace_voiced=replace_voiced)
+    if not states.plan(spend=True).cost.buys:
+        return
+    stopping = [found for found in planned_cues(inputs, states, wanted).found if run.threshold.reaches(found)]
+    if stopping:
+        raise InputError(
+            f"this build would stop at cue on {counted(len(stopping), 'finding')} after narrate had bought its "
+            f"takes, so nothing was bought. The first is {stopping[0].code.name} at {stopping[0].location.where}: "
+            f"{stopping[0].message}",
+            hint="Run `decktalk check` to read each one, then change cues.json or script.md, or pass --allow CODE "
+            "to build past it.",
+        )
 
 
 def _hold_to_ceiling(

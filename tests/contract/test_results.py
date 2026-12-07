@@ -72,9 +72,6 @@ from support.paths import REPO
 SOME_CODE = Code.CUE_OFF
 """One finding code, for the rows where a finding is the input rather than the subject."""
 
-SCHEMAS = REPO / "schemas" / "v1" / "results"
-"""Where the committed JSON Schema of each result lives, one file per name `decktalk schema` prints."""
-
 HERE = "here"
 """What a row's driver says when this file drives it for real, which needs no tool of any kind."""
 
@@ -326,14 +323,6 @@ def test_the_schema_names_and_the_tables_name_the_same_results():
     assert set(RESULTS.values()) == {row.result for row in ALL_ROWS if row.result is not None}
 
 
-@pytest.mark.parametrize("row", MODEL_ROWS, ids=IDS)
-def test_every_row_names_a_result_with_a_committed_schema(row: Row):
-    """An agent reads the contract from the schema directory, so every result has a file there."""
-    assert issubclass(row.model, Result)
-    name = next(key for key, model in RESULTS.items() if model is row.result)
-    assert (SCHEMAS / f"{name}.json").is_file(), f"{name}.json is missing from schemas/v1/results/"
-
-
 @pytest.mark.parametrize("row", [row for row in ALL_ROWS if row.call], ids=lambda row: row.call)
 def test_every_row_names_a_callable_that_is_public_and_returns_its_result(row: Row):
     """The callable and the result are one fact, so a row that names the wrong one fails here."""
@@ -420,7 +409,6 @@ def test_the_schema_number_is_the_folder_the_schemas_are_published_in():
     """A reader that sees `schema: N` opens `schemas/vN`, so the number and the folder are one fact."""
     folders = sorted(path.name for path in (REPO / "schemas").iterdir() if path.is_dir())
     assert folders == [f"v{SCHEMA}"]
-    assert SCHEMAS.parent.name == f"v{SCHEMA}"
 
 
 # ---- what every result promises a reader -------------------------------------------------
@@ -601,7 +589,7 @@ def test_applying_a_fix_reports_what_it_changed(project: Project, capsys: pytest
         fix=EditFix(
             title="Encode with less loss.",
             applicability=Applicability.SAFE,
-            edits=(Edit(file=Path("decktalk.toml"), key="video.crf", new="20"),),
+            edits=(Edit(file=Path("decktalk.toml"), line=1, new="# The encode is set below."),),
         ),
     )
     applied = project.apply(finding)

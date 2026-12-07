@@ -86,7 +86,7 @@ the machine. A request the page makes for any other host is the page's, not Deck
 |---|---|---|---|
 | Any host the page names | A page's own requests | `decktalk record`, `decktalk check`, `decktalk storyboard`, `decktalk cue` when a section's recording no longer stands, and `decktalk assemble` when it draws the poster or the captioned copy's captions, so `decktalk build` too | Whatever the page asks for, such as a font, a script, an image or a call to an API its author wrote. DeckTalk adds nothing to the request. The browser that makes it is started with paths, locale and proxy settings alone, so `ELEVENLABS_API_KEY` and every other key the process holds are not in its environment. |
 
-**A page's own requests.** Under the default `record.page_policy = "trusted"` the request goes to the network the way it would in the author's browser, through the machine's own proxy. Under `untrusted` it is refused before it leaves the browser, whatever its scheme. Either way the run names every other origin the page reached for, as [`PAGE_CDN_ASSET`](/reference/findings/PAGE_CDN_ASSET), so a reviewer reads which hosts a deck depends on from `decktalk check --json` before anything is recorded.
+**A page's own requests.** Under the default `record.page_policy = "trusted"` the request goes to the network the way it would in the author's browser, through the machine's own proxy. Under `untrusted` it is refused before it leaves the browser, whatever its scheme. Either way the run names every other origin the page reached for, as [`PAGE_CDN_ASSET`](/reference/findings#PAGE_CDN_ASSET), so a reviewer reads which hosts a deck depends on from `decktalk check --json` before anything is recorded.
 
 ## What never leaves
 

@@ -302,6 +302,20 @@ def test_a_take_damaged_in_every_place_is_refused_with_the_paid_record_sentence_
     assert places(workspace).find(PLACEHOLDER).refusal(3) is None
 
 
+def test_audio_with_no_words_file_is_a_paid_record_and_words_with_no_audio_are_not(no_store: Workspace) -> None:
+    """The audio is what was paid for, so a run never buys over it unasked, and words alone vouch for nothing."""
+    audio, words = _pair(no_store.takes, DIGEST, b"AUDIO!")
+    kept = words.read_bytes()
+    words.unlink()
+    refused = places(no_store).find(DIGEST).refusal(3)
+    assert isinstance(refused, InputError)
+    assert "Only one of its two files is there." in str(refused)
+    assert "neither buys it again nor deletes it" in str(refused)
+    audio.unlink()
+    words.write_bytes(kept)
+    assert places(no_store).find(DIGEST).refusal(3) is None
+
+
 # ---- keep ---------------------------------------------------------------------------------------------
 
 
@@ -493,14 +507,35 @@ def test_voice_writes_the_pair_with_its_audio_print_words_last_and_through_to_th
     assert contents(fresh.takes, DIGEST) == contents(workspace.takes, DIGEST)
 
 
-def test_voice_while_replacing_keeps_the_stores_first_pair(workspace: Workspace) -> None:
+def test_voice_while_replacing_replaces_the_stores_pair_so_a_lost_takes_directory_gets_the_new_take_back(
+    workspace: Workspace,
+) -> None:
+    """The store is what gives an uncommitted take back, so it must hold the take the author chose."""
     _pair(workspace.takes, DIGEST, b"FIRST")
     _pair(store_of(workspace), DIGEST, b"FIRST")
     outcome = voice(places(workspace), Voice(audio=b"SECOND"), Witnessed(), replacing=True)
     assert outcome is TakeOutcome.VOICED
     assert (workspace.takes / take_file(DIGEST, TAKE_SUFFIX)).read_bytes() == b"SECOND"
-    assert (store_of(workspace) / take_file(DIGEST, TAKE_SUFFIX)).read_bytes() == b"FIRST"
+    assert (store_of(workspace) / take_file(DIGEST, TAKE_SUFFIX)).read_bytes() == b"SECOND"
+    assert (store_of(workspace) / "rejected" / take_file(f"{DIGEST}.1", TAKE_SUFFIX)).read_bytes() == b"FIRST"
     assert unreadable(workspace.takes) == unreadable(store_of(workspace)) == set()
+    for lost in (take_file(DIGEST, TAKE_SUFFIX), words_file(DIGEST)):
+        (workspace.takes / lost).unlink()
+    places(workspace).keep(DIGEST, Witnessed(), section=1)
+    assert (workspace.takes / take_file(DIGEST, TAKE_SUFFIX)).read_bytes() == b"SECOND"
+
+
+def test_a_take_voiced_again_in_one_project_leaves_the_take_another_project_holds(
+    tmp_path: Path, workspace: Workspace
+) -> None:
+    other = a_workspace(tmp_path / "other", store=store_of(workspace))
+    for place in (workspace.takes, other.takes, store_of(workspace)):
+        _pair(place, DIGEST, b"FIRST")
+    voice(places(workspace), Voice(audio=b"SECOND"), Witnessed(), replacing=True)
+    spoken = Voice()
+    assert voice(places(other), spoken, Witnessed()) is TakeOutcome.KEPT
+    assert spoken.spoken == 0
+    assert (other.takes / take_file(DIGEST, TAKE_SUFFIX)).read_bytes() == b"FIRST"
 
 
 def test_voice_keeps_a_good_copy_that_arrived_before_the_lock_and_never_speaks(workspace: Workspace) -> None:
@@ -678,18 +713,28 @@ def test_a_takes_write_that_fails_after_speaking_leaves_the_take_in_the_store_an
     assert refused.value.location == at(workspace.takes, workspace.root, section=1)
 
 
-def test_a_takes_write_failure_while_replacing_over_the_stores_first_pair_says_the_take_was_not_kept(
+def test_a_takes_write_failure_while_replacing_over_the_stores_first_pair_leaves_the_new_take_in_the_store(
     workspace: Workspace,
 ) -> None:
     _pair(store_of(workspace), DIGEST, b"FIRST")
     squat(workspace.takes)
-    with pytest.raises(InputError) as refused:
+    with pytest.raises(InputError, match="A good copy of it is in the take store") as refused:
         voice(places(workspace), Voice(audio=b"SECOND"), Witnessed(), replacing=True, section=2)
+    assert "no other place kept it" not in str(refused.value)
+    assert (store_of(workspace) / take_file(DIGEST, TAKE_SUFFIX)).read_bytes() == b"SECOND"
+    said = ProviderWords.read(store_of(workspace) / words_file(DIGEST))
+    assert said is not None
+    assert (said.words, said.audio) == (WORDS, AudioPrint.of(b"SECOND", suffix=TAKE_SUFFIX))
+    assert (store_of(workspace) / "rejected" / take_file(f"{DIGEST}.1", TAKE_SUFFIX)).read_bytes() == b"FIRST"
+
+
+def test_a_takes_write_failure_with_no_store_says_the_take_was_not_kept(no_store: Workspace) -> None:
+    squat(no_store.takes)
+    with pytest.raises(InputError) as refused:
+        voice(places(no_store), Voice(audio=b"SECOND"), Witnessed(), replacing=True, section=2)
     assert "no other place kept it" in str(refused.value)
-    assert "A good copy of it" not in str(refused.value)
     assert refused.value.hint is not None
     assert "decktalk narrate --section 2 --replace-voiced --spend" in refused.value.hint
-    assert (store_of(workspace) / take_file(DIGEST, TAKE_SUFFIX)).read_bytes() == b"FIRST"
 
 
 def test_a_takes_write_failure_while_replacing_a_good_takes_copy_says_the_old_take_still_plays(

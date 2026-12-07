@@ -26,8 +26,9 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from html.parser import HTMLParser
 from pathlib import Path
@@ -336,6 +337,10 @@ def said(keys: Sequence[str]) -> str:
     return phrases[0] if len(phrases) == 1 else f"{', '.join(phrases[:-1])} and {phrases[-1]}"
 
 
+SAVED_SINCE = "saved-since-the-plan"
+"""What the log keeps in place of the digest of a file saved while its section was recorded, which no file has."""
+
+
 @dataclass(frozen=True)
 class Job:
     """One section the recorder is about to open, what it would be recorded from, and what is there now."""
@@ -353,16 +358,37 @@ class Job:
     """The log of the recording already on disk, when there is one."""
     document: dict[str, object] | None = None
     """What a rendered section's command reads, or None for a section a page draws."""
+    planned_ns: int = field(default_factory=time.time_ns)
+    """When the plan read the project, which a file saved after it is told from one saved before it by."""
 
     def made_from_now(self, inputs: Inputs, assets: Sequence[str | Path]) -> dict[str, str]:
-        """The parts taken again over the files the page really loaded, which the log of this recording keeps.
+        """The parts the log of this recording keeps: the plan's, over the files the page really loaded.
 
         The page may have asked for a file the last run never saw, and a key that did not count it
-        would call the section unchanged on the next run.
+        would call the section unchanged on the next run. A file the page no longer loads is left
+        out for the same reason turned around. Every part the plan already took keeps the plan's
+        digest, because the plan read the project before Chromium opened the page. A page or a file
+        saved while the section was being recorded then differs from the log on the next run, which
+        records the section again, where a digest taken now would log the new file against a
+        picture of the old one. Only a file the plan did not know is read now, which is every file
+        on a section's first recording. Nothing says which bytes Chromium was served of such a
+        file, so one saved since the plan is logged as `SAVED_SINCE` and the next run records the
+        section again.
         """
         if not isinstance(self.section, PageSection):
             return self.made_from
-        return page_made_from(inputs, self.section, self.cue_times, self.seconds, assets)
+        loaded = page_made_from(inputs, self.section, self.cue_times, self.seconds, assets)
+        file_keys = {part_key(Part.FILE, Path(rel).as_posix()): inputs.path(rel) for rel in assets}
+        logged: dict[str, str] = {}
+        for key, digest in loaded.items():
+            found = file_keys.get(key)
+            if key in self.made_from:
+                logged[key] = self.made_from[key]
+            elif found is not None and found.is_file() and found.stat().st_mtime_ns >= self.planned_ns:
+                logged[key] = SAVED_SINCE
+            else:
+                logged[key] = digest
+        return logged
 
     @property
     def shot(self) -> Shot:

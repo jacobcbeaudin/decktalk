@@ -149,7 +149,7 @@ Found 1 finding, 1 error. 1 fixable with --fix.
 ```
 
 It exits 1, because it found an error. The slide declares `4.1:waits` and no row gives it a
-second, which is [CUE_UNLISTED](/reference/findings/CUE_UNLISTED). The finding carries a safe fix, so
+second, which is [CUE_UNLISTED](/reference/findings#CUE_UNLISTED). The finding carries a safe fix, so
 `--fix` applies it.
 
 ```console
@@ -181,7 +181,7 @@ The row is in the file. `--fix` writes it on one line as
 
 The fix writes the id, because DeckTalk knows the id, and leaves `phrase` empty, because the phrase is
 your line and not DeckTalk's. The run reads the project again after the fix and reports the empty
-phrase as [CUE_UNRESOLVED](/reference/findings/CUE_UNRESOLVED), so it still exits 1. Write the phrase
+phrase as [CUE_UNRESOLVED](/reference/findings#CUE_UNRESOLVED), so it still exits 1. Write the phrase
 and the section is complete.
 
 ```json cues.json
@@ -235,7 +235,7 @@ Found 4 findings, 0 errors.
 ```
 
 `--no-spend` uses estimated word times and a placeholder, so the new section costs nothing to try.
-Each placeholder is reported as [TAKE_MISSING](/reference/findings/TAKE_MISSING), a warning, so the
+Each placeholder is reported as [TAKE_MISSING](/reference/findings#TAKE_MISSING), a warning, so the
 build still exits 0.
 Its page records beside the other three, so a fourth section adds little to the time the build
 takes.

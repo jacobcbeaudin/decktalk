@@ -26,7 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path, PurePosixPath
@@ -472,10 +472,13 @@ class Inputs:
         take's trailing silence ends where the sound does, as `Words.cut_at` says, and every reader of a
         take's words hears where its words really end.
         """
-        return self._timed_words_of(take).cut_at(take.sound_seconds)
+        return self.timed_words_of(take).cut_at(take.sound_seconds)
 
-    def _timed_words_of(self, take: Take) -> Words:
-        """One row's words on its take's own clock, as the kind that timed them sent them."""
+    def timed_words_of(self, take: Take) -> Words:
+        """One row's words on its take's own clock, as the kind that timed them sent them.
+
+        No word is cut here, which is what `narrate` reads to say how far past the sound end a word runs.
+        """
         aligned = self._aligned(take.alignment) if take.alignment is not None else None
         if aligned is not None:
             return aligned
@@ -534,6 +537,23 @@ class Inputs:
 
     def cue_times(self) -> CueTimes | None:
         return CueTimes.read(self.workspace.cue_times_path)
+
+    def stale_cue_sections(self, among: Iterable[int]) -> tuple[int, ...]:
+        """Each of these sections whose seconds in `build/cue-times.json` were resolved from other words or other rows.
+
+        A stage that plays the cue times asks this before it does, because a take voiced again or a
+        row of `cues.json` edited since `cue` last ran leaves seconds that belong to another
+        narration. Before `cue` has run there are no seconds to be wrong, so the answer is empty.
+        """
+        times = self.cue_times()
+        if times is None:
+            return ()
+        asked = set(among)
+        return tuple(
+            block.number
+            for block in self.cues()
+            if block.number in asked and not times.stands(block.number, self.words(block.number).words, block.cues)
+        )
 
     def placements(self) -> Placements | None:
         return Placements.read(self.workspace.placements_path)

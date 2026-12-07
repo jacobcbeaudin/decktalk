@@ -34,6 +34,7 @@ from decktalk.media import ffmpeg, frames
 from decktalk.pipeline import Artifact, Stage
 from decktalk.results import VerifyResult
 from decktalk.stages import selects
+from decktalk.stages.cue import seconds_now
 from decktalk.stages.verify.measure import (
     cue_checks,
     film_starts,
@@ -147,7 +148,7 @@ def _unmeasured_renders(inputs: Inputs, run: Run, wanted: Callable[[int], bool])
 
 
 def _placed(inputs: Inputs, run: Run, wanted: Callable[[int], bool]) -> None:
-    """One judgement per cue whose second on disk is missing, or was placed from another `cues.json`.
+    """One judgement per cue whose second on disk is missing, or was placed from another `cues.json` or other words.
 
     The cue times are compared with the cue file row by row. A cue whose phrase or nudge differs from
     the one its second was placed from, a cue the times do not list, and a second placed for a cue the
@@ -155,12 +156,16 @@ def _placed(inputs: Inputs, run: Run, wanted: Callable[[int], bool]) -> None:
     a cue whose own phrase was matched and found nowhere is one the script does not speak. Telling the
     two apart matters, because blaming the script for a phrase it speaks sends an author to edit a
     sentence that was never wrong.
+
+    Every cue is also resolved again against the words on disk. The film is otherwise measured against
+    the second its recorder was handed, so a section voiced again and recorded with no `cue` run
+    between would show each reveal where the old take spoke its word and still pass.
     """
     times = inputs.cue_times()
     where = inputs.relative(inputs.cues_path)
-    for block in inputs.cues():
-        if not wanted(block.number):
-            continue
+    cued = [block for block in inputs.cues() if wanted(block.number)]
+    now = seconds_now(inputs, cued) if inputs.takes() is not None else {}
+    for block in cued:
         rows = {row.id: row for row in times.rows(block.number)} if times is not None else {}
         for cue in block.cues:
             row = rows.get(cue.id)
@@ -170,7 +175,20 @@ def _placed(inputs: Inputs, run: Run, wanted: Callable[[int], bool]) -> None:
             ):
                 placed = "no second at all" if row is None else f"a second placed for {row.phrase!r}"
                 run.found(
-                    _stale(f"cues.json asks for {cue.id} on {cue.phrase!r} and the cue times hold {placed}", here)
+                    _stale(
+                        f"cues.json asks for {cue.id} on {cue.phrase!r} and the cue times hold {placed}",
+                        "cues.json",
+                        here,
+                    )
+                )
+            elif row is not None and now.get((block.number, cue.id), row.seconds) != row.seconds:
+                run.found(
+                    _stale(
+                        f"the words section {block.number} speaks now place {cue.id} at "
+                        f"{_second(now[block.number, cue.id])} and the cue times hold {_second(row.seconds)}",
+                        "the narration",
+                        here,
+                    )
                 )
             elif row is None or row.seconds is None:
                 run.found(
@@ -185,14 +203,21 @@ def _placed(inputs: Inputs, run: Run, wanted: Callable[[int], bool]) -> None:
         declared = {cue.id for cue in block.cues}
         for gone in sorted(set(rows) - declared):
             here = Location(where=gone, file=where, section=block.number, cue=gone)
-            run.found(_stale(f"the cue times hold a second for {gone}, which cues.json no longer declares", here))
+            run.found(
+                _stale(f"the cue times hold a second for {gone}, which cues.json no longer declares", "cues.json", here)
+            )
 
 
-def _stale(what: str, where: Location) -> Finding:
-    """The judgement that the cue times on disk are older than `cues.json`, which names the way out."""
+def _second(seconds: float | None) -> str:
+    """How a stale line names where a cue is placed, which is nowhere when its phrase is not spoken."""
+    return "no second at all" if seconds is None else f"{seconds:.3f}s"
+
+
+def _stale(what: str, newer: str, where: Location) -> Finding:
+    """The judgement that the cue times on disk are older than `newer`, which names the way out."""
     return judge(
         Code.CUE_STALE,
-        f"{what}, so the cue times are older than cues.json and the film was cut to moments nobody asks for "
+        f"{what}, so the cue times are older than {newer} and the film was cut to moments nobody asks for "
         "now. Run `decktalk build` to place them again.",
         where,
         stage=Stage.VERIFY,

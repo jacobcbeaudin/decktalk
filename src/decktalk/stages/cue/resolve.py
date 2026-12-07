@@ -170,6 +170,7 @@ def resolve_sections(
     *,
     clips: Container[int],
     estimated: Container[int],
+    spans: Mapping[int, float] | None = None,
     cues_file: Path | None = None,
     cues_text: str = "",
     stage: Stage | None = None,
@@ -180,9 +181,12 @@ def resolve_sections(
     starts. A section that is not in it has no take, so its cues resolve to nothing: that is a
     `CUE_UNRESOLVED` for a page section, whose recorder would otherwise play it blind, and the plain
     skip it should be for a section in `clips`, which the voice never reads. `estimated` names the
-    sections whose words come from a placeholder take rather than from a voice. `cues_text` is the
-    cue file as it is written, which is what a fix that rewrites one row's phrase is worked out on.
+    sections whose words come from a placeholder take rather than from a voice. `spans` is how long
+    the film plays each section, for a caller that knows it, and a cue at or past that length is a
+    `CUE_PAST_END`, because the film has cut away before the page fires it. `cues_text` is the cue
+    file as it is written, which is what a fix that rewrites one row's phrase is worked out on.
     """
+    spans = spans or {}
     lines = cues_text.splitlines()
     sections: list[SectionCues] = []
     found: list[Finding] = []
@@ -209,6 +213,17 @@ def resolve_sections(
                         f"the cue {cue.id} resolves to {seconds:.2f}s, which is where section {block.number} "
                         f"itself starts rather than where a word does, so nothing measures its onset "
                         f"against {cue.phrase!r}.",
+                        place,
+                        stage=stage,
+                    )
+                )
+            length = spans.get(block.number)
+            if length is not None and seconds >= length:
+                found.append(
+                    judge(
+                        Code.CUE_PAST_END,
+                        f"the cue {cue.id} resolves to {seconds:.2f}s and the film plays section {block.number} "
+                        f"for {length:.2f}s, so the film cuts away before the cue fires.",
                         place,
                         stage=stage,
                     )

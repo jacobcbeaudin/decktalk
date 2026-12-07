@@ -9,6 +9,7 @@ here collects and nothing here is a fixture.
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 from decktalk.media import ffmpeg
@@ -18,6 +19,14 @@ W, H = 480, 270
 REVEAL_FRAME = 125  # 5.00 s. A small black square appears on this frame.
 FULL_FRAME = 126  # 5.04 s. The full accent panel covers it on the next frame.
 PANEL_PERCENT = 100 * 60 / (W * H) * 100  # the 100 x 60 panel's share of the picture
+
+
+def probe_size(path: Path) -> tuple[int, int]:
+    """The width and height of the file's first video stream, in its own pixels."""
+    entries = ("-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0")
+    read = subprocess.run([ffmpeg.ffprobe(), "-v", "error", *entries, str(path)], capture_output=True, check=True)
+    width, height = (int(part) for part in read.stdout.decode().strip().split(",")[:2])
+    return width, height
 
 
 def write_card(out: Path) -> Path:

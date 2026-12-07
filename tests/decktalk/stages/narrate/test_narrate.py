@@ -728,11 +728,27 @@ def test_one_take_gone_from_a_takes_directory_that_holds_the_rest_says_that_take
     inputs: Inputs, make_run: Callable[..., Watched]
 ) -> None:
     bought = narrate(inputs, make_run(inputs, spend=True).run)
-    (inputs.workspace.takes / words_file(bought.sections[1].digest)).unlink()
+    (inputs.workspace.takes / take_file(bought.sections[1].digest, TAKE_SUFFIX)).unlink()
     result = narrate(inputs, make_run(inputs).run)
     [found] = result.findings
-    assert "because the take or its words file is missing." in found.message
+    assert "because the take is missing." in found.message
     assert "holds none of" not in found.message
+
+
+def test_a_take_whose_words_file_is_gone_is_a_paid_record_no_run_buys_over_unasked(
+    inputs: Inputs, make_run: Callable[..., Watched], counted: CountedVoice
+) -> None:
+    """The audio is the part that was paid for, so it is refused as a damaged take is and bought only on request."""
+    bought = narrate(inputs, make_run(inputs, spend=True).run)
+    digest = bought.sections[1].digest
+    (inputs.workspace.takes / words_file(digest)).unlink()
+    with pytest.raises(InputError, match="neither buys it again nor deletes it"):
+        narrate(inputs, make_run(inputs, spend=True).run)
+    assert len(counted.voice.requests) == 3
+    assert (inputs.workspace.takes / take_file(digest, TAKE_SUFFIX)).is_file()
+    again = narrate(inputs, make_run(inputs, spend=True).run, only=[2], replace_voiced=True)
+    assert [row.outcome for row in again.sections] == [TakeOutcome.VOICED]
+    assert len(counted.voice.requests) == 4
 
 
 def test_the_command_line_with_spend_still_refuses_a_plan_over_its_ceiling(
@@ -2465,6 +2481,142 @@ def test_a_stopped_retake_keeps_every_held_turn_of_its_section_in_the_take_index
     assert all(project.take_places.find(row.digest).held for row in after.sections)
 
 
+def test_a_run_that_stops_after_its_index_changed_leaves_no_track_joined_from_the_index_before(
+    make_inputs: Callable[..., Inputs], make_run: Callable[..., Watched], voices: dict[str, SpeechFactory]
+) -> None:
+    """A later stage lays the track at the seconds the index gives, so the two are never left out of step."""
+    project = in_order(make_inputs, BOTH_PAID, DIALOGUE)
+    voices[FAKE_VOICE_NAME] = lambda _context: FakeVoice()
+    narrate(project, make_run(project, spend=True).run)
+    assert project.workspace.narration_path.is_file()
+
+    voice = FailsOn("Every picture", ProviderError("the voice refused the request.", reached=True))
+    voices[FAKE_VOICE_NAME] = lambda _context: voice
+    with pytest.raises(ProviderError):
+        narrate(project, make_run(project, spend=True).run, turns=[(2, 2), (3, 1)])
+    assert project.workspace.takes_path.is_file()
+    assert not project.workspace.narration_path.exists()
+
+    voices[FAKE_VOICE_NAME] = lambda _context: FakeVoice()
+    narrate(project, make_run(project).run)
+    assert project.workspace.narration_path.is_file()
+
+
+def test_a_run_refused_before_it_makes_a_take_keeps_the_track_it_had(
+    make_inputs: Callable[..., Inputs], make_run: Callable[..., Watched], voices: dict[str, SpeechFactory]
+) -> None:
+    project = in_order(make_inputs, BOTH_PAID, DIALOGUE)
+    voices[FAKE_VOICE_NAME] = lambda _context: FakeVoice()
+    narrate(project, make_run(project, spend=True).run)
+    voice = FailsOn("And it rolls", ProviderError("the voice refused the request.", reached=True))
+    voices[FAKE_VOICE_NAME] = lambda _context: voice
+    with pytest.raises(ProviderError):
+        narrate(project, make_run(project, spend=True).run, turns=[(2, 2)])
+    assert project.workspace.narration_path.is_file()
+
+
+@pytest.mark.parametrize("named", [{"turns": [(2, 2), (2, 3), (3, 1)]}, {"replace_voiced": True, "only": [2, 3]}])
+def test_a_stopped_replacing_run_names_the_turns_it_did_not_reach_rather_than_the_same_command(
+    make_inputs: Callable[..., Inputs],
+    make_run: Callable[..., Watched],
+    voices: dict[str, SpeechFactory],
+    named: dict[str, Any],
+) -> None:
+    """The same command again would buy again every take this run already replaced."""
+    project = in_order(make_inputs, BOTH_PAID, DIALOGUE)
+    voices[FAKE_VOICE_NAME] = lambda _context: FakeVoice()
+    narrate(project, make_run(project, spend=True).run)
+    voice = FailsOn("Then it stops.", ProviderError("the voice refused the request.", reached=True))
+    voices[FAKE_VOICE_NAME] = lambda _context: voice
+    with pytest.raises(ProviderError) as refused:
+        narrate(project, make_run(project, spend=True).run, **named)
+    hint = refused.value.hint
+    assert hint is not None
+    assert "decktalk narrate --turn 2.3 --turn 3.1 --spend" in hint
+    assert "--turn 2.2" not in hint and "--turn 2.1" not in hint
+
+
+def test_a_replacing_run_stopped_on_its_first_take_keeps_its_own_hint(
+    make_inputs: Callable[..., Inputs], make_run: Callable[..., Watched], voices: dict[str, SpeechFactory]
+) -> None:
+    project = in_order(make_inputs, BOTH_PAID, DIALOGUE)
+    voices[FAKE_VOICE_NAME] = lambda _context: FakeVoice()
+    narrate(project, make_run(project, spend=True).run)
+    voice = FailsOn("A bowl.", ProviderError("the voice refused the request.", hint="Ask again.", reached=True))
+    voices[FAKE_VOICE_NAME] = lambda _context: voice
+    with pytest.raises(ProviderError) as refused:
+        narrate(project, make_run(project, spend=True).run, replace_voiced=True)
+    assert refused.value.hint == "Ask again."
+
+
+def test_a_replacing_run_stopped_after_its_last_take_is_finished_by_the_plain_command(
+    make_inputs: Callable[..., Inputs],
+    make_run: Callable[..., Watched],
+    voices: dict[str, SpeechFactory],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every take is already bought, so the same command again would pay for all of them a second time."""
+    project = in_order(make_inputs, BOTH_PAID, DIALOGUE)
+    voices[FAKE_VOICE_NAME] = lambda _context: FakeVoice()
+    narrate(project, make_run(project, spend=True).run)
+
+    def stopped(*_args: object, **_kw: object) -> Path:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(narrate_stage, "join_takes", stopped)
+    with pytest.raises(Cancelled) as refused:
+        narrate(project, make_run(project, spend=True).run, replace_voiced=True)
+    hint = refused.value.hint
+    assert hint is not None and hint.startswith("Run decktalk narrate with no flag that replaces a take")
+    assert "--turn" not in hint and "Run the command again" not in hint
+
+
+def test_a_stopped_replacing_run_also_names_the_turn_with_no_take_that_it_did_not_reach(
+    make_inputs: Callable[..., Inputs], make_run: Callable[..., Watched], voices: dict[str, SpeechFactory]
+) -> None:
+    """`--turn` voices nothing it does not name, so a turn left out would stay unvoiced after the resume."""
+    project = in_order(make_inputs, BOTH_PAID, DIALOGUE)
+    voices[FAKE_VOICE_NAME] = lambda _context: FakeVoice()
+    narrate(project, make_run(project, spend=True).run, only=[1, 2])
+    voice = FailsOn("Then it stops.", ProviderError("the voice refused the request.", reached=True))
+    voices[FAKE_VOICE_NAME] = lambda _context: voice
+    with pytest.raises(ProviderError) as refused:
+        narrate(project, make_run(project, spend=True).run, replace_voiced=True)
+    hint = refused.value.hint
+    assert hint is not None and "--turn 2.3 --turn 3.1 --spend" in hint
+
+
+BLANK = SCRIPT.replace("It steps down the bowl.", "It steps down [NUMBER] bowls.")
+"""The script with a blank nobody filled in its second section."""
+
+
+def test_a_run_that_would_buy_a_turn_with_an_unfilled_blank_is_refused_before_anything_is_bought(
+    make_inputs: Callable[..., Inputs], make_run: Callable[..., Watched], fake_voice: FakeVoice
+) -> None:
+    """The voice would read the blank's name out, and filling it in buys the turn a second time."""
+    project = make_inputs(script=BLANK)
+    with pytest.raises(InputError, match=r"section 2 turn 1: \[NUMBER\]") as refused:
+        narrate(project, make_run(project, spend=True).run)
+    assert fake_voice.requests == []
+    assert refused.value.hint is not None and "decktalk check" in refused.value.hint
+    assert not project.workspace.takes_path.exists()
+    result = narrate(project, make_run(project, spend=True).run, only=[1, 3])
+    assert [row.outcome for row in result.sections] == [TakeOutcome.VOICED, TakeOutcome.VOICED]
+
+
+def test_an_unfilled_blank_plays_a_placeholder_and_a_free_voice_reads_it_as_it_stands(
+    make_inputs: Callable[..., Inputs], make_run: Callable[..., Watched], counted: CountedVoice
+) -> None:
+    """Nothing is paid for either, so a rehearsal is not stopped by a script that is not finished."""
+    project = make_inputs(script=BLANK)
+    result = narrate(project, make_run(project).run)
+    assert {row.outcome for row in result.sections} == {TakeOutcome.PLACEHOLDER}
+    free = make_inputs(toml=FREE_TOML, script=BLANK, name="unbilled")
+    result = narrate(free, make_run(free).run)
+    assert {row.outcome for row in result.sections} == {TakeOutcome.VOICED}
+    assert len(counted.voice.requests) == 3
+
+
 def test_a_reply_that_breaks_after_sending_counts_its_turn_toward_the_ceiling_alone(
     make_inputs: Callable[..., Inputs], make_run: Callable[..., Watched], voices: dict[str, SpeechFactory]
 ) -> None:
@@ -2522,13 +2674,36 @@ def test_a_word_its_voice_placed_after_the_take_sound_ends_is_a_finding_and_play
     fake_voice.words = [Word(word="hello", start=0.0, end=0.5), Word(word="there", start=SOUND_END, end=1.0)]
     result = narrate(inputs, make_run(inputs, spend=True).run, only=[1])
     (cut,) = [found for found in result.findings if found.code is Code.TAKE_WORD_CUT]
-    assert cut.severity is Severity.WARNING and cut.location.section == 1
+    assert cut.severity is Severity.ERROR and cut.location.section == 1
     assert '"there" after its sound ends at 0.8 s' in cut.message
     assert "decktalk narrate --section 1" in cut.message
     heard = inputs.words(1).words
     lead = inputs.lead_seconds(1)
     assert heard[-1] == Word(word="there", start=round(lead + SOUND_END, 3), end=round(lead + SOUND_END, 3))
     assert inputs.takes(required=True).sections[0].speech_end_seconds == SOUND_END
+
+
+@pytest.mark.usefixtures("fake_ffmpeg", "quiet_sound_end")
+def test_a_word_that_runs_well_past_the_take_sound_end_is_a_finding_on_every_run_that_joins_it(
+    inputs: Inputs, make_run: Callable[..., Watched], fake_voice: FakeVoice
+) -> None:
+    """The join cuts the take while the word is still being said, and a kept take is cut the same way again."""
+    fake_voice.words = [Word(word="hello", start=0.0, end=0.5), Word(word="there", start=0.5, end=1.0)]
+    made = narrate(inputs, make_run(inputs, spend=True).run, only=[1])
+    (cut,) = [found for found in made.findings if found.code is Code.TAKE_WORD_CUT]
+    assert 'runs "there" 0.20 s past its sound end at 0.8 s' in cut.message
+    kept = narrate(inputs, make_run(inputs, spend=True).run, only=[1])
+    assert len(fake_voice.requests) == 1
+    assert [found.message for found in kept.findings if found.code is Code.TAKE_WORD_CUT] == [cut.message]
+
+
+@pytest.mark.usefixtures("fake_ffmpeg", "quiet_sound_end")
+def test_a_word_that_ends_a_few_hundredths_past_the_take_sound_end_is_not_a_cut_word(
+    inputs: Inputs, make_run: Callable[..., Watched], fake_voice: FakeVoice
+) -> None:
+    fake_voice.words = [Word(word="hello", start=0.0, end=0.5), Word(word="there", start=0.5, end=SOUND_END + 0.04)]
+    result = narrate(inputs, make_run(inputs, spend=True).run, only=[1])
+    assert not [found for found in result.findings if found.code is Code.TAKE_WORD_CUT]
 
 
 @pytest.mark.usefixtures("fake_ffmpeg")
@@ -2548,7 +2723,7 @@ def test_a_voiced_take_with_no_sound_is_a_finding_naming_its_turn_and_not_a_cut_
     result = narrate(project, make_run(project, spend=True).run, only=[2])
     silent = [found for found in result.findings if found.code is Code.TAKE_SILENT]
     assert [found.location.section for found in silent] == [2, 2, 2]
-    assert all(found.severity is Severity.WARNING for found in silent)
+    assert all(found.severity is Severity.ERROR for found in silent)
     assert "Section 2's take of turn 2" in silent[1].message
     assert "decktalk narrate --turn 2.2 --spend" in silent[1].message
     assert not [found for found in result.findings if found.code is Code.TAKE_WORD_CUT]
@@ -2673,7 +2848,7 @@ def test_naming_a_turn_buys_no_other_turn_its_section_is_missing(
     """A turn named to be voiced again is the whole of what the run buys, so a missing neighbour plays a placeholder."""
     project = make_inputs(toml=BOTH_PAID, script=DIALOGUE)
     narrate(project, make_run(project, spend=True).run, only=[2])
-    (project.workspace.takes / words_file(turn_digests(project)[(2, 3)])).unlink()
+    (project.workspace.takes / take_file(turn_digests(project)[(2, 3)], TAKE_SUFFIX)).unlink()
     result = narrate(project, make_run(project, spend=True).run, turns=[(2, 1)])
     outcomes = {(row.section, row.turn): row.outcome for row in result.sections}
     assert outcomes == {(2, 1): TakeOutcome.VOICED, (2, 2): TakeOutcome.KEPT, (2, 3): TakeOutcome.PLACEHOLDER}

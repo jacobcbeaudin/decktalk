@@ -7,8 +7,8 @@ that cell stops naming it.
 
 A retired word matches whole and in any case, with an optional plural, so `knobs` and `Knob` trip it
 and a longer word that merely contains it does not. A phrase matches across a line break, because a
-page wraps wherever its line runs out. The published changelogs are history and are not read, and
-neither are the glossary's own **Not** cells, which are where each word is retired.
+page wraps wherever its line runs out. The glossary's own **Not** cells are not read, because they
+are where each word is retired.
 """
 
 from __future__ import annotations
@@ -44,9 +44,6 @@ FRONT = (
     SRC / "template" / "AGENTS.md",
 )
 """The front page, the three pages it links beside it, and the AGENTS.md `init` writes, read as Markdown."""
-
-HISTORY = frozenset({DOCS / "changelog.mdx"})
-"""The published changelog, which records the words a release used and is never rewritten."""
 
 SEEDS = frozenset(
     {
@@ -138,8 +135,6 @@ def help_texts() -> Iterator[Text]:
 def page_texts() -> Iterator[Text]:
     """Every docs page, the front files and every packaged skill file, with the glossary less its **Not** cells."""
     for path in sorted([*DOCS.rglob("*.mdx"), *FRONT, *SKILLS.rglob("*.md")]):
-        if path in HISTORY:
-            continue
         body = _glossary_without_its_not_cells() if path == GLOSSARY else path.read_text(encoding="utf-8")
         yield Text(path.relative_to(REPO).as_posix(), body)
 

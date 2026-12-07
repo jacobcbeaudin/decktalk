@@ -14,8 +14,9 @@ Ambience and effects are one sound request each, and music is asked for in chunk
 write a long piece in one answer. Every request is priced by the seconds of audio it asks for, at
 the per-minute rate its kind's own table states.
 
-The provider is the one `[score] provider` names in the run's own sound table, which is a seam
-of its own beside the voices, so this stage names no vendor and never asks what class it was given.
+A sound is bought from one service, which `speech.sound` builds and describes, so the stage asks
+that module directly and names no vendor. `client_for` is where it is built, and where a test
+stands a fake in.
 
 Every path this stage writes comes from `Workspace`, so no directory is spelled here. What is
 bought lands in the score directory, `[score] dir`, which the project commits, so deleting the build
@@ -28,10 +29,13 @@ beside every output, and an item whose request still matches its row is kept rat
 again. Everything bought here is paid for, so this stage takes no `force`, which never spends. An
 item is bought again only once its request moves or its bought audio is gone, or when
 `replace_score` says to buy every item again, which a run that may not spend ignores because it has
-nothing to replace a bought sound with.
+nothing to replace a bought sound with. A replacing run that stops after it has paid for something
+marks every row it did not finish as unfinished, so it is finished by a run without the flag, which
+buys only what the stopped one did not reach.
 
 Nothing is bought without `run.approve`, so a run that may not spend reports the plan and buys
-nothing. The one file it may write is the music joined again from kept parts, which costs nothing.
+nothing. All it may write is the music joined again from kept parts, with its ledger row when the
+join itself moved, which costs nothing.
 The run's own `spend` is the only thing that says so, because a second flag beside it could be set
 to contradict the gate. The sound provider is built only once something is bought, every paid
 request is a `sound.charged` line the moment the provider answers, and the cost a run that bought
@@ -54,8 +58,9 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from decktalk.errors import HALTS, DeckTalkError, ErrorInfo, ProviderError, as_refusal
+from decktalk.errors import HALTS, DeckTalkError, ErrorInfo, InputError, ProviderError, as_refusal
 from decktalk.events import Level, SoundCharged, Unit
+from decktalk.files import replace_all
 from decktalk.findings import Code, Location, judge
 from decktalk.inputs import Inputs, MusicSpec, SoundSpec
 from decktalk.machine.run import Run
@@ -63,7 +68,8 @@ from decktalk.media import audio, ffmpeg
 from decktalk.pipeline import Stage
 from decktalk.results import Cost, CostState, ScoreResult, SoundItem, SoundKind, SoundOutcome
 from decktalk.settings import AmbienceConfig, EffectConfig, MusicConfig
-from decktalk.speech.sound import SOUND_DECLARED, SoundContext, SoundProvider, SoundRequest, endpoint, request_body
+from decktalk.speech import sound
+from decktalk.speech.sound import SoundProvider, SoundRequest
 from decktalk.stages import selects
 from decktalk.stages.cost import Buy, charge_of, cost_of
 from decktalk.stages.score.ledger import (
@@ -86,7 +92,7 @@ class Planned:
 
     A sound carries one request and music carries one per chunk, so the same row describes both and
     the ledger is keyed on the whole of it rather than on whichever half a reader looked at. Each
-    request's body is the one its provider renders it as, which is what a digest is taken over.
+    request's body is the one the service reads, which is what a digest is taken over.
     """
 
     name: str
@@ -163,52 +169,48 @@ def plan_items(inputs: Inputs) -> list[Planned]:
 
     Nothing here reads the disk or the network, so what a run would ask for can be read without
     asking for it, which is what prices a run before it spends. Each request is named in its digest
-    by the endpoint its provider declares, which leaves out `base_url`, so a project that moves to
+    by the endpoint the service publishes, which leaves out `base_url`, so a project that moves to
     another host of the same service keeps every sound it bought.
     """
     spec = inputs.document.score
     mix = inputs.document.mix
     cfg = inputs.settings.score
-    sound, music = endpoint(cfg.provider, SoundKind.EFFECT), endpoint(cfg.provider, SoundKind.MUSIC)
+    effects, music = sound.endpoint(SoundKind.EFFECT), sound.endpoint(SoundKind.MUSIC)
     kept = inputs.workspace.score_dir
     items: list[Planned] = []
-
-    def rendered(*requests: SoundRequest) -> tuple[Mapping[str, Any], ...]:
-        return tuple(request_body(cfg.provider, request) for request in requests)
-
     if spec.ambience is not None:
         bed = sound_request(spec.ambience, cfg.ambience, SoundKind.AMBIENCE)
-        (body,) = rendered(bed)
+        body = sound.request_body(bed)
         items.append(
             Planned(
                 name=AMBIENCE_NAME,
                 kind=SoundKind.AMBIENCE,
                 prompt=spec.ambience.prompt,
                 out=_out(inputs, spec.ambience.out or mix.ambience, kept / f"{AMBIENCE_NAME}.mp3"),
-                endpoint=sound,
+                endpoint=effects,
                 requests=(bed,),
                 bodies=(body,),
-                digest=request_digest(sound, body),
+                digest=request_digest(effects, body),
             )
         )
     for name, effect in spec.effects.items():
         asked = sound_request(effect, cfg.effects, SoundKind.EFFECT)
-        (body,) = rendered(asked)
+        body = sound.request_body(asked)
         items.append(
             Planned(
                 name=name,
                 kind=SoundKind.EFFECT,
                 prompt=effect.prompt,
                 out=_out(inputs, effect.out, kept / f"{name}.mp3"),
-                endpoint=sound,
+                endpoint=effects,
                 requests=(asked,),
                 bodies=(body,),
-                digest=request_digest(sound, body),
+                digest=request_digest(effects, body),
             )
         )
     if spec.music is not None:
         chunks = music_requests(spec.music, cfg.music)
-        bodies = rendered(*chunks)
+        bodies = tuple(sound.request_body(chunk) for chunk in chunks)
         whole = {"chunks": list(bodies), "crossfade_seconds": cfg.music.crossfade_seconds}
         items.append(
             Planned(
@@ -223,7 +225,44 @@ def plan_items(inputs: Inputs) -> list[Planned]:
                 parts=tuple(kept / f"{MUSIC_NAME}-part{index + 1}.mp3" for index in range(len(chunks))),
             )
         )
+    _apart(inputs, items)
     return items
+
+
+def _apart(inputs: Inputs, items: Sequence[Planned]) -> None:
+    """Refuse two items that share a ledger row or a file, because each run would then buy one of them again.
+
+    The ledger keeps one row per name, and the bed and the music are named by their kind, so an effect
+    named as one of them would write over its row on every run. Two items written to one file would
+    each find the other's audio there, and music joined onto one of its own parts would write over a
+    part that was bought.
+    """
+    named: dict[str, Planned] = {}
+    written: dict[Path, Planned] = {}
+    for item in items:
+        other = named.setdefault(item.name, item)
+        if other is not item:
+            # An effect's name is its table's key, so two items of one name are an effect and the bed or the music.
+            kept = item if other.kind is SoundKind.EFFECT else other
+            raise InputError(
+                f"[score.effects.{item.name}] has the name the ledger keeps {_named(kept)} under, so each run "
+                "would buy one of the two again.",
+                hint="Give the effect another name.",
+            )
+        if item.out in item.parts:
+            raise InputError(
+                f"{_named(item)} is written to {inputs.relative(item.out).as_posix()}, which is where this stage "
+                "keeps one of its parts, so the join would write over a part that was bought.",
+                hint="Give it another `out`.",
+            )
+        for path in (item.out, *item.parts):
+            other = written.setdefault(path, item)
+            if other is not item:
+                raise InputError(
+                    f"{_named(other)} and {_named(item)} are both written to {inputs.relative(path).as_posix()}, "
+                    "so each would write over the other.",
+                    hint="Give one of them another `out`.",
+                )
 
 
 def wanted(inputs: Inputs, only: Sequence[int] | None) -> Callable[[Planned], bool]:
@@ -322,21 +361,13 @@ def price(inputs: Inputs, *, only: Sequence[int] | None = None, replace_score: b
     return cost_of(inputs, _buys(fresh, held, covered=_covered(inputs, only)))
 
 
-def sound_context(inputs: Inputs) -> SoundContext:
-    """What a sound provider is built from: its own table's base, this project's timeout and its own `.env`."""
-    settings = inputs.settings
-    declared = SOUND_DECLARED.get(settings.score.provider)
-    base_url = str(getattr(settings, declared.table).base_url).rstrip("/") if declared is not None else ""
-    return SoundContext(secrets=inputs.env, base_url=base_url, timeout_seconds=settings.score.timeout_seconds)
-
-
 def client_for(run: Run, inputs: Inputs) -> SoundProvider:
-    """The sound provider `[score] provider` names in the run's own sound table.
+    """The sound service, built for this project's settings and its own `.env`.
 
-    It is looked up in the run's sounds, so a host that handed its machine another table is never
-    billed through the shipped one, and the machine's switch and retries apply here too.
+    How often a busy request is sent again is the machine's decision, the one its voices are held to.
     """
-    return run.machine.sound_providers.provider(inputs.settings.score.provider, sound_context(inputs))
+    retries = run.machine.speech_providers.retries
+    return sound.provider(sound.context(inputs.settings, inputs.env, retries=retries))
 
 
 def _keep(ledger: Ledger, path: Path, entry: SoundEntry) -> Ledger:
@@ -402,35 +433,50 @@ def _buy_sound(
     buy: Buy,
     paid: list[Buy],
 ) -> Ledger:
-    """Buy one ambience bed or one effect, write it, and record what it was bought with and what it cost."""
+    """Buy one ambience bed or one effect, write it, and record what it was bought with and how long it runs.
+
+    The row is written before the audio is measured, because the sound is paid for whatever the
+    measurement says, and a run that found no row would buy it again.
+    """
     request = item.requests[0]
     output_format = inputs.settings.score.output_format
     audio_bytes = _ask(
         run, inputs, item, item.digest, buy, paid, lambda: client.effect(request, output_format=output_format)
     )
-    item.out.parent.mkdir(parents=True, exist_ok=True)
-    item.out.write_bytes(audio_bytes)
+    replace_all({item.out: audio_bytes})
     run.wrote(item.out)
     run.wrote(path)
-    return _keep(ledger, path, _entry(inputs, item, item.digest))
+    ledger = _keep(ledger, path, _entry(inputs, item, item.digest))
+    return _keep(ledger, path, _entry(inputs, item, item.digest, seconds=ffmpeg.probe_duration(item.out)))
 
 
-def _entry(inputs: Inputs, item: Planned, digest: str, parts: Sequence[str] = ()) -> SoundEntry:
-    """One item's ledger row, measured once its audio is whole and unmeasured while its parts are still bought.
+def _entry(
+    inputs: Inputs, item: Planned, digest: str, parts: Sequence[str] = (), *, seconds: float | None = None
+) -> SoundEntry:
+    """One item's ledger row, which carries no length until its audio is whole and measured.
 
-    A row whose parts are still being bought carries `UNFINISHED_DIGEST`, which matches no request, so
+    A row whose audio is still being bought carries `UNFINISHED_DIGEST`, which matches no request, so
     a run stopped half way through buys the rest rather than keeping a piece that was never joined.
     """
-    whole = digest != UNFINISHED_DIGEST
     return SoundEntry(
         name=item.name,
         kind=item.kind,
         digest=digest,
         file=inputs.relative(item.out),
-        seconds=ffmpeg.probe_duration(item.out) if whole else None,
+        seconds=seconds,
         parts=tuple(parts),
         request=item.request,
     )
+
+
+def _part_digests(item: Planned) -> list[str]:
+    """The digest of each request the music sends, in part order, which is what its row lists once bought."""
+    return [request_digest(item.endpoint, body) for body in item.bodies]
+
+
+def _whole(inputs: Inputs, item: Planned) -> SoundEntry:
+    """The row of a piece joined from every part, measured, which only a join that finished is given."""
+    return _entry(inputs, item, item.digest, _part_digests(item), seconds=ffmpeg.probe_duration(item.out))
 
 
 def _buy_music(
@@ -449,33 +495,34 @@ def _buy_music(
 
     The parts a run keeps are decided when it is priced, as `held`, and this buys every other one, at
     the `buys` it was priced at in part order, and never asks the disk again, so it buys nothing the
-    run was not approved for. The ledger is written after every part, so a run that is stopped half
-    way through a long piece keeps what it has already bought and asks only for the rest. Only the
-    parts bought by this run are charged, each into `paid` as it is.
+    run was not approved for. The ledger is written after every part bought, so a run that is stopped
+    half way through a long piece keeps what it has already bought and asks only for the rest. A part
+    still to buy is listed under `UNFINISHED_DIGEST` and a held one under its own digest wherever it
+    sits, so a run stopped before an early part never forgets a later one it holds. Only the parts
+    bought by this run are charged, each into `paid` as it is.
 
     A held part that is gone since the run was priced is left for the next run, which prices and buys
     it. Then the piece is not joined, its ledger row stays unfinished, an older piece joined before
     is removed so the film never plays it, and a `SOUND_MISSING` finding names the part. The last of
     the three values says whether that happened.
     """
-    digests: list[str] = []
+    bought = _part_digests(item)
+    digests = [digest if index in held else UNFINISHED_DIGEST for index, digest in enumerate(bought)]
     gone: list[Path] = []
     priced = iter(buys)
-    for index, (request, body, part) in enumerate(zip(item.requests, item.bodies, item.parts, strict=True)):
+    for index, (request, part) in enumerate(zip(item.requests, item.parts, strict=True)):
         run.check()
-        part.parent.mkdir(parents=True, exist_ok=True)
-        digest = request_digest(item.endpoint, body)
         if index in held and part.is_file():
             run.note(f"{part.name} was bought before and its request is unchanged, so this run keeps it.")
         elif index in held:
             gone.append(part)
         else:
             asked = partial(client.music, request, output_format=inputs.settings.score.output_format)
-            audio_bytes = _ask(run, inputs, item, digest, next(priced), paid, asked)
-            part.write_bytes(audio_bytes)
+            audio_bytes = _ask(run, inputs, item, bought[index], next(priced), paid, asked)
+            replace_all({part: audio_bytes})
             run.wrote(part)
-        digests.append(digest)
-        ledger = _keep(ledger, path, _entry(inputs, item, UNFINISHED_DIGEST, digests))
+            digests[index] = bought[index]
+            ledger = _keep(ledger, path, _entry(inputs, item, UNFINISHED_DIGEST, digests))
     if gone:
         item.out.unlink(missing_ok=True)
         run.found(
@@ -491,7 +538,7 @@ def _buy_music(
         return ledger, True
     _join(run, inputs, item)
     run.wrote(path)
-    return _keep(ledger, path, _entry(inputs, item, item.digest, digests)), False
+    return _keep(ledger, path, _whole(inputs, item)), False
 
 
 def _bought(
@@ -538,12 +585,28 @@ def _row(inputs: Inputs, item: Planned, outcome: SoundOutcome, seconds: float | 
     )
 
 
-def _kept(run: Run, inputs: Inputs, item: Planned, ledger: Ledger) -> SoundItem:
-    """One item this run keeps, with the music joined again from its kept parts when the piece is gone."""
+def _rejoined(run: Run, inputs: Inputs, item: Planned, ledger: Ledger, path: Path) -> tuple[Ledger, SoundItem]:
+    """Join again a piece whose every part is held, and record it, which no run needs leave to do.
+
+    Only the join moved, as when `crossfade_seconds` changed or a run stopped before it joined, so
+    nothing is bought, and leaving the older piece in place would mix a join the project no longer asks for.
+    """
+    _join(run, inputs, item)
+    run.wrote(path)
+    entry = _whole(inputs, item)
+    return _keep(ledger, path, entry), _row(inputs, item, SoundOutcome.KEPT, entry.seconds)
+
+
+def _kept(
+    run: Run, inputs: Inputs, item: Planned, ledger: Ledger, path: Path, *, rejoin: bool
+) -> tuple[Ledger, SoundItem]:
+    """One item this run buys nothing for, with the music joined again when its join moved or the piece is gone."""
+    if rejoin:
+        return _rejoined(run, inputs, item, ledger, path)
     if unjoined(item):
         _join(run, inputs, item)
     entry = ledger.of(item.name)
-    return _row(inputs, item, SoundOutcome.KEPT, entry.seconds if entry else None)
+    return ledger, _row(inputs, item, SoundOutcome.KEPT, entry.seconds if entry else None)
 
 
 def _named(item: Planned) -> str:
@@ -565,20 +628,68 @@ def _missing(inputs: Inputs, item: Planned) -> Location:
     return Location(where=item.name, file=inputs.relative(item.out))
 
 
+def _unfinished(run: Run, inputs: Inputs, items: Sequence[Planned], path: Path, before: Ledger) -> None:
+    """Mark every item a stopped replacing run did not finish as unfinished, so a later run knows which they are.
+
+    A row still unfinished matches no request, so a run without `replace_score` buys that item and
+    keeps the ones replaced. This runs only once the stopped run has paid for something, because a
+    run that never reached the service replaced nothing and must leave every bought sound as it was.
+    The ledger is read again from disk, which holds the parts of a piece the run stopped inside, and
+    a row already unfinished is left alone so those parts are kept. `before` is the ledger as it was
+    when the run reached the item it stopped inside, and a row that differs from it was written by
+    this run for a sound it had paid for, such as one that could not be measured, so it is kept too.
+    """
+    ledger = Ledger.read(path) or Ledger()
+    for item in items:
+        row = ledger.of(item.name)
+        if row is None or (row.digest != UNFINISHED_DIGEST and row == before.of(item.name)):
+            ledger = _keep(ledger, path, _entry(inputs, item, UNFINISHED_DIGEST))
+    run.wrote(path)
+
+
+def _unbought(run: Run, inputs: Inputs, planned: Sequence[Planned], rows: Sequence[SoundItem], ledger: Ledger) -> None:
+    """Judge every item a run that bought nothing left planned with no audio, which plays silence in the film."""
+    for item, row in zip(planned, rows, strict=True):
+        if row.outcome is SoundOutcome.PLANNED and not item.out.is_file():
+            run.found(
+                judge(
+                    Code.SOUND_MISSING,
+                    f"{_named(item)} is not bought yet, so the film plays silence where it would be. Buying it "
+                    f"with `decktalk score --spend` asks for {_to_buy(ledger, item, replace=False):g} seconds of "
+                    "audio.",
+                    _missing(inputs, item),
+                    stage=Stage.SCORE,
+                )
+            )
+
+
 def _carrying(
-    refusal: DeckTalkError, run: Run, inputs: Inputs, rows: Sequence[SoundItem], charged: Sequence[Buy]
+    refusal: DeckTalkError,
+    run: Run,
+    inputs: Inputs,
+    rows: Sequence[SoundItem],
+    charged: Sequence[Buy],
+    *,
+    replacing: bool = False,
 ) -> DeckTalkError:
     """The refusal a score stopped on, carrying what the run paid or may have paid, by the rule build uses.
 
     A refusal that bought nothing, including every one of a run that may not spend, carries nothing and
-    reads as any other.
+    reads as any other. A request sent at a rate of zero was still sent, so it is carried too. A run
+    stopped while it replaced the score says how to finish, because the flag would buy every item again.
     """
-    spent = cost_of(inputs, charged, state=CostState.CHARGED)
-    if charged and spent.ceiling_dollars > 0:
+    if replacing:
+        refusal.hint = f"{refusal.hint} {RESUME_A_REPLACE}" if refusal.hint else RESUME_A_REPLACE
+    if charged:
+        spent = cost_of(inputs, charged, state=CostState.CHARGED)
         refusal.result = run.result(
             ScoreResult, ok=False, error=ErrorInfo.of(refusal), spend=run.spend, items=tuple(rows), cost=spent
         )
     return refusal
+
+
+RESUME_A_REPLACE = "Leave out --replace-score when you do, so only what this run did not replace is bought."
+"""What a refusal of a run that was replacing the score adds to its hint, because the flag buys every item again."""
 
 
 def score(
@@ -604,52 +715,48 @@ def score(
     path = inputs.workspace.ledger_path
     ledger = Ledger.read(path) or Ledger()
     replace = run.spend and replace_score
-    fresh = {item.name for item in planned if replace or stale(ledger, item)}
-    held = {item.name: _held(ledger, item, replace=replace) for item in planned if item.name in fresh}
+    stale_items = [item for item in planned if replace or stale(ledger, item)]
+    held = {item.name: _held(ledger, item, replace=replace) for item in stale_items}
+    joinable = {item.name for item in stale_items if item.parts and len(held[item.name]) == len(item.parts)}
+    fresh = {item.name for item in stale_items} - joinable
     covered = _covered(inputs, only)
-    estimate = cost_of(inputs, _buys([item for item in planned if item.name in fresh], held, covered=covered))
-    buying = bool(fresh) and run.spend
+    to_buy = _buys(stale_items, held, covered=covered)
+    estimate = cost_of(inputs, to_buy)
+    buying = bool(to_buy) and run.spend
     rows: list[SoundItem] = []
     charged: list[Buy] = []
+    client: SoundProvider | None = None
     try:
         # One handler from the approval to the result, so an interrupt anywhere in the stage is
         # `Cancelled` and carries every charge the run made.
         if buying:
             run.approve(estimate)
-        client = client_for(run, inputs) if buying else None
+            client = client_for(run, inputs)
         for done, item in enumerate(planned):
             run.check()
             run.progress(Stage.SCORE, done=done, total=len(planned), unit=Unit.SCORE_ITEM, label=item.name)
             if item.name not in fresh:
-                rows.append(_kept(run, inputs, item, ledger))
-                continue
-            if client is None:
-                rows.append(_row(inputs, item, SoundOutcome.PLANNED, None))
-                continue
-            ledger, row = _bought(
-                run, inputs, client, item, ledger, path, held=held[item.name], covered=covered, paid=charged
-            )
+                ledger, row = _kept(run, inputs, item, ledger, path, rejoin=item.name in joinable)
+            elif client is None:
+                row = _row(inputs, item, SoundOutcome.PLANNED, None)
+            else:
+                ledger, row = _bought(
+                    run, inputs, client, item, ledger, path, held=held[item.name], covered=covered, paid=charged
+                )
             rows.append(row)
         run.progress(Stage.SCORE, done=len(planned), total=len(planned), unit=Unit.SCORE_ITEM, label="score")
         if not planned:
             run.note("The project declares no score for this run, so there is nothing to generate.", level=Level.INFO)
-        for item, row in zip(planned, rows, strict=True):
+        if not buying:
             # A run that bought said why an item it could not finish is missing, so only an unbought item is said here.
-            if row.outcome is SoundOutcome.PLANNED and not item.out.is_file() and not buying:
-                run.found(
-                    judge(
-                        Code.SOUND_MISSING,
-                        f"{_named(item)} is not bought yet, so the film plays silence where it would be. Buying it "
-                        f"with `decktalk score --spend` asks for {_to_buy(ledger, item, replace=replace):g} seconds of "
-                        "audio.",
-                        _missing(inputs, item),
-                        stage=Stage.SCORE,
-                    )
-                )
+            _unbought(run, inputs, planned, rows, ledger)
         cost = cost_of(inputs, charged, state=CostState.CHARGED) if buying else estimate
         return run.result(ScoreResult, spend=run.spend, items=tuple(rows), cost=cost)
     except HALTS as failure:
-        refusal = _carrying(as_refusal(failure), run, inputs, rows, charged)
+        replacing = replace and bool(charged)
+        if replacing:
+            _unfinished(run, inputs, planned[len(rows) :], path, ledger)
+        refusal = _carrying(as_refusal(failure), run, inputs, rows, charged, replacing=replacing)
         if refusal is failure:
             raise
         raise refusal from failure
@@ -664,7 +771,6 @@ __all__ = [
     "plan_items",
     "price",
     "score_files",
-    "sound_context",
     "sound_request",
     "score",
     "ready",

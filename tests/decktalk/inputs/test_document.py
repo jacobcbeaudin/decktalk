@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tomllib
 from pathlib import Path
 
@@ -204,3 +205,26 @@ def test_every_bounded_content_default_sits_inside_its_own_range() -> None:
     for key in keys:
         assert key.bounds is not None, key.id
         assert key.default is None or key.bounds.holds(key.default), key.id
+
+
+HOSTILE_NAMES = ["x/../../../../Movies/holiday", "../holiday", "/Users/Shared/x", "a/b", "a\\b", "..", ".hidden", ""]
+"""Names that would put the film outside `build/final`, or that no file name on every platform accepts."""
+
+
+@pytest.mark.parametrize("name", HOSTILE_NAMES)
+def test_a_project_name_that_is_more_than_a_file_name_is_refused_at_its_line(tmp_path: Path, name: str) -> None:
+    """The name is joined into every path `assemble` writes and removes, so no project loads with one that leaves."""
+    toml = MINIMAL_TOML.replace('name = "t"', f"name = {json.dumps(name)}")
+    assert toml != MINIMAL_TOML, "the project file these tests share no longer writes the name this replaces"
+    with pytest.raises(InputError) as refused:
+        Inputs.load(write_project(tmp_path, toml), environ={})
+    error = refused.value
+    assert "'name' must be" in str(error), str(error)
+    assert error.location is not None and error.location.file == Path("decktalk.toml")
+    assert error.location.line == toml.splitlines().index(f"name = {json.dumps(name)}") + 1
+
+
+def test_a_project_that_writes_no_name_is_called_after_its_directory() -> None:
+    """A directory may be called anything a person likes, and its name holds no separator."""
+    document = Document.from_toml({"section": [{"number": 1, "page": "deck/index.html"}]}, default_name="My Talk")
+    assert document.name == "My Talk"

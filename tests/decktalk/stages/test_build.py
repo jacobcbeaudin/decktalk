@@ -57,6 +57,7 @@ from support.fakes import FakeVoice
 from support.logs import decisions
 from support.projects import load_project
 from support.runs import RUN_ID, Watched
+from support.takes import TAKE_SUFFIX, damage_take
 
 RATE = 0.30
 """What the project under test states a thousand characters of speech costs."""
@@ -366,6 +367,7 @@ def _narrated_and_cued(inputs: Inputs) -> None:
     """The take index and the cue times a run that starts past `cue` reads, as placeholders."""
     inputs.workspace.narrate_dir.mkdir(parents=True)
     inputs.workspace.takes_path.write_text("{}", encoding="utf-8")
+    inputs.workspace.narration_path.write_bytes(b"")
     inputs.workspace.cue_times_path.write_text("{}", encoding="utf-8")
 
 
@@ -550,7 +552,7 @@ def purchases(monkeypatch: pytest.MonkeyPatch, fake_voice: FakeVoice, answers: A
     """
     bought = Purchases(voice=fake_voice)
     monkeypatch.setattr(score_stage, "client_for", lambda _run, _inputs: bought)
-    monkeypatch.setattr(audio, "sound_end", lambda _path, **_levels: 0.8)
+    monkeypatch.setattr(audio, "sound_end", lambda _path, **_levels: 1.0)
     made = _results(answers)
     for name, module in {"cue": cue, "record": record, "assemble": assemble, "verify": verify}.items():
         _replace(monkeypatch, module, name, lambda _inputs, _run, _name=name, **_options: made[_name]())
@@ -568,6 +570,60 @@ def test_a_forced_build_that_may_spend_buys_no_take_and_no_sound_again(
     assert purchases.counts == (2, 1)
     build(paying, make_run(paying, spend=True).run, force=True)
     assert purchases.counts == (2, 1), "a forced build bought again what the project already held"
+
+
+UNSPOKEN = {"1": {"cues": [{"id": "1.1:open", "phrase": "a spoon"}]}}
+"""A cue on a phrase the script never speaks, which `cue` judges an error once the takes exist."""
+
+
+@pytest.mark.usefixtures("fake_ffmpeg")
+def test_a_build_that_may_spend_buys_nothing_for_a_cue_phrase_the_script_never_speaks(
+    tmp_path: Path, make_run: Callable[..., Watched], purchases: Purchases
+) -> None:
+    """The fix is often a script edit, so a take bought before the build stopped at `cue` would be bought twice."""
+    paying = load_project(tmp_path / "paying", PAYING_TOML, script=SCRIPT, cues=UNSPOKEN, environ=VOICED)
+    with pytest.raises(InputError) as refused:
+        build(paying, make_run(paying, spend=True).run)
+    assert "CUE_UNRESOLVED at 1.1:open" in str(refused.value)
+    assert "--allow" in (refused.value.hint or "")
+    assert purchases.counts == (0, 0)
+
+
+@pytest.mark.usefixtures("fake_ffmpeg")
+def test_a_build_that_may_not_spend_runs_on_to_cue_with_a_phrase_the_script_never_speaks(
+    tmp_path: Path, make_run: Callable[..., Watched], purchases: Purchases
+) -> None:
+    free = load_project(tmp_path / "unspent", PAYING_TOML, script=SCRIPT, cues=UNSPOKEN, environ=VOICED)
+    result = build(free, make_run(free, spend=False).run)
+    assert {row.stage: row.outcome for row in result.stages}[Stage.CUE] is Outcome.RAN
+    assert purchases.counts == (0, 0)
+
+
+@pytest.mark.usefixtures("fake_ffmpeg")
+def test_a_build_that_may_spend_and_holds_every_take_runs_on_to_cue_with_a_phrase_the_script_never_speaks(
+    tmp_path: Path, make_run: Callable[..., Watched], purchases: Purchases
+) -> None:
+    """Narrate buys nothing for a cue edit, so the build has nothing to protect and `cue` reports the phrase."""
+    root = tmp_path / "paying"
+    paying = load_project(root, PAYING_TOML, script=SCRIPT, environ=VOICED)
+    build(paying, make_run(paying, spend=True).run)
+    edited = load_project(root, PAYING_TOML, script=SCRIPT, cues=UNSPOKEN, environ=VOICED)
+    result = build(edited, make_run(edited, spend=True).run)
+    assert {row.stage: row.outcome for row in result.stages}[Stage.CUE] is Outcome.RAN
+    assert purchases.counts == (2, 1)
+
+
+@pytest.mark.usefixtures("fake_ffmpeg")
+def test_a_build_told_to_replace_a_damaged_take_buys_it_again(
+    tmp_path: Path, make_run: Callable[..., Watched], purchases: Purchases
+) -> None:
+    """The check before `narrate` reads the takes as `narrate` will, so it never refuses the take being replaced."""
+    paying = load_project(tmp_path / "paying", PAYING_TOML, script=SCRIPT, environ=VOICED)
+    build(paying, make_run(paying, spend=True).run)
+    for take in paying.workspace.takes.glob(f"*{TAKE_SUFFIX}"):
+        damage_take(paying, take.stem)
+    build(paying, make_run(paying, spend=True).run, replace_voiced=True)
+    assert purchases.counts == (4, 1)
 
 
 @pytest.mark.usefixtures("fake_ffmpeg")
@@ -924,7 +980,7 @@ def test_a_refusal_after_a_narrate_that_paid_nothing_carries_no_build(
     inputs: Inputs, make_run: Callable[..., Watched], answers: Answers, calls: Calls, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A free voice's run is charged nothing, so a later refusal reads as any other rather than as a build."""
-    answers.narrate_cost = price(0.0, state=CostState.CHARGED)
+    answers.narrate_cost = price(0.0, state=CostState.CHARGED).model_copy(update={"billing": BillingBasis.FREE})
 
     def broken(_inputs: Inputs, _run: Run, **_options: object) -> Result:
         raise InputError("cues.json is not JSON.")
@@ -934,6 +990,24 @@ def test_a_refusal_after_a_narrate_that_paid_nothing_carries_no_build(
         build(inputs, make_run(inputs, spend=True).run)
     assert raised.value.result is None
     assert calls.names == ["narrate"]
+
+
+@pytest.mark.usefixtures("calls")
+def test_a_refusal_after_a_narrate_that_bought_at_a_rate_nobody_stated_carries_the_build(
+    inputs: Inputs, make_run: Callable[..., Watched], answers: Answers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The default rate is zero, so the takes a billing voice was sent cost nothing on paper and were still sent."""
+    answers.narrate_cost = price(0.0, state=CostState.CHARGED).model_copy(update={"characters": 39})
+
+    def broken(_inputs: Inputs, _run: Run, **_options: object) -> Result:
+        raise InputError("cues.json is not JSON.")
+
+    _replace(monkeypatch, cue, "cue", broken)
+    with pytest.raises(InputError) as raised:
+        build(inputs, make_run(inputs, spend=True).run)
+    result = raised.value.result
+    assert isinstance(result, BuildResult)
+    assert result.cost.characters == 39
 
 
 CLIPPED = (

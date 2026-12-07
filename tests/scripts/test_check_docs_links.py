@@ -28,27 +28,26 @@ def test_a_markdown_page_must_be_in_the_navigation(tmp_path: Path, monkeypatch: 
     ]
 
 
-def _code_pages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, index: str) -> dict[str, check_docs_links.Page]:
-    """A site of an index page and one error page, with the index page's body as given."""
-    (tmp_path / "reference" / "errors").mkdir(parents=True)
-    (tmp_path / "reference" / "errors" / "INPUT.mdx").write_text("---\ntitle: INPUT\ndescription: Bad.\n---\n")
-    (tmp_path / "reference" / "cli.mdx").write_text(f"---\ntitle: CLI\ndescription: All.\n---\n\n{index}\n")
+def test_a_link_reaches_an_element_by_the_id_the_page_gives_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A code's row is no heading, so the page anchors it with an id and a link to that id resolves."""
+    row = '| <span id="INPUT" />`INPUT` | Bad. |'
+    (tmp_path / "errors.mdx").write_text(f"---\ntitle: Errors\ndescription: All.\n---\n\n{row}\n")
     monkeypatch.setattr(check_docs_links, "DOCS", tmp_path)
-    return check_docs_links.read_pages()
+    pages = check_docs_links.read_pages()
+    assert check_docs_links.check_link("/errors#INPUT", pages["errors"], pages, {}) is None
+    assert check_docs_links.check_link("#INPUT", pages["errors"], pages, {}) is None
+    assert (
+        check_docs_links.check_link("/errors#TOOL", pages["errors"], pages, {}) == "/errors has no heading or id #TOOL"
+    )
 
 
-def test_a_code_page_the_cli_reference_links_needs_no_navigation_entry(
+def test_a_redirect_may_leave_the_site_and_may_not_name_a_page_that_is_gone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The code tables in the CLI reference are the index of the code pages, so the sidebar stays short."""
-    pages = _code_pages(tmp_path, monkeypatch, "| [`INPUT`](/reference/errors/INPUT) | Bad. |")
-    assert check_docs_links.navigation_problems(pages, ["reference/cli"]) == []
-
-
-def test_a_code_page_the_cli_reference_does_not_link_is_reached_by_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    pages = _code_pages(tmp_path, monkeypatch, "| `INPUT` | Bad. |")
-    assert check_docs_links.navigation_problems(pages, ["reference/cli"]) == [
-        "docs/docs.json: reference/errors/INPUT is in no navigation group, and reference/cli does not link it"
+    """The changelog lives on GitHub, so its old path redirects there, which is no page of this site."""
+    (tmp_path / "index.mdx").write_text("---\ntitle: Home\ndescription: Start.\n---\n\nBody.\n")
+    monkeypatch.setattr(check_docs_links, "DOCS", tmp_path)
+    redirects = {"changelog": "https://example.invalid/CHANGELOG.md", "old": "gone"}
+    assert check_docs_links.redirect_problems(check_docs_links.read_pages(), redirects) == [
+        "docs/docs.json: /old redirects to /gone, which is not a page"
     ]

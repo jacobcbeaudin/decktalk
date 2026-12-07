@@ -10,7 +10,6 @@ import pickle
 import pprint
 import re
 import secrets
-import subprocess
 import traceback
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -24,7 +23,6 @@ import decktalk
 from decktalk.artifacts import Stored
 from decktalk.cli.app import main
 from decktalk.errors import DeckTalkError, ErrorCode, ErrorInfo, ProviderError
-from decktalk.findings import Applicability, Code, CommandFix, Finding, Location
 from decktalk.machine import Machine
 from decktalk.media import audio
 from decktalk.secret import Secret, redact, redacted, register, register_environment, secret_name
@@ -318,7 +316,7 @@ def test_no_path_of_a_run_lets_a_key_reach_a_log_a_file_an_error_or_a_terminal(
     The key is handed over twice, in the machine's environment and in the project's `.env`, beside a
     host credential of the machine's own. No request leaves this machine and no real key exists.
     """
-    monkeypatch.setattr(audio, "sound_end", lambda _path, **_levels: 0.8)
+    monkeypatch.setattr(audio, "sound_end", lambda _path, **_levels: 60.0)
     key = f"sk_canary_{secrets.token_hex(12)}"
     host = f"pw_canary_{secrets.token_hex(8)}"
     voice = HostileVoice(service, key)
@@ -344,13 +342,6 @@ def test_no_path_of_a_run_lets_a_key_reach_a_log_a_file_an_error_or_a_terminal(
         assert "possibly charged" in str(raised[-1])
         voice.script = ["busy", "redirect"]
         assert project.narrate(spend=True).ok
-        # A fix whose command fails and says the key and the host's password on its way out.
-        failing = subprocess.CompletedProcess([], 2, b"", f"Traceback\nKeyError: {key} {host}\n".encode())
-        monkeypatch.setattr("decktalk.machine.fixes.subprocess.run", lambda argv, **_: failing)
-        fix = CommandFix(title="t", applicability=Applicability.SAFE, command=("decktalk", "install"))
-        found = Finding(code=Code.FILE_MISSING, message="m", location=Location(where="ffmpeg"), fix=fix)
-        applied = project.apply(found)
-        assert not applied.fixes[0].applied
         # A run that fails on something DeckTalk did not mean to raise, with the key in its message.
         with pytest.raises(RuntimeError) as broke, here._run(root=root, events_dir=root / "build" / "events"):
             raise RuntimeError(f"a bug holding {key} and {host}")
@@ -380,7 +371,6 @@ def test_no_path_of_a_run_lets_a_key_reach_a_log_a_file_an_error_or_a_terminal(
         "logging": logged,
         "exceptions": "".join(_chain(error) for error in raised) + internal,
         "command line": "".join(printed),
-        "fix outcome": applied.model_dump_json(),
     }.items():
         assert key not in text, where
         assert host not in text, where

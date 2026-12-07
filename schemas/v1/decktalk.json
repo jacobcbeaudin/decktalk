@@ -245,9 +245,6 @@
           "x-scope": "project",
           "x-nature": "taste",
           "x-source": "chosen",
-          "x-decides": [
-            "CUT_SPEECH"
-          ],
           "x-environment": "DECKTALK_NARRATION_TAIL_SECONDS"
         },
         "takes_dir": {
@@ -981,7 +978,7 @@
           "x-environment": "DECKTALK_VERIFY_BLACK_MAX_LUMA"
         },
         "cut_window_seconds": {
-          "description": "Seconds of narration before each cut that the cut check measures.",
+          "description": "Seconds of each take past its sound end, where the narration cuts it, that the cut check measures.",
           "type": "number",
           "default": 0.15,
           "minimum": 0.01,
@@ -1416,24 +1413,19 @@
           ],
           "x-environment": "DECKTALK_SCORE_DIR"
         },
-        "provider": {
-          "description": "The sound provider the music, the ambience and the effects are bought from, which is a name the machine's own sound table answers. ElevenLabs is the only sound provider DeckTalk ships, and it buys with the key and `base_url` of `[elevenlabs]`.",
-          "type": "string",
-          "default": "elevenlabs",
-          "x-range": "takes any value of its type",
-          "x-scope": "project",
-          "x-nature": "taste",
-          "x-source": "chosen",
-          "x-see-also": [
-            "elevenlabs.base_url"
-          ],
-          "x-environment": "DECKTALK_SCORE_PROVIDER"
-        },
         "output_format": {
           "description": "Audio format the music, the ambience and the effects are asked for in. A take's format is its provider's own, such as `[elevenlabs] output_format`.",
           "type": "string",
           "default": "mp3_44100_128",
-          "x-range": "takes any value of its type",
+          "enum": [
+            "mp3_22050_32",
+            "mp3_44100_32",
+            "mp3_44100_64",
+            "mp3_44100_96",
+            "mp3_44100_128",
+            "mp3_44100_192"
+          ],
+          "x-range": "must be one of mp3_22050_32, mp3_44100_32, mp3_44100_64, mp3_44100_96, mp3_44100_128, mp3_44100_192",
           "x-scope": "project",
           "x-nature": "taste",
           "x-source": "chosen",
@@ -1509,7 +1501,7 @@
               "x-evidence": "the plan page of the account whose key buys the sound",
               "x-hazard": "It is zero until somebody states it, and `--max-cost` refuses a score while any rate it buys at is still the default, because DeckTalk would otherwise be capping a spend against a number it invented.",
               "x-see-also": [
-                "score.provider"
+                "elevenlabs.base_url"
               ],
               "x-environment": "DECKTALK_SCORE_AMBIENCE_DOLLARS_PER_MINUTE"
             }
@@ -1570,7 +1562,7 @@
               "x-evidence": "the plan page of the account whose key buys the sound",
               "x-hazard": "It is zero until somebody states it, and `--max-cost` refuses a score while any rate it buys at is still the default, because DeckTalk would otherwise be capping a spend against a number it invented.",
               "x-see-also": [
-                "score.provider"
+                "elevenlabs.base_url"
               ],
               "x-environment": "DECKTALK_SCORE_EFFECTS_DOLLARS_PER_MINUTE"
             }
@@ -1663,7 +1655,7 @@
               "x-evidence": "the plan page of the account whose key buys the sound",
               "x-hazard": "It is zero until somebody states it, and `--max-cost` refuses a score while any rate it buys at is still the default, because DeckTalk would otherwise be capping a spend against a number it invented.",
               "x-see-also": [
-                "score.provider"
+                "elevenlabs.base_url"
               ],
               "x-environment": "DECKTALK_SCORE_MUSIC_DOLLARS_PER_MINUTE"
             }
@@ -1799,20 +1791,6 @@
           "x-nature": "apparatus",
           "x-source": "chosen",
           "x-environment": "DECKTALK_TOOLS_TIMEOUT_SECONDS"
-        },
-        "fix_timeout_seconds": {
-          "description": "Longest one DeckTalk command a fix runs, such as the fetch of a browser and an encoder, may run before it is stopped.",
-          "type": "number",
-          "default": 1800.0,
-          "minimum": 60,
-          "maximum": 7200,
-          "x-range": "must be between 60 and 7200",
-          "x-unit": "seconds",
-          "x-scope": "machine",
-          "x-nature": "apparatus",
-          "x-source": "chosen",
-          "x-hazard": "A fix that fetches a browser and an encoder downloads a few hundred megabytes, so under a minute a slow link stops it part way every time.",
-          "x-environment": "DECKTALK_TOOLS_FIX_TIMEOUT_SECONDS"
         },
         "cache_dir": {
           "description": "Directory the fetched Chromium and ffmpeg builds live in, Chromium in its ms-playwright folder. It is empty for the standard per-user cache.",

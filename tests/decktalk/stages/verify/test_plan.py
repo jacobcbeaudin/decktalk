@@ -154,6 +154,20 @@ def test_a_probe_past_the_end_of_its_section_is_dropped() -> None:
     assert delays == [0.7]
 
 
+def test_a_cue_near_the_end_of_its_section_is_probed_at_the_last_moment_the_section_leaves() -> None:
+    """A cue on a section's last word has no room for a configured delay, and is still measured."""
+    settings = VerifyConfig(probe_delays_seconds=(0.7, 1.5), cue_offset_max_ms=80.0)
+    delays, fitted = probe_plan(10.0, 9.8, 0.0, 10.5, [], settings, FPS, lead=0.14)
+    assert (delays, fitted) == ([pytest.approx(0.5 - PROBE_TAIL_SECONDS)], False)
+
+
+def test_a_cue_with_no_room_for_the_shortest_probe_has_no_delays() -> None:
+    """Under one frame past the offset limit a probe could not show a reveal at the late edge of that limit."""
+    settings = VerifyConfig(probe_delays_seconds=(0.7, 1.5), cue_offset_max_ms=80.0)
+    assert probe_plan(10.0, 9.8, 0.0, 10.1, [], settings, FPS, lead=0.14) == ([], False)
+    assert probe_plan(10.0, 9.8, 0.0, 9.5, [], settings, FPS, lead=0.14) == ([], False)
+
+
 def test_a_close_neighbour_fits_the_probe_into_the_gap_it_leaves() -> None:
     """A probe that would read the neighbour's own reveal is shortened rather than trusted."""
     settings = VerifyConfig(probe_delays_seconds=(0.7,), cue_offset_max_ms=80.0)

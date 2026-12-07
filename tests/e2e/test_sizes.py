@@ -15,9 +15,9 @@ from pathlib import Path
 import pytest
 
 from decktalk.findings import Code
-from decktalk.media import ffmpeg
 from decktalk.template import STARTER
 from support.commands import HOSTILE_DIRECTORY, RUNS_PROGRAMS, decktalk, written
+from support.media_cards import probe_size
 from support.timing_policy import EVERY_PACKAGED_PROJECT_SECONDS, FIRST_FETCH_SECONDS, budget
 
 pytestmark = [pytest.mark.scaffold, pytest.mark.timeout(budget(EVERY_PACKAGED_PROJECT_SECONDS + FIRST_FETCH_SECONDS))]
@@ -38,10 +38,10 @@ def test_the_starter_made_square_or_vertical_is_a_film_of_its_own_frame(tmp_path
     )
     assert {row["code"] for row in built["findings"]} <= PLACEHOLDER, built["findings"]
     film = root / built["film"]
-    assert ffmpeg.probe_size(film) == frame
-    assert ffmpeg.probe_size(film.with_name(f"{film.stem}-captioned.mp4")) == frame
+    assert probe_size(film) == frame
+    assert probe_size(film.with_name(f"{film.stem}-captioned.mp4")) == frame
     recordings = sorted((root / "build" / "recordings").glob("*.mp4"))
     assert recordings
-    assert {ffmpeg.probe_size(one) for one in recordings} == {frame}
+    assert {probe_size(one) for one in recordings} == {frame}
     verified = decktalk("--project", str(root), "verify", cwd=home)
     assert verified["findings"] == [], verified["findings"]

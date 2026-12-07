@@ -4,7 +4,7 @@ The script is markdown with "## N. Title" headings, whose whole text after the n
 Bracketed directions such as [Deck. The curve draws.] or [beat] are not spoken and
 become a beat, a [pause N] direction or a `<break time="Ns" />` tag becomes a pause of N seconds,
 markdown formatting is stripped, and ALL-CAPS unfinished text like [NUMBER] stays in the text, which
-`check` reports as `SCRIPT_UNFINISHED`.
+`check` reports as `SCRIPT_UNFINISHED` and `narrate` refuses to buy a take for.
 
 A section is one or more turns, each a stretch one voice reads, and a turn is pieces of text with
 the pause after each, and never markup. A line holding only `[voice NAME]` hands the turns after it

@@ -23,9 +23,12 @@ from types import NoneType
 from typing import Any, cast, get_args, get_type_hints
 
 from decktalk.errors import InputError
+from decktalk.findings import Location
+from decktalk.locate import locate
 from decktalk.page import Q
 from decktalk.results import SectionKind, SoundKind, section_key
 from decktalk.settings import BY_ID, PROJECT_FILE, Settings
+from decktalk.template import NAME_PATTERN
 from decktalk.tomlmap import Bounds, Key, declared, tune
 from decktalk.tomlmap.read import Table
 from decktalk.tomlmap.suggest import did_you_mean, unknown_key_message
@@ -311,6 +314,25 @@ KIND_KEYS = {SectionKind.PAGE: PAGE_KEYS, SectionKind.CLIP: CLIP_KEYS}
 TOP_TABLES = frozenset({"project", "section", "transition", "mix", "score"})
 
 
+def project_name(project: Table, default: str) -> str:
+    """The name the film and every file beside it is called, refused when it is more than a file name.
+
+    The name is joined into the path of every file `assemble` writes and removes, so a name holding
+    a separator or `..` would put those files wherever a stranger's project said. A project that
+    writes no name is called after its directory, which the person who made the directory chose.
+    """
+    name = project.get_str("name", default)
+    if "name" in project.data and not NAME_PATTERN.fullmatch(name):
+        line = locate(project.text, "project.name") if project.text else None
+        raise InputError(
+            f"{project.where}: 'name' must be letters, digits, dots, dashes or underscores, and start with a letter "
+            "or a digit.",
+            hint="Write 'name' as a plain file name, such as name = \"my-talk\".",
+            location=Location(where=f"{project.where} name", file=project.path, line=line),
+        )
+    return name
+
+
 @dataclass(frozen=True)
 class Document:
     """One parsed and validated `decktalk.toml`, with every path still relative to the project."""
@@ -346,7 +368,7 @@ class Document:
         sections = parse_sections(top, notes)
         numbers = {s.number for s in sections}
         return cls(
-            name=project.get_str("name", default_name),
+            name=project_name(project, default_name),
             script=project.get_path("script", "script.md"),
             cues=project.get_path("cues", "cues.json"),
             build=project.get_path("build", "build"),

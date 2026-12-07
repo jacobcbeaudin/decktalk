@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from decktalk.artifacts import CueTimes, Takes
-from decktalk.errors import InputError
+from decktalk.errors import InputError, NotBuiltError
 from decktalk.events import Level
 from decktalk.findings import Code, Location, judge
 from decktalk.inputs import Inputs, RecordedSection
@@ -38,7 +38,7 @@ from decktalk.media import audio, ffmpeg
 from decktalk.media.audio import gain
 from decktalk.media.encode import Encoder
 from decktalk.page import SECOND_DIGITS
-from decktalk.pipeline import Stage
+from decktalk.pipeline import Artifact, Stage
 from decktalk.results import Word
 from decktalk.stages import score as score_stage
 from decktalk.stages.assemble.cut import Rendered, concat, rendered_starts
@@ -306,6 +306,12 @@ def _anchor(chain: Chain) -> None:
 
 def _narration(chain: Chain, inputs: Inputs, rows: list[Rendered], takes: Takes, starts: Mapping[int, float]) -> None:
     """The joined narration, laid under the page sections in the runs the timeline splits it into."""
+    if not inputs.workspace.narration_path.is_file():
+        # A narrate that stopped part-way leaves its take index and no track, and ffmpeg would only name a missing file.
+        raise NotBuiltError(
+            f"{inputs.workspace.narration_path.name} has not been built, so the film has no narration to play.",
+            hint=Artifact.TAKES.next_step,
+        )
     track = str(inputs.workspace.narration_path)
     runs = narration_runs([row.section for row in rows], takes, starts)
     if len(runs) <= 1:

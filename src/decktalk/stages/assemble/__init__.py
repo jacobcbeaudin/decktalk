@@ -10,21 +10,21 @@ The order is fixed. Each section is cut to its span and the sections are joined 
 soundtrack is mixed over a silent anchor of the picture's length. The mix is normalized to the EBU
 R128 target unless any take is a placeholder, whose clicks the a/v check listens for, or the run
 asks for no loudness pass. Then the captions, the chapters, the placements and the transcript are
-written, the captioned copy of the film being replaced is removed, the finished film is renamed into
-place in one step, and the poster is drawn. When `[output] captioned` asks for it, the captioned copy
-is drawn over the finished film last, and a project with no page to draw it is refused before
-anything is cut.
+drafted, the finished film is renamed into place in one step, the drafts are moved in beside it, the
+captioned copy of the film that was replaced is removed, and the poster is drawn. When `[output]
+captioned` asks for it, the captioned copy is drawn over the finished film last, and a project with
+no page to draw it is refused before anything is cut.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from decktalk.artifacts import Placements, Takes
 from decktalk.captions import CaptionCue
 from decktalk.errors import ToolError
-from decktalk.events import Unit
+from decktalk.events import Level, Unit
 from decktalk.inputs import Inputs
 from decktalk.inputs.timeline import narration_offsets
 from decktalk.machine.run import Run
@@ -51,6 +51,7 @@ from decktalk.stages.assemble.publish import (
     write_caption_files,
     write_transcript_page,
 )
+from decktalk.stages.record import refuse_stale_cue_times, stale_recording
 
 ENCODE_PASS = "encode the soundtrack"
 CAPTIONS_PASS = "write the captions"
@@ -64,6 +65,9 @@ They are named rather than counted, so the count a renderer reads and the label 
 come from one list and a pass added here reaches both. The mix is labelled with how many layers it
 mixed.
 """
+
+BESIDE_THE_FILM: tuple[str, ...] = ("srt", "vtt", "chapters", "placements", "transcript", "words")
+"""Truth: the deliverables that describe one cut of the film, which are published with it or not at all."""
 
 CAPTIONED_PASS = "draw the captioned copy"
 """Truth: the pass that follows the others when `[output] captioned` asks for the captioned copy."""
@@ -98,6 +102,8 @@ def assemble(
 ) -> AssembleResult:
     """Cut, mix, normalize and publish the whole film, with everything a viewer receives beside it."""
     takes = inputs.takes(required=True)
+    refuse_stale_cue_times(inputs, [section.number for section in inputs.document.sections])
+    _say_which_recordings_are_stale(inputs, run)
     require_a_drawing_page(inputs)
     remove_stray_videos(inputs)
     captioned = inputs.settings.output.captioned
@@ -119,11 +125,16 @@ def assemble(
         mixed.unlink(missing_ok=True)
     passes.finished(ENCODE_PASS)
 
-    placements, cues = _write_deliverables(inputs, run, rows, takes)
+    # Everything that describes the film is drafted and moved in after it, so a run that stops before
+    # the film is in place leaves the last film beside its own captions, placements and captioned copy.
+    paths = inputs.workspace.deliverables()
+    drafts = {name: inputs.workspace.work_file(f"draft.{paths[name].name}") for name in BESIDE_THE_FILM}
+    placements, cues = _write_deliverables(inputs, run, rows, takes, drafts)
     passes.finished(CAPTIONS_PASS)
+    stamped = publish(inputs, work, drafts)
     remove_captioned(inputs)
-    stamped = publish(inputs, work, inputs.workspace.deliverables())
-    run.wrote(inputs.workspace.film)
+    for name in (*BESIDE_THE_FILM, "film"):
+        run.wrote(paths[name])
     if stamped is not None:
         run.wrote(stamped)
     # The poster is drawn last, because it is one picture beside a film that is already finished.
@@ -142,6 +153,20 @@ def assemble(
         sections=_rendered_rows(inputs, rows),
         loudness=None if after is None else measured(inputs, after),
     )
+
+
+def _say_which_recordings_are_stale(inputs: Inputs, run: Run) -> None:
+    """Name every page section whose recording no longer matches the project, by the rule `record` skips one by.
+
+    The film is cut from whatever recordings are on disk, and one made before its words, its cues or
+    its page last changed is trimmed or padded to the new length and plays, so it is said here.
+    """
+    for section in inputs.document.recorded_sections:
+        if not inputs.workspace.recording(section.key).exists():
+            continue
+        why = stale_recording(inputs, section)
+        if why is not None:
+            run.note(f"{why}, so the film plays the picture recorded before.", level=Level.WARNING)
 
 
 def _deliver(inputs: Inputs, run: Run, mixed: Path, work: Path, takes: Takes, *, loudness: bool, strict: bool
@@ -168,10 +193,10 @@ def _deliver(inputs: Inputs, run: Run, mixed: Path, work: Path, takes: Takes, *,
     return after
 
 
-def _write_deliverables(inputs: Inputs, run: Run, rows: list[Rendered], takes: Takes
+def _write_deliverables(inputs: Inputs, run: Run, rows: list[Rendered], takes: Takes, paths: Mapping[str, Path]
                         ) -> tuple[Placements, list[CaptionCue]]:  # fmt: skip
-    """The captions, the chapters, the placements and the transcript, and the placements and captions written."""
-    paths = inputs.workspace.deliverables()
+    """Write the captions, the chapters, the placements and the transcript to `paths`, and give back the placements
+    and the captions written."""
     starts = rendered_starts(rows)
     offsets = narration_offsets([row.section for row in rows], takes, starts)
     uncaptioned_sounds(inputs, run)
@@ -186,8 +211,6 @@ def _write_deliverables(inputs: Inputs, run: Run, rows: list[Rendered], takes: T
     placements.write(paths["placements"])
     write_transcript_page(inputs, paths["transcript"], placements, takes, narrated=narrated, inside=inside)
     film_words(narrated, inside).write(paths["words"])
-    for name in ("srt", "vtt", "chapters", "placements", "transcript", "words"):
-        run.wrote(paths[name])
     return placements, cues
 
 

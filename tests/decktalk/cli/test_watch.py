@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,7 @@ import pytest
 from decktalk.cli import watch
 from decktalk.cli.session import Globals, Session
 from decktalk.errors import Cancelled, ErrorCode, InputError
+from decktalk.project import Project
 from decktalk.results import (
     UNPRICED,
     BuildResult,
@@ -79,6 +82,77 @@ def test_a_first_build_stopped_by_an_interrupt_ends_the_loop_as_a_rebuild_does(s
     assert built.error.code is ErrorCode.CANCELLED
     assert "Stopped." in capsys.readouterr().err
     assert origin.closed
+
+
+class Saving(Fake):
+    """A project whose builds each run a step of their own, which is how a test saves a file mid-build."""
+
+    def __init__(self, during: list[Callable[[], object]], **answers: object) -> None:
+        super().__init__(**answers)
+        self.during = during
+
+    def reload(self) -> Project:
+        """The project read again, which is this same fake because its answers do not change."""
+        return self.project()
+
+    def authored_files(self) -> tuple[Path, ...]:
+        """Every file under the root, read afresh each time as the real project reads them."""
+        return tuple(self.root.iterdir())
+
+    def build(self, **keywords: object) -> BuildResult:
+        self.calls.append(("build", (), keywords))
+        if self.during:
+            self.during.pop(0)()
+        return BUILT
+
+
+def _builds(project: Fake) -> int:
+    """How many builds the loop asked the project for."""
+    return sum(name == "build" for name, _, _ in project.calls)
+
+
+def _two_pauses(monkeypatch) -> None:
+    """Let the loop read the tree twice after its first build, and stop it at the third pause."""
+    pauses = iter((None, None))
+
+    def pause(_seconds: float) -> None:
+        if next(pauses, _stop) is _stop:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(watch.time, "sleep", pause)
+
+
+def test_a_file_saved_during_the_first_build_is_rebuilt(monkeypatch, tmp_path) -> None:
+    """The first build read the page before the save, so the film it made is of the page as it was."""
+    page = tmp_path / "slides.html"
+    page.write_text("one", encoding="utf-8")
+    os.utime(page, (1, 1))
+    _two_pauses(monkeypatch)
+    project = Saving([lambda: os.utime(page, (2, 2))], serve=Origin(), status=_status(), sections_touching=(2,))
+    project.root = tmp_path
+    watch.loop(session(), project.project())
+    assert _builds(project) == 2
+    assert project.calls[-2][2]["only"] == (2,)
+
+
+def test_a_file_deleted_after_a_build_is_rebuilt(monkeypatch, tmp_path) -> None:
+    """A page that is gone changes the film as much as a page that was edited."""
+    page = tmp_path / "slides.html"
+    page.write_text("one", encoding="utf-8")
+    project = Saving([], serve=Origin(), status=_status(), sections_touching=())
+    project.root = tmp_path
+    seen: list[int] = []
+
+    def pause(_seconds: float) -> None:
+        seen.append(_builds(project))
+        if len(seen) == 1:
+            page.unlink()
+        if len(seen) == 3:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(watch.time, "sleep", pause)
+    watch.loop(session(), project.project())
+    assert seen == [1, 2, 2]
 
 
 def test_a_refused_rebuild_is_reported_and_the_loop_keeps_watching(monkeypatch, capsys) -> None:

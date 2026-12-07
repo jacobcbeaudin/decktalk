@@ -474,14 +474,16 @@ def render_poster(inputs: Inputs, run: Run, out: Path) -> Path | None:
 # ---- publishing -------------------------------------------------------------------------------
 
 
-def publish(inputs: Inputs, work: Path, paths: Mapping[str, Path]) -> Path | None:
+def publish(inputs: Inputs, work: Path, drafts: Mapping[str, Path]) -> Path | None:
     """Mux the chapters, move the work file into place in one step, and copy it when asked to.
 
     Nothing a viewer can open is written until the film is whole, because a rename is the only step
-    another process can observe.
+    another process can observe. `drafts` holds each file that describes this film under its
+    deliverable's name, and they are moved in only after the film is, so a mux that fails leaves the
+    last film beside the captions and the placements that describe it.
     """
     chaptered = inputs.workspace.work_file("chapters.mp4")
-    mux_chapters(work, paths["chapters"], chaptered, inputs.document.language)
+    mux_chapters(work, drafts["chapters"], chaptered, inputs.document.language)
     chaptered.replace(work)
     if not work.exists() or work.stat().st_size == 0:
         raise ToolError(
@@ -489,6 +491,9 @@ def publish(inputs: Inputs, work: Path, paths: Mapping[str, Path]) -> Path | Non
             hint="Run the build again with --events to see which pass failed.",
         )
     work.replace(inputs.workspace.film)
+    paths = inputs.workspace.deliverables()
+    for name, draft in drafts.items():
+        draft.replace(paths[name])
     if not inputs.settings.output.timestamped_copy:
         return None
     stamped = inputs.workspace.stamped_film(time.strftime(STAMP_FORMAT))

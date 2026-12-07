@@ -342,6 +342,44 @@ class _Priced(Model):
             return "voiced" if charged else "voices"
         return "made" if charged else "makes"
 
+    @property
+    def _unstated(self) -> bool:
+        """True when this price covers something a billing provider sells and nobody stated the rate it is priced at.
+
+        Its figure is zero only because the default rate is, so saying the run buys nothing would be
+        false at the moment a person is asked to approve it. A price that counts no character and no
+        second still covers the sections of a buy that is not certain, such as a request that was
+        sent and never answered.
+        """
+        billed = not self.free and self.billing is not BillingBasis.UNDECLARED
+        return billed and self.buys and self.ceiling_dollars == 0 and self.price_layer is Layer.DEFAULT
+
+    def _cannot_price(self, amount: str) -> str:
+        """What a run does at a rate nobody stated, as the words that follow "This run", naming `amount` as bought."""
+        key = f"{self.price_key} states no rate" if self.price_key else "no rate is stated for it"
+        if self.characters > 0 or self.seconds > 0:
+            return f"{self._made} {amount} on a provider that bills, and {key}, so DeckTalk cannot price it"
+        if self.state is CostState.CHARGED:
+            return (
+                f"sent requests that were never answered to a provider that bills, and {key}, so DeckTalk cannot "
+                "price what they may have cost"
+            )
+        return (
+            "may buy again the takes on disk that could not be matched to a voice, on a provider that bills, and "
+            f"{key}, so DeckTalk cannot price it"
+        )
+
+    @property
+    def _unpriced(self) -> str:
+        """The sentence for a price at a rate nobody stated, which says what is bought and never that nothing is."""
+        if self.characters > 0 or self.seconds > 0 or self.state is CostState.CHARGED:
+            return f"This run {self._cannot_price(self.amount)}."
+        key = f"{self.price_key} states no rate" if self.price_key else "no rate is stated for it"
+        return (
+            "The takes on disk could not be matched to a voice, so this run may buy them again on a provider "
+            f"that bills, and {key}, so DeckTalk cannot price it."
+        )
+
     def _possibly(self, ceiling: float) -> str:
         """The clause for the requests a run sent that were never answered, naming the most the run may have spent."""
         return f"up to {money(ceiling)} if the provider billed the requests it never answered, at {self.rate}"
@@ -361,16 +399,20 @@ class _Priced(Model):
             return f"This run {made} {self.amount} for nothing, because the provider is free."
         if self.billing is BillingBasis.UNDECLARED and self.buys:
             return f"This run {made} {self.amount} on a provider that declares no bill, so DeckTalk cannot price it."
+        if self._unstated:
+            return self._unpriced
+        counted_any = self.characters > 0 or self.seconds > 0
         if self.state is CostState.CHARGED:
-            if self.dollars == self.ceiling_dollars == 0:
+            if self.dollars == self.ceiling_dollars == 0 and not counted_any:
                 return "This run bought nothing."
             if self.ceiling_dollars > self.dollars:
                 on = f" on {self.amount}" if self.dollars > 0 else ""
                 return f"This run spent {money(self.dollars)}{on}, and {self._possibly(self.ceiling_dollars)}."
             return f"This run spent {money(self.dollars)} on {self.amount} at {rate}."
-        if self.ceiling_dollars == 0:
+        if not self.buys:
             return "This run buys nothing."
-        if self.dollars == self.ceiling_dollars:
+        # A take nobody could match is a ceiling alone even at a stated rate of zero, because it may still be made.
+        if self.dollars == self.ceiling_dollars and counted_any:
             return f"This run costs {money(self.dollars)} for {self.amount} at {rate}."
         if self.dollars == 0:
             return (
@@ -399,9 +441,10 @@ class StageCost(_Priced):
 
     @property
     def priced(self) -> bool:
-        """True when this row is stated as money: its provider bills, and it is not a ceiling alone."""
+        """True when this row is stated as money: its provider bills at a rate somebody stated, and it is not a
+        ceiling alone."""
         billed = not self.free and self.billing is not BillingBasis.UNDECLARED
-        return billed and (self.dollars > 0 or self.ceiling_dollars == 0)
+        return billed and not self._unstated and (self.dollars > 0 or self.ceiling_dollars == 0)
 
     def clause(self, *, named: bool = False) -> str:
         """This row as one clause of the whole run's sentence, which names the stage it prices.
@@ -419,6 +462,8 @@ class StageCost(_Priced):
             return f"{self._made} {amount} for nothing, because the provider is free"
         if self.billing is BillingBasis.UNDECLARED:
             return f"{self._made} {amount} on a provider that declares no bill, so DeckTalk cannot price it"
+        if self._unstated:
+            return self._cannot_price(amount)
         return ""
 
     def up_to(self, ceiling: float) -> str:
@@ -664,7 +709,7 @@ class SectionStatus(Model):
 
 
 class LiveRun(Model):
-    """One run whose events file is still open, which is how a caller finds a background build."""
+    """One unfinished run that holds the build directory, which is how a caller finds a background build."""
 
     run: RunId
     events_file: ProjectPath = Field(description="The events file that run appends to, project-relative.")
@@ -808,7 +853,9 @@ class CutCheck(Model):
 
     section: SectionNumber
     at_seconds: float = Field(ge=0, description="When the cut sits in the film, in seconds.")
-    speech_dbfs: float = Field(description="How loud speech is across the cut.")
+    speech_dbfs: float = Field(
+        description="The loudest any of the section's takes still sounds in the window after its own sound end."
+    )
     step_dbfs: float = Field(description="How far the waveform steps across the cut.")
 
 
@@ -1007,7 +1054,9 @@ class StatusResult(Result):
     film: ProjectPath | None = Field(None, description="The built film, or null when none is built.")
 
     film_seconds: float | None = Field(None, ge=0, description="How long the built film runs, or null.")
-    runs: tuple[LiveRun, ...] = Field((), description="Every run whose events file is still open.")
+    runs: tuple[LiveRun, ...] = Field(
+        (), description="The other run that holds the build directory and has not finished, when there is one."
+    )
     unplayed: UnplayedTakes | None = Field(
         None,
         description="The takes in the takes directory that no section plays, or null when the takes each section "

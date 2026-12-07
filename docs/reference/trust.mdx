@@ -21,7 +21,7 @@ trust itself, and both are set with `decktalk config set KEY VALUE --scope machi
 
 On your own machine a deck is your own work, so by default its page is trusted: it reaches the
 network the way it would in your browser, and a font or a library it loads from another origin is
-reported as [`PAGE_CDN_ASSET`](/reference/findings/PAGE_CDN_ASSET) rather than stopped.
+reported as [`PAGE_CDN_ASSET`](/reference/findings#PAGE_CDN_ASSET) rather than stopped.
 
 A service that renders pages other people wrote cannot extend that trust, because a trusted page
 reaches anything the machine can reach, a cloud metadata endpoint included. `record.page_policy`
@@ -81,7 +81,7 @@ decktalk config set record.programs ask --scope machine # ask on every run on th
 ```
 
 `DECKTALK_RECORD_PROGRAMS=run` allows them for every command a job runs. Read the programs that
-[`PROGRAM_NAMED`](/reference/findings/PROGRAM_NAMED) lists before you allow them.
+[`PROGRAM_NAMED`](/reference/findings#PROGRAM_NAMED) lists before you allow them.
 
 A program runs in an empty scratch folder rather than in the project, and a word of its command that
 names a project file by a relative path is handed over as that file's absolute path. It gets the
@@ -106,7 +106,7 @@ The refusal names both:
 ```text
 error[TOOL]: could not launch Chromium with its sandbox on (...).
   hint: An untrusted page runs only inside Chromium's sandbox. In a container that means a user other than root and a seccomp profile that allows user namespaces.
-  docs: https://docs.decktalk.ai/reference/errors/TOOL
+  docs: https://docs.decktalk.ai/reference/errors#TOOL
 ```
 
 The engine's refusal is defence in depth. A service that renders strangers' pages still runs each

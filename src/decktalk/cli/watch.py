@@ -55,12 +55,14 @@ def loop(
     )
     built: BuildResult | None = None
     try:
-        built = _once(session, project, skip=skip, only=only, force=force)
+        # The tree is read before the first build as it is before every rebuild, so a save made
+        # while a build runs is still a change once that build ends.
         seen = _stamps(project)
+        built = _once(session, project, skip=skip, only=only, force=force)
         while True:
             time.sleep(POLL_SECONDS)
             fresh = _stamps(project)
-            changed = [path for path, stamp in fresh.items() if seen.get(path) != stamp]
+            changed = [path for path in fresh.keys() | seen.keys() if fresh.get(path) != seen.get(path)]
             seen = fresh
             if not changed:
                 continue

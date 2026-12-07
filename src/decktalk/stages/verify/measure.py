@@ -16,9 +16,10 @@ from pathlib import Path
 
 from decktalk.artifacts import CueTimes
 from decktalk.events import Level, Unit
-from decktalk.findings import Code, Location, judge
+from decktalk.findings import Code, Finding, Location, judge
 from decktalk.inputs import Inputs, RenderSection
 from decktalk.inputs.document import frame_dip
+from decktalk.inputs.timeline import narration_offsets
 from decktalk.machine.run import Run
 from decktalk.media import audio, ffmpeg
 from decktalk.media.audio import FULL_SCALE, gain
@@ -50,19 +51,30 @@ def film_starts(inputs: Inputs, film: Path) -> tuple[dict[int, float], float]:
     When the film has no placements file, the lengths of the section videos on disk are added up
     instead. The placements are the film's own record of its shape, so they are read first and the
     section files are counted only when they are missing.
+
+    Every start is moved onto the frame nearest it. A start is kept to the millisecond, and at 30 or
+    60 frames a second a millisecond rounded up sits just past the frame it names, so the first frame
+    at or after it would be the second frame of the section.
     """
     placements = inputs.placements()
     if placements is not None and placements.sections:
-        return {row.section: row.start for row in placements.sections}, placements.total_seconds
+        placed = {row.section: _on_a_frame(row.start, placements.fps) for row in placements.sections}
+        return placed, placements.total_seconds
+    fps = inputs.settings.video.fps
     starts: dict[int, float] = {}
     at = 0.0
     for section in inputs.document.sections:
         cut = inputs.workspace.section_video(section.key)
         if not cut.exists():
             continue
-        starts[section.number] = at
+        starts[section.number] = _on_a_frame(at, fps)
         at += ffmpeg.probe_duration(cut)
     return starts, at if starts else ffmpeg.probe_duration(film)
+
+
+def _on_a_frame(seconds: float, fps: int) -> float:
+    """The time of the frame nearest `seconds`, which is where a section that starts there really starts."""
+    return round(seconds * fps) / fps
 
 
 def declared_spans(inputs: Inputs, section: int) -> dict[str, float]:
@@ -146,13 +158,15 @@ def first_change_seconds(
 
 
 def click_seconds(
-    film: Path, expected: float, inputs: Inputs, *, floor: float = 0.0, ceiling: float | None = None
+    narration: Path, expected: float, inputs: Inputs, *, floor: float = 0.0, ceiling: float | None = None
 ) -> float | None:
-    """Where the click nearest `expected` sounds in the film, or None when nothing loud enough is there.
+    """Where the click nearest `expected` sounds in the narration, or None when nothing loud enough is there.
 
-    A build with placeholder narration carries a click at every word start, so the film's own audio
-    can be measured against its own picture. The window never reaches before `floor` or past
-    `ceiling`, so the sound of a neighbouring section is never taken for the click.
+    A placeholder take carries a click at every word start, so the sound a section plays can be
+    measured against its picture. The narration is read rather than the film, because the film mixes
+    music and effects over it and the loudest sample of the mix need not be the click. Every time is
+    on the narration's own clock. The window never reaches before `floor` or past `ceiling`, so the
+    sound of a neighbouring section is never taken for the click.
     """
     verify = inputs.settings.verify
     rate = inputs.settings.audio.sample_rate
@@ -164,13 +178,32 @@ def click_seconds(
     )
     if stop <= start:
         return None
-    samples = audio.pcm_span(film, start, stop - start, sample_rate=rate)
+    samples = audio.pcm_span(narration, start, stop - start, sample_rate=rate)
     if not samples:
         return None
     peak = max(range(len(samples)), key=lambda index: abs(samples[index]))
     if abs(samples[peak]) < _amplitude(verify.click_floor_dbfs):
         return None
     return round(start + peak / rate, 3)
+
+
+def click_offsets(inputs: Inputs, starts: Mapping[int, float]) -> dict[int, float]:
+    """What to add to a second of the narration to place it in the film, for each section that plays clicks.
+
+    A section plays clicks when every one of its turns is a placeholder. A section with a voiced turn
+    is left out, because the loudest sample near one of its cues is speech and says nothing about
+    where the cue's word starts, whatever the rest of the film plays.
+    """
+    takes = inputs.takes()
+    if takes is None or not inputs.workspace.narration_path.exists():
+        return {}
+    played = [section for section in inputs.document.sections if section.number in starts]
+    offsets = narration_offsets(played, takes, starts)
+    return {
+        number: offsets[number]
+        for number in takes.numbers
+        if number in starts and not any(take.voiced for take in takes.turns_of(number))
+    }
 
 
 def _amplitude(dbfs: float) -> float:
@@ -258,8 +291,8 @@ def cue_checks(
     inputs: Inputs, run: Run, film: Path, planned: list[CueCheck | Probed], decoded: Decoded
 ) -> tuple[CueCheck, ...]:
     """One row per named cue: where the picture changed, how far from its word, and how much of it moved."""
-    takes = inputs.takes()
-    clicks = bool(takes and takes.estimated)
+    starts, _total = film_starts(inputs, film)
+    clicks = click_offsets(inputs, starts)
     rows: list[CueCheck] = []
     for done, row in enumerate(planned, start=1):
         run.check()
@@ -267,7 +300,11 @@ def cue_checks(
             Stage.VERIFY, done=done, total=len(planned), unit=Unit.PROBE, label=f"{row.section}:{row.cue}",
             section=row.section,
         )  # fmt: skip
-        rows.append(row if isinstance(row, CueCheck) else _measured(inputs, run, film, decoded, row, clicks=clicks))
+        rows.append(
+            row
+            if isinstance(row, CueCheck)
+            else _measured(inputs, run, film, decoded, row, click_offset=clicks.get(row.section))
+        )
     return tuple(rows)
 
 
@@ -302,7 +339,7 @@ def _planned(
     found = inputs.document.section(section)
     key = found.key if found is not None else section_key(section)
     dip = frame_dip(inputs.document.transition.dip_seconds, fps)
-    fade_in = flags.get(key, (False, False))[0]
+    fade_in, fade_out = flags.get(key, (False, False))
     before = reference_time(sec_start, at, fade_in, dip, inputs.settings, fps)
     if before is None:
         return CueCheck(section=section, cue=cue, spoken=spoken, skipped=SkipReason.AT_SECTION_START)
@@ -310,12 +347,17 @@ def _planned(
     sec_end = min((t for t in starts.values() if t > sec_start), default=total)
     times = cue_times.times(section) if cue_times is not None else {}
     lead = reference_lead_seconds(inputs.settings)
+    # A frame inside the fade to black differs from the frame before the cue whether or not the cue
+    # fired, so no probe may land there.
+    steady_end = sec_end - (dip if fade_out else 0.0)
     delays, fitted = probe_plan(
-        spoken, before, floor, sec_end, neighbours_of(times, declared_spans(inputs, section), sec_start, cue),
+        spoken, before, floor, steady_end, neighbours_of(times, declared_spans(inputs, section), sec_start, cue),
         verify, fps, lead=lead,
     )  # fmt: skip
     if fitted:
         run.note(fitted_note(section, cue, delays), level=Level.DEBUG)
+    if not delays:
+        run.found(_no_room(inputs, section, cue, at, sec_end - sec_start))
     reach = max(delays, default=0.0)
     controls = max(floor, before - 2 * (spoken + reach - before))
     mask = motion.mask_over(lanes, controls, spoken + reach, frame_size(inputs.settings))
@@ -323,6 +365,32 @@ def _planned(
         section=section, cue=cue, at=at, sec_start=sec_start, sec_end=sec_end, spoken=spoken, before=before,
         floor=floor, delays=tuple(delays), mask=mask,
     )  # fmt: skip
+
+
+def _no_room(inputs: Inputs, section: int, cue: str, at: float, length: float) -> Finding:
+    """The judgement for a cue so near the end of its section, or so far past it, that no probe fits after it.
+
+    A cue at or past the end is one the film cuts away before it fires, so its reveal never happened.
+    A cue just inside the end may well show, and it is said to be unmeasured so that its skipped row
+    is never read as a pass.
+    """
+    where = Location(where=cue, file=inputs.relative(inputs.workspace.film), section=section, cue=cue)
+    if at >= length:
+        return judge(
+            Code.CUE_PAST_END,
+            f"the cue {cue} lands {at:.2f}s into section {section}, which the film plays for {length:.2f}s, so "
+            "the film cuts away before it fires.",
+            where,
+            stage=Stage.VERIFY,
+        )
+    return judge(
+        Code.CUE_NO_ONSET,
+        f"the cue {cue} lands {(length - at) * 1000:.0f} ms before section {section} ends, which leaves no "
+        "frame after it and before any fade out to compare with the frame before it, so its reveal was not "
+        "measured.",
+        where,
+        stage=Stage.VERIFY,
+    )
 
 
 def unmeasured_render(inputs: Inputs, section: int) -> bool:
@@ -366,12 +434,18 @@ def revealing_cues(inputs: Inputs, section: int) -> set[str]:
     return set() if entry is None else entry_reveals(entry)
 
 
-def _measured(inputs: Inputs, run: Run, film: Path, decoded: Decoded, cue: Probed, *, clicks: bool) -> CueCheck:
-    """One planned cue measured on the decoded film, or the row that says no probe fit."""
+def _measured(
+    inputs: Inputs, run: Run, film: Path, decoded: Decoded, cue: Probed, *, click_offset: float | None
+) -> CueCheck:
+    """One planned cue measured on the decoded film, or the row that says no probe fit.
+
+    `click_offset` places the narration in the film for a section that plays clicks, and is None for
+    a section a voice reads.
+    """
     best = best_probe(decoded, cue.before, cue.floor, cue.spoken, list(cue.delays), inputs, cue.mask)
     if best is None:
         return CueCheck(section=cue.section, cue=cue.cue, spoken=cue.spoken, skipped=SkipReason.TOO_CLOSE_TO_END)
-    row = _judge(inputs, run, film, decoded, cue, best, clicks=clicks)
+    row = _judge(inputs, run, film, decoded, cue, best, click_offset=click_offset)
     if cue.mask is None:
         return row
     size = frame_size(inputs.settings)
@@ -391,7 +465,7 @@ def _judge(
     probed: Probed,
     best: tuple[float, float, float, float],
     *,
-    clicks: bool,
+    click_offset: float | None,
 ) -> CueCheck:
     """The row for one cue whose best probe has been measured: the landing, the onset and the word."""
     verify = inputs.settings.verify
@@ -443,11 +517,17 @@ def _judge(
         )
     shown = round(at + offset, 3)
     word = at
-    if clicks:
-        heard = click_seconds(film, at, inputs, floor=probed.sec_start, ceiling=probed.sec_end)
+    if click_offset is not None:
+        heard = click_seconds(
+            inputs.workspace.narration_path,
+            at - click_offset,
+            inputs,
+            floor=probed.sec_start - click_offset,
+            ceiling=probed.sec_end - click_offset,
+        )
         if heard is not None:
-            word = heard
-            _judge_click(inputs, run, cue, where, promised=at, heard=heard)
+            word = round(heard + click_offset, 3)
+            _judge_click(inputs, run, cue, where, promised=at, heard=word)
     landed = round(shown - word, 3)
     limit = verify.cue_offset_max_ms / 1000
     if abs(landed) > limit + HALF_FRAME / inputs.settings.video.fps:
@@ -540,6 +620,7 @@ def _judge_click(inputs: Inputs, run: Run, cue: str, where: Location, *, promise
 __all__ = [
     "Probed",
     "best_probe",
+    "click_offsets",
     "click_seconds",
     "cue_checks",
     "declared_spans",

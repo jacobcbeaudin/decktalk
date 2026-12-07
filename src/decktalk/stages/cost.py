@@ -4,7 +4,7 @@ A stage hands over what it buys, or would buy, as one `Buy` per take or sound re
 way a provider could bill it: a take's characters and the seconds it is expected to run, a sound's
 seconds. This module reads who is paid, the rate, the bill, the settings layer that stated the rate
 and the units, so no stage works any of them out. A take is paid to its voice's provider at the bill
-it declares, and a sound to `[score] provider` at its kind's rate per minute of audio.
+it declares, and a sound to the one sound service at its kind's rate per minute of audio.
 
 `charge_of` is one request's exact figure, which a `take.charged` or `sound.charged` line carries.
 `cost_of` prices one stage, or nothing. A stage holds one row per provider it pays: the narration
@@ -40,7 +40,7 @@ from decktalk.results import (
 )
 from decktalk.settings.layers import value_of
 from decktalk.speech import VoiceInForce
-from decktalk.speech.sound import SOUND_DECLARED
+from decktalk.speech.sound import PROVIDER as SOUND_PROVIDER
 
 SECONDS_PER_MINUTE = 60
 """Truth: every per-second bill, speech or sound, states its rate per minute of audio."""
@@ -56,7 +56,7 @@ SOUND_RATE_KEY = "dollars_per_minute"
 class Buy:
     """One take or one sound request a stage buys, or would buy, counted every way a provider could bill it.
 
-    A buy with a `kind` is a sound, paid to `[score] provider`, and one without is a take, paid to
+    A buy with a `kind` is a sound, paid to the one sound provider, and one without is a take, paid to
     the provider of the voice that reads it. The stage counts both the characters and the seconds and never
     decides which is billed.
     """
@@ -110,13 +110,10 @@ def _layer(inputs: Inputs, key: str | None) -> Layer:
 
 
 def _bill(inputs: Inputs, buy: Buy) -> _Bill:
-    """The bill one buy is priced at: a take's at its own voice's bill, and a sound's at the score provider's."""
+    """The bill one buy is priced at: a take's at its own voice's bill, and a sound's at its kind's rate."""
     if buy.voice is not None:
         return _voice_bill(inputs, buy.voice)
-    kind = cast("SoundKind", buy.kind)
-    if inputs.settings.score.provider not in SOUND_DECLARED:
-        return _Bill(BillingBasis.UNDECLARED, 0.0, None, Layer.DEFAULT)
-    table = SOUND_TABLES[kind]
+    table = SOUND_TABLES[cast("SoundKind", buy.kind)]
     key = f"score.{table}.{SOUND_RATE_KEY}"
     rate = float(getattr(getattr(inputs.settings.score, table), SOUND_RATE_KEY))
     return _Bill(BillingBasis.PER_SECOND, rate, key, _layer(inputs, key))
@@ -210,7 +207,7 @@ def _stage(inputs: Inputs, bought: Sequence[Buy], state: CostState) -> StageCost
     take = bought[0].kind is None
     return StageCost(
         stage=Stage.NARRATE if take else Stage.SCORE,
-        provider=bought[0].provider if take else inputs.settings.score.provider,
+        provider=bought[0].provider if take else SOUND_PROVIDER,
         state=state,
         sections=sections,
         characters=sum(buy.characters for buy in certain),

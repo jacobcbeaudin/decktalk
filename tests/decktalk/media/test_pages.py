@@ -67,13 +67,32 @@ def test_a_call_the_page_never_answered_is_a_tool_failure():
     assert str(raised.value).startswith("the page could not answer")
 
 
-def test_a_page_that_answers_neither_ready_nor_painted_is_taken_as_it_stands_and_says_so(caplog):
+NO_PROBE = "TypeError: Cannot read properties of undefined (reading 'within')"
+"""What a call into a page with no probe fails with, which is every page DeckTalk draws itself."""
+
+
+def test_a_page_with_no_probe_is_taken_as_it_stands_and_says_so(caplog):
     """Both waits carry on rather than fail a frame, so the log is where a mistimed frame is explained."""
     with caplog.at_level("DEBUG", logger="decktalk.media.pages"):
-        pages.await_painted(Hangs(UNANSWERED).page())
+        pages.await_painted(Hangs(NO_PROBE).page())
     said = [record.getMessage() for record in caplog.records if record.name == "decktalk.media.pages"]
     assert len(said) == 2
     assert "did not answer __decktalkProbe.ready()" in said[0] and "painted no frame" in said[1]
+
+
+def test_a_page_that_is_not_ready_at_its_deadline_has_no_frame_taken(tmp_path):
+    """A frame of a page still waiting on a font was written and kept as a good still of it."""
+
+    class NeverReady(FakePage):
+        def evaluate(self, script: str, *args: object) -> object:
+            if pages.READY_JS in script:
+                raise PlaywrightError(UNANSWERED)
+            return super().evaluate(script, *args)
+
+    out = tmp_path / "a.png"
+    with pytest.raises(ToolError, match="did not answer within 15 seconds"):
+        pages.screenshot(NeverReady().page(), page_url("deck/index.html"), out)
+    assert not out.exists()
 
 
 def test_a_page_that_cannot_report_leaves_a_report_that_says_so():

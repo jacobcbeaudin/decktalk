@@ -1,8 +1,8 @@
 """The three checks that read the shape of the film rather than one cue: starts, cuts and seams.
 
-A section start must show a real picture past the dip to black, the narration must be quiet in the
-window before each section's narration ends, and a section that declares itself seamless must open
-on the picture the section before it ended on.
+A section start must show a real picture past the dip to black, every take must be quiet past the
+sound end the narration cuts it at, and a section that declares itself seamless must open on the
+picture the section before it ended on.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
-from decktalk.artifacts import Takes
+from decktalk.artifacts import Take, Takes
 from decktalk.findings import Code, Location, judge
 from decktalk.inputs import Inputs
 from decktalk.inputs.document import frame_dip
@@ -66,44 +66,56 @@ def start_checks(inputs: Inputs, run: Run, film: Path, starts: dict[int, float])
 def cut_checks(
     inputs: Inputs, run: Run, film: Path, takes: Takes | None, starts: dict[int, float]
 ) -> tuple[CutCheck, ...]:
-    """One row per spoken section: whether the narration is quiet before its cut, and how far the waveform steps.
+    """One row per spoken section: how loud its takes still are where they are cut, and how far the waveform steps.
 
-    The speech level is read from the narration track alone, so music or an effect at a boundary is
-    never taken for a word, and a clip, which carries its own audio, is exempt. The step is read from
-    the finished film either side of the cut, because a step is what a viewer hears.
+    The narration plays each take up to its sound end and silence after it, so the narration before
+    a section's cut is always quiet and says nothing. What a cut can slice is the sound a take still
+    holds past its sound end, so the level is read there, from each take's own audio, and the row
+    carries the loudest of its section's turns. A clip carries its own audio and is exempt. The step
+    is read from the finished film either side of the cut, because a step is what a viewer hears.
     """
     verify = inputs.settings.verify
-    narration = inputs.workspace.narration_path
-    if takes is None or not narration.exists():
+    if takes is None:
         return ()
     played = [section for section in inputs.document.sections if section.number in starts]
     offsets = narration_offsets(played, takes, starts)
     rows: list[CutCheck] = []
     placed = takes.placed
     for section in played:
-        take, at = takes.of(section.number), placed.get(section.number)
-        if take is None or at is None:
+        turns, at = takes.turns_of(section.number), placed.get(section.number)
+        if not turns or at is None:
             continue
-        end = at.end
-        window = min(verify.cut_window_seconds, takes.span_seconds(section.number))
-        speech = audio.rms_db(narration, max(0.0, end - window), window)
-        at = round(offsets[section.number] + end, 3)
-        step = _step_dbfs(film, at)
+        speech = max(_past_the_cut(inputs, take, verify.cut_window_seconds) for take in turns)
+        cut = round(offsets[section.number] + at.end, 3)
+        step = _step_dbfs(film, cut)
         rows.append(
-            CutCheck(section=section.number, at_seconds=at, speech_dbfs=round(speech, 2), step_dbfs=round(step, 2))
+            CutCheck(section=section.number, at_seconds=cut, speech_dbfs=round(speech, 2), step_dbfs=round(step, 2))
         )
         if speech > verify.cut_max_dbfs:
             run.found(
                 judge(
                     Code.CUT_SPEECH,
-                    f"section {section.number}'s narration is still sounding at {speech:.1f} dBFS in the "
-                    f"{window:.2f}s before its cut at {at:.3f}s, which is over the "
-                    f"{verify.cut_max_dbfs:.1f} dBFS a silent cut must be under, so a word is sliced in two.",
+                    f"section {section.number}'s take is still sounding at {speech:.1f} dBFS in the "
+                    f"{verify.cut_window_seconds:.2f}s after its sound end, where the narration cuts it, which is "
+                    f"over the {verify.cut_max_dbfs:.1f} dBFS a silent cut must be under, so a word is sliced in two.",
                     Location(where=f"section {section.number}", file=inputs.relative(film), section=section.number),
                     stage=Stage.VERIFY,
                 )
             )
     return tuple(rows)
+
+
+def _past_the_cut(inputs: Inputs, take: Take, window: float) -> float:
+    """How loud one take is in the window after its sound end, which is the sound the narration cuts away.
+
+    A take that ends where its sound does holds nothing past the cut, and a take whose audio is not
+    on disk has nothing to read, so both are silence.
+    """
+    left = min(window, take.duration_seconds - take.sound_seconds)
+    path = inputs.take_places.find(take.digest).audio
+    if left <= 0 or not path.is_file():
+        return audio.RMS_SILENCE_DBFS
+    return audio.rms_db(path, take.sound_seconds, left)
 
 
 def _step_dbfs(film: Path, at: float) -> float:

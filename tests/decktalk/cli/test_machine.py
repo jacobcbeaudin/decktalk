@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 
 import pytest
 
@@ -76,17 +77,27 @@ def test_doctor_is_judged_by_the_threshold_its_flags_name(run, machine) -> None:
     assert json.loads(ran.out)["ok"] is True
 
 
-def test_doctor_applies_nothing_without_a_terminal_and_without_the_flag(run, machine) -> None:
-    made = machine(doctor=MISSING, apply=None)
+def test_doctor_fetches_nothing_without_a_terminal_and_without_the_flag(run, machine) -> None:
+    made = machine(doctor=MISSING, install=None)
     ran = run("doctor")
     assert ran.exit_code == 1
     assert [name for name, _, _ in made.calls] == ["doctor"]
 
 
-def test_doctor_fix_applies_and_reads_the_machine_again(run, machine) -> None:
-    made = machine(doctor=MISSING, apply=None)
+def test_doctor_fix_installs_in_this_process_and_reads_the_machine_again(run, machine) -> None:
+    made = machine(doctor=MISSING, install=None)
     run("doctor", "--fix")
-    assert [name for name, _, _ in made.calls] == ["doctor", "apply", "doctor"]
+    assert [name for name, _, _ in made.calls] == ["doctor", "install", "doctor"]
+
+
+def test_doctor_fix_starts_no_process(run, machine, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A second interpreter would import `decktalk` from the directory it stands in, which may be a stranger's."""
+    started: list[object] = []
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **_: started.append(args))
+    made = machine(doctor=MISSING, install=None)
+    run("doctor", "--fix")
+    assert made.called("install")
+    assert not started, f"doctor --fix started a process: {started}"
 
 
 def test_doctor_help_says_when_it_fetches(run) -> None:
@@ -100,9 +111,9 @@ def test_doctor_help_says_when_it_fetches(run) -> None:
 
 @pytest.mark.parametrize("flag", ["--json", "--no-input"])
 def test_doctor_fix_fetches_under_json_and_no_input_as_its_help_says(run, machine, flag: str) -> None:
-    made = machine(doctor=MISSING, apply=None)
+    made = machine(doctor=MISSING, install=None)
     run(flag, "doctor", "--fix")
-    assert [name for name, _, _ in made.calls] == ["doctor", "apply", "doctor"]
+    assert [name for name, _, _ in made.calls] == ["doctor", "install", "doctor"]
 
 
 # ---- the packaged project init writes -------------------------------------------------------------

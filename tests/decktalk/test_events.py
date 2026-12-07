@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import json
-import os
 import threading
 import typing
 from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
 from hypothesis import given
@@ -36,10 +34,9 @@ from decktalk.events import (
 )
 from decktalk.findings import Code, Finding, Location
 from decktalk.pipeline import Outcome, Stage
-from decktalk.results import SCHEMA, Layer, SoundKind
+from decktalk.results import Layer, SoundKind
 from decktalk.secret import Secret
 from support.costs import a_cost
-from support.paths import REPO
 
 NAMES = (
     "run.start",
@@ -254,19 +251,6 @@ def test_the_sink_appends_one_line_per_event_and_never_truncates(tmp_path) -> No
     assert [json.loads(line)["seq"] for line in lines] == [0, 1]
 
 
-def test_pruning_keeps_the_newest_runs_and_leaves_the_directory_alone_when_it_is_absent(tmp_path) -> None:
-    directory = tmp_path / "events"
-    assert JsonlSink.prune(directory, 2) == ()
-    directory.mkdir()
-    for index, name in enumerate(("a", "b", "c")):
-        path = directory / f"{name}.jsonl"
-        path.write_text("{}\n", encoding="utf-8")
-        os.utime(path, (index, index))
-    gone = JsonlSink.prune(directory, 2)
-    assert [path.name for path in gone] == ["a.jsonl"]
-    assert sorted(path.name for path in directory.iterdir()) == ["b.jsonl", "c.jsonl"]
-
-
 def test_the_sink_path_travels_on_the_line_that_opens_the_run() -> None:
     stream = Events()
     opened = stream.emit("r1", RunStart, events_file="build/events/r1.jsonl")
@@ -401,22 +385,6 @@ def test_the_cut_runs_after_redaction_so_no_prefix_of_a_secret_survives(padding:
         assert CANARY[:length] not in line.message
 
 
-def test_pruning_survives_a_file_another_run_removed_first(tmp_path, monkeypatch) -> None:
-    """Two runs of one project prune one directory, and a file the other removed is one fewer to prune."""
-    directory = tmp_path / "events"
-    directory.mkdir()
-    for name in ("a", "b", "c"):
-        (directory / f"{name}.jsonl").write_text("{}\n", encoding="utf-8")
-    real = Path.glob
-
-    def racing(self: Path, pattern: str):  # Path.glob's own signature
-        yield from real(self, pattern)
-        yield self / "removed-by-another-run.jsonl"
-
-    monkeypatch.setattr(Path, "glob", racing)
-    assert len(JsonlSink.prune(directory, 1)) == 2
-
-
 def test_a_runs_lines_reach_its_file_in_the_order_of_their_seq_whatever_thread_wrote_them(tmp_path) -> None:
     """Recorders log from their own threads, and a file whose lines ran out of order read as a lost line."""
     path = tmp_path / "r1.jsonl"
@@ -447,17 +415,6 @@ def test_a_line_that_fails_to_build_takes_no_number() -> None:
         stream.emit("r1", RunLog, level="loud", message="refused")
     stream.emit("r1", RunLog, level=Level.INFO, message="two")
     assert [line.seq for line in seen] == [0, 1]
-
-
-def test_the_events_file_schema_is_committed_under_the_schema_folder_and_names_every_event() -> None:
-    """The contract promises the events file, so its schema is published beside the result schemas."""
-    committed = json.loads((REPO / "schemas" / f"v{SCHEMA}" / "events.json").read_text(encoding="utf-8"))
-    assert committed["$id"] == "events.json"
-    assert set(committed["$defs"]) >= {kind.__name__ for kind in EVENTS.values()}
-    assert set(committed["discriminator"]["mapping"]) == set(EVENTS)
-    assert {key: value for key, value in committed.items() if not key.startswith("$")} == {
-        key: value for key, value in TypeAdapter(AnyEvent).json_schema().items() if not key.startswith("$")
-    }
 
 
 def test_a_progress_unit_is_spelled_in_the_glossary_word_for_what_it_counts() -> None:

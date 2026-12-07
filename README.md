@@ -19,20 +19,13 @@ DeckTalk built the film [Follows](https://decktalk.ai/films/follows) from text f
 
 ## Make your first video
 
-<!-- install-docs:first-lines:start -->
 ```console
-curl -LsSf https://decktalk.ai/install.sh | sh
-export PATH="$HOME/.pixi/bin:$PATH"
+uv tool install decktalk
 decktalk init my-lesson && cd my-lesson
 decktalk build --no-spend
 ```
-<!-- install-docs:first-lines:end -->
 
-The first line installs Pixi if the machine has none, checks it against the SHA-256 the script pins for it, and installs DeckTalk from DeckTalk's own conda channel with `pixi global install`. Pixi brings DeckTalk its own Python. The script edits no shell startup file, so the second line puts Pixi's bin folder on this shell's PATH, and the script prints the same line for you to add to your shell's startup file. [Read the script](https://github.com/jacobcbeaudin/decktalk/blob/main/install.sh) before you run it, and run it again to update.
-
-<!-- install-docs:other-ways:start -->
-With Pixi already on the machine, `pixi global install -c https://prefix.dev/jcbcodes/decktalk -c conda-forge decktalk` is the whole install, on Windows too. The one-line installer stops on Windows, because it is a POSIX shell script, so in PowerShell `powershell -ExecutionPolicy ByPass -c "irm -useb https://pixi.sh/install.ps1 | iex; pixi global install -c https://prefix.dev/jcbcodes/decktalk -c conda-forge decktalk"` installs Pixi with its own installer and then runs that line. `uv tool install decktalk==0.6.0` installs the newest release from PyPI on every platform.
-<!-- install-docs:other-ways:end -->
+The first line installs DeckTalk from PyPI into an environment of its own with [uv](https://docs.astral.sh/uv/), which fetches a Python for it if the machine has none that fits. `pipx install decktalk` does the same on a machine with Python 3.12 or later, and `pip install decktalk` installs it into the environment you are in. `uv tool upgrade decktalk` updates it.
 
 `decktalk init` writes a starter of three sections that already builds. The build with `--no-spend` needs no account and spends nothing. It makes the whole film, captions and chapters included, with a click on every word where the voice would be, so the cues, the cuts and the pacing all run as they will when voiced. It prints this line, and one `TAKE_MISSING` per turn that has no voiced take yet, which in the starter is one per section, with the command that buys it.
 
@@ -104,7 +97,7 @@ Without a terminal, a build with something to buy refuses unless `--spend` or `-
     "message": "This run costs $0.15 for 476 characters at $0.30 per 1,000 characters. No terminal is here to approve it.",
     "hint": "Run decktalk build --spend to approve that cost, or decktalk build --no-spend to play a placeholder wherever a take is missing and silence where a sound is unbought.",
     "location": null,
-    "docs": "https://docs.decktalk.ai/reference/errors/APPROVAL"
+    "docs": "https://docs.decktalk.ai/reference/errors#APPROVAL"
   }
 }
 ```
@@ -175,7 +168,7 @@ Measured on macOS 26.6.2 arm64 (Apple M5 Pro) with DeckTalk 0.6.0rc1 and placeho
 
 ## Requirements and costs
 
-- **Software.** The one-line installer runs on Linux and macOS, and Pixi brings DeckTalk its own Python. On Windows, Pixi's PowerShell installer and DeckTalk's channel do the same, as [Make your first video](#make-your-first-video) shows. The first build downloads Chromium and ffmpeg, and `decktalk install` fetches them up front for a Docker layer, a CI cache or an offline machine. On Linux, `decktalk install` is also the one command that installs Chromium's system libraries.
+- **Software.** DeckTalk is a Python package on PyPI that runs on Linux, macOS and Windows with Python 3.12 or later, and uv fetches that Python if the machine has none. The first build downloads Chromium and ffmpeg, and `decktalk install` fetches them up front for a Docker layer, a CI cache or an offline machine. On Linux, `decktalk install` is also the one command that installs Chromium's system libraries.
 - **Accounts.** A build that does not spend needs no account. A build voiced by ElevenLabs needs an ElevenLabs API key and a voice id, and DeckTalk never prints the key. The local `dtsp` voice needs a voice id and a server on this machine, and no key.
 - **Cost.** Only a voiced build spends money, at your own ElevenLabs rate per character. A turn whose text and voice have not changed is not voiced again.
 

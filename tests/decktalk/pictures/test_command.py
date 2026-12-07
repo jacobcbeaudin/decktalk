@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
 
-from decktalk.errors import ToolError
+from decktalk.errors import Cancel, Cancelled, ToolError
+from decktalk.media import ffmpeg
 from decktalk.media.environment import children_see
 from decktalk.pictures import command
 from decktalk.results import Word
+from decktalk.settings import ToolsConfig
 
 WORDS = (Word(word="one", start=0.5, end=0.8), Word(word="two", start=1.1, end=1.4))
 CUES = {"3.1:one": 0.5, "3.1:two": 1.1}
@@ -76,6 +81,39 @@ def test_a_command_that_fails_is_a_tool_error_naming_the_section(tmp_path: Path)
 def test_a_command_that_writes_no_video_is_a_tool_error(tmp_path: Path) -> None:
     with pytest.raises(ToolError, match="wrote no video"):
         run(tmp_path, script="pass")
+
+
+def test_a_cancelled_run_stops_a_program_that_is_still_working(tmp_path: Path) -> None:
+    """A program may run for as long as the machine's tool limit, which is far longer than a cancel should wait."""
+    cancel = Cancel()
+    threading.Timer(0.3, cancel.cancel).start()
+    began = time.monotonic()
+    with ffmpeg.using_tools(ToolsConfig(), cancel=cancel), children_see(os.environ), pytest.raises(Cancelled):
+        run(tmp_path, script="import time; time.sleep(30)")
+    assert time.monotonic() - began < 5
+
+
+def test_a_program_that_outlives_the_tool_limit_is_stopped_and_refused(tmp_path: Path) -> None:
+    program = (sys.executable, "-c", "import time; time.sleep(30)")
+    began = time.monotonic()
+    with children_see(os.environ), pytest.raises(ToolError, match="ran past the 0.3 seconds"):
+        command.run_program(program, root=tmp_path, out=tmp_path / "out.mp4", words={}, timeout=0.3, what="section 3")
+    assert time.monotonic() - began < 5
+
+
+def test_a_program_is_stopped_when_its_caller_no_longer_wants_the_video(tmp_path: Path) -> None:
+    """A pool another section halted asks every running section to stop, and a slow program is one of them."""
+
+    def halted() -> None:
+        raise ToolError("another section failed")
+
+    program = (sys.executable, "-c", "import time; time.sleep(30)")
+    began = time.monotonic()
+    with children_see(os.environ), pytest.raises(ToolError, match="another section failed"):
+        command.run_program(
+            program, root=tmp_path, out=tmp_path / "out.mp4", words={}, timeout=30.0, what="section 3", check=halted
+        )
+    assert time.monotonic() - began < 5
 
 
 WHERE = """

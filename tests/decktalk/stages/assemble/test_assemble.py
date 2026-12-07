@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
+import json
+from importlib import import_module
 from pathlib import Path
 
 import pytest
 
 from decktalk.artifacts import SpokenWord
+from decktalk.artifacts.cue_times import resolved_from
 from decktalk.captions import CaptionCue
 from decktalk.errors import InputError, NotBuiltError, ToolError
 from decktalk.events import StageProgress
+from decktalk.inputs import Inputs
 from decktalk.media import audio
 from decktalk.results import AssembleResult, Substitute, Word
 from decktalk.stages.assemble import assemble, slate
 from support.takes import a_take, narrated
 
-from .conftest import PAGES_TOML, TITLED_TOML, draw_slate, open_run, spoken, take_index, write_project
+from .conftest import PAGES_TOML, TITLED_TOML, cue_times, draw_slate, open_run, spoken, take_index, write_project
 
 pytestmark = pytest.mark.usefixtures("rendering")
 
@@ -26,15 +30,18 @@ def no_poster(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("decktalk.stages.assemble.render_poster", lambda *_args: None)
 
 
-def a_film(inputs, *, voiced: bool = True):
-    """A project whose three page sections all have takes and recordings, which is a whole film."""
+def a_film(inputs, *, voiced: bool = True, said: str = "alpha beta"):
+    """A project whose three page sections all have takes and recordings, which is a whole film.
+
+    `said` is what section one speaks, for a test that voices it again with other words.
+    """
     inputs.workspace.recordings_dir.mkdir(parents=True, exist_ok=True)
     for number in (1, 2, 3):
         inputs.workspace.recording(f"{number:02d}").write_bytes(b"a recording")
     return take_index(
         inputs,
         {
-            1: ("One", 2.0, 1.6, spoken("alpha beta")),
+            1: ("One", 2.0, 1.6, spoken(said)),
             2: ("Two", 2.5, 2.1, spoken("gamma delta")),
             3: ("Three", 1.5, 1.3, spoken("epsilon")),
         },
@@ -219,6 +226,29 @@ def test_a_captioned_pass_that_fails_leaves_no_copy_from_the_last_build_beside_t
     assert not inputs.workspace.captioned_film.exists()
 
 
+def test_a_film_that_is_never_published_leaves_the_last_film_with_everything_that_describes_it(tmp_path, monkeypatch):
+    """Captions and placements of a cut that never arrived would be read against the film that is still there."""
+    inputs = write_project(tmp_path)
+    a_film(inputs, voiced=False)
+    assemble(inputs, open_run(tmp_path).run)
+    inputs.workspace.captioned_film.write_bytes(b"the captioned copy")
+    inputs.workspace.film.write_bytes(b"the last film")
+    beside = [path for name, path in inputs.workspace.deliverables().items() if name not in ("film", "poster")]
+    for path in beside:
+        path.write_bytes(b"of the last film")
+
+    def failing(*_args: object) -> None:
+        raise ToolError("ffmpeg failed: the chapters could not be muxed")
+
+    # The package names its `publish` function over the module, so the module is asked for by its own name.
+    monkeypatch.setattr(import_module("decktalk.stages.assemble.publish"), "mux_chapters", failing)
+    with pytest.raises(ToolError, match="muxed"):
+        assemble(inputs, open_run(tmp_path).run)
+    assert inputs.workspace.film.read_bytes() == b"the last film"
+    assert [path.read_bytes() for path in beside] == [b"of the last film"] * len(beside)
+    assert inputs.workspace.captioned_film.read_bytes() == b"the captioned copy"
+
+
 CLIP_ALONE = '[project]\nname = "t"\n\n[[section]]\nnumber = 1\nclip = "media/broll.mp4"\n' + CAPTIONED
 """A film of one clip that asks for the captioned copy, which no page of its own could draw."""
 
@@ -249,3 +279,33 @@ def test_the_transcript_carries_a_clip_s_speech_where_the_film_plays_it_and_name
     page = inputs.workspace.deliverables()["transcript"].read_text(encoding="utf-8")
     assert "<p>Hello there.</p>" in page
     assert page.index("alpha beta") < page.index("Hello there.") < page.index("gamma delta")
+
+
+def test_cue_times_resolved_from_other_words_are_refused_before_anything_is_cut(tmp_path, rendering):
+    """A film assembled after a narrate with no `cue` between would place every effect by the take before."""
+    inputs = write_project(tmp_path)
+    a_film(inputs)
+    asked = {"sections": {"1": {"cues": [{"id": "1.1:open", "phrase": "alpha"}]}}}
+    (tmp_path / "cues.json").write_text(json.dumps(asked), encoding="utf-8")
+    times = cue_times(inputs, {1: {"1.1:open": 0.0}})
+    stamps = {block.number: resolved_from(inputs.words(block.number).words, block.cues) for block in inputs.cues()}
+    times.model_copy(update={"resolved_from": stamps}).write(inputs.workspace.cue_times_path)
+    assert Inputs.load(tmp_path, environ={}).stale_cue_sections([1]) == ()
+    a_film(inputs, said="omega alpha")
+    again = Inputs.load(tmp_path, environ={})
+    with pytest.raises(NotBuiltError) as refused:
+        assemble(again, open_run(tmp_path).run)
+    assert "section 1" in str(refused.value) and "decktalk cue" in (refused.value.hint or "")
+    assert rendering.calls == []
+
+
+def test_a_recording_with_no_log_of_what_it_was_recorded_from_is_named_and_still_plays(tmp_path, monkeypatch):
+    inputs = write_project(tmp_path)
+    opened = open_run(tmp_path)
+    a_film(inputs)
+    mastered(monkeypatch, inputs)
+    assemble(inputs, opened.run)
+    assert (
+        "Section 1 has no log of what it was recorded from, so the film plays the picture recorded before."
+        in opened.notes()
+    )

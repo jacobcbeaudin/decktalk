@@ -195,6 +195,7 @@ class CommandRenderer:
             document=shot.document or {},
             timeout=inputs.settings.tools.timeout_seconds,
             label=f"section {self.section.number}",
+            check=check,
         )
         return stepping.Piece(
             path=out,
@@ -249,8 +250,8 @@ class ProjectPage:
     def held(self, doing: str) -> Generator[None]:
         """Hold one call into the page to its deadline, and fail with the watchdog's sentence once it has closed it.
 
-        A call that swallows the page's failure, such as a wait to be ready that carries on without
-        an answer, still fails here, because the page it would carry on with is closed.
+        A call that swallows the page's failure, such as a wait to be ready on a page with no probe
+        to ask, still fails here, because the page it would carry on with is closed.
         """
         with self.watch.call(doing):
             yield

@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from filelock import FileLock
 
 from decktalk.artifacts import (
     AlignedWords,
@@ -318,21 +319,53 @@ def opened(run: str, seq: int = 0) -> dict:
     return {"event": "run.start", "time": "2026-09-24T01:00:00Z", "seq": seq, "run": run, "events_file": None}
 
 
-def test_a_run_that_has_not_closed_is_listed_with_the_stage_it_opened(tmp_path: Path) -> None:
-    inputs = a_project(tmp_path)
+def in_record(inputs: Inputs, name: str) -> None:
+    """A run that opened `record` and wrote no closing line, with the note a writing run leaves beside the lock."""
     an_events_file(
         inputs,
-        "other",
+        name,
         [
-            opened("other"),
-            {"event": "stage.start", "time": "2026-09-24T01:00:01Z", "seq": 1, "run": "other",
+            opened(name),
+            {"event": "stage.start", "time": "2026-09-24T01:00:01Z", "seq": 1, "run": name,
              "stage": "record", "index": 1, "count": 2},
         ],
     )  # fmt: skip
-    result = status(inputs, a_run(tmp_path))
+    inputs.workspace.owner_path.write_text(f"4242 {name}\n", encoding="utf-8")
+
+
+def test_a_run_that_holds_the_build_directory_is_listed_with_the_stage_it_opened(tmp_path: Path) -> None:
+    inputs = a_project(tmp_path)
+    in_record(inputs, "other")
+    with FileLock(inputs.workspace.lock_path):
+        result = status(inputs, a_run(tmp_path))
     assert [row.run for row in result.runs] == ["other"]
     assert result.runs[0].stage is Stage.RECORD
     assert result.runs[0].events_file == Path("build/events/other.jsonl")
+
+
+def test_a_run_that_was_killed_before_it_closed_is_not_listed(tmp_path: Path) -> None:
+    """A killed run writes no closing line and leaves its note, and the lock it held went with its process."""
+    inputs = a_project(tmp_path)
+    in_record(inputs, "killed")
+    assert status(inputs, a_run(tmp_path)).runs == ()
+
+
+def test_an_owner_note_that_is_not_text_names_no_run(tmp_path: Path) -> None:
+    """The note is a file in the build directory like any other, and a report never fails over one it cannot read."""
+    inputs = a_project(tmp_path)
+    in_record(inputs, "other")
+    inputs.workspace.owner_path.write_bytes(b"\xff\xfe 4242")
+    with FileLock(inputs.workspace.lock_path):
+        assert status(inputs, a_run(tmp_path)).runs == ()
+
+
+def test_a_killed_run_is_not_listed_beside_the_run_that_took_the_build_directory_after_it(tmp_path: Path) -> None:
+    inputs = a_project(tmp_path)
+    in_record(inputs, "killed")
+    in_record(inputs, "other")
+    with FileLock(inputs.workspace.lock_path):
+        result = status(inputs, a_run(tmp_path))
+    assert [row.run for row in result.runs] == ["other"]
 
 
 def test_a_run_that_has_closed_is_not_listed(tmp_path: Path) -> None:

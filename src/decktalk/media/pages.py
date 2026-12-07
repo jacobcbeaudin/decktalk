@@ -363,11 +363,23 @@ def write_frame(page: Page, out: Path, *, clear: bool = False) -> None:
         page.screenshot(path=str(out), omit_background=clear)
 
 
+UNANSWERED = "did not answer within"
+"""Truth: the words the probe's `within` refuses a call with once its deadline has passed."""
+
+
 def await_ready(page: Page, *, deadline_seconds: float = DEADLINE_SECONDS) -> None:
-    """Wait for the page's fonts and the runtime's own readiness, and carry on when it has neither."""
+    """Wait for the page's fonts and the runtime's own readiness, and carry on when the page has no probe to ask.
+
+    A page of DeckTalk's own, such as a slate, carries no probe, so the call fails at once and the
+    page is taken as ready. A page that has a probe and is still not ready at the deadline is
+    refused, because a frame taken then shows a fallback font or a scene that has not mounted, and
+    a still kept from it would be read back as good until one of its files changed.
+    """
     try:
         evaluate(page, READY_JS, deadline_seconds=deadline_seconds)
-    except ToolError:
+    except ToolError as unanswered:
+        if UNANSWERED in str(unanswered):
+            raise
         log.debug("the page did not answer __decktalkProbe.ready(), so it is taken as ready")
 
 

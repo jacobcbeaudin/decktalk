@@ -37,6 +37,7 @@ UNFINISHED_DIGEST = ""
 
 A digest is the head of a sha256 and is never empty, so a row marked this way is always read as one
 whose audio has still to be finished, and the parts beside it are still kept and never bought twice.
+A part still to buy is listed under it too, so the parts bought keep their places in the row.
 """
 
 
@@ -61,7 +62,9 @@ class SoundEntry(Model):
     file: ProjectPath = Field(description="The audio this request produced, project-relative.")
     seconds: float | None = Field(None, ge=0, description="How long that audio runs, or null when unmeasured.")
     parts: tuple[str, ...] = Field(
-        (), description="The digest of each music part, in the order they are joined, and empty for a single request."
+        (),
+        description="The digest of each music part, in the order they are joined, and empty for a single request. "
+        "A part still to buy is the empty string in the row of a piece that is not finished.",
     )
     request: str = Field(description="The request body as compact JSON with its keys sorted, so a reader sees it.")
 

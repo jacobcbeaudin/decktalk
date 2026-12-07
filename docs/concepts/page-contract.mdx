@@ -31,7 +31,7 @@ than a number.
 | `data-out` | The element leaves. | The exit `data-out-style` names, which is 0.2 seconds either way. |
 
 They play in that order: in, back, front, out. An exit declared at or before its own entrance never
-plays, which is [`PAGE_MOMENT_ORDER`](/reference/findings/PAGE_MOMENT_ORDER), and the order is read
+plays, which is [`PAGE_MOMENT_ORDER`](/reference/findings#PAGE_MOMENT_ORDER), and the order is read
 off the cues the slide declares rather than guessed.
 
 `data-back` and `data-front` are attention rather than reveal. Use them when one thing on the slide
@@ -71,45 +71,45 @@ admits.
 This is the whole contract. `Value` gives the closed word set where a row has one, and otherwise says
 what kind of value the row takes. A row that publishes a default may be written bare to take it, so
 `data-words` alone is `data-words="highlight"`. `Range` is the range the row admits, in seconds, and
-a value outside it or off its step earns [`PAGE_BAD_VALUE`](/reference/findings/PAGE_BAD_VALUE).
+a value outside it or off its step earns [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE).
 `Span` is the seconds of motion the row puts between its own cue and the next one, where `0` is a row
 that never moves a pixel and `from the page` is a span read off the page or off a closed word set.
 
 | Attribute | Subject | Value | Default | Range | Span | Code | Meaning |
 |---|---|---|---|---|---|---|---|
-| `data-in` | element, container | a local cue name |  |  | from the page | [`PAGE_MOMENT_UNKNOWN`](/reference/findings/PAGE_MOMENT_UNKNOWN) | The element arrives at this cue. |
+| `data-in` | element, container | a local cue name |  |  | from the page | [`PAGE_MOMENT_UNKNOWN`](/reference/findings#PAGE_MOMENT_UNKNOWN) | The element arrives at this cue. |
 | `data-describe` | element, slide | a description |  |  | 0 | none | The subject of the reveal, which the runtime gives a verb per moment. An empty description means decorative. |
-| `data-tex` | element | TeX source |  |  | 0 | [`PAGE_KATEX_ERROR`](/reference/findings/PAGE_KATEX_ERROR) | Typeset with KaTeX, with the element's own text as the readable fallback. |
-| `data-tex-display` | element | written bare |  |  | 0 | [`PAGE_KATEX_ERROR`](/reference/findings/PAGE_KATEX_ERROR) | Typeset the TeX as a display equation on its own line rather than inline. |
-| `data-in-style` | element, container | `rise`, `settle`, `fade`, `pop`, `draw`, `cut` | `rise` |  | from the page | [`PAGE_BAD_VALUE`](/reference/findings/PAGE_BAD_VALUE) | How the element arrives. Each word declares its own span. |
-| `data-back` | element, container | a local cue name |  |  | 0.28 | [`PAGE_MOMENT_UNKNOWN`](/reference/findings/PAGE_MOMENT_UNKNOWN) | The element steps back at this cue, dimmed but still readable. |
-| `data-front` | element, container | a local cue name |  |  | 0.2 | [`PAGE_MOMENT_UNKNOWN`](/reference/findings/PAGE_MOMENT_UNKNOWN) | The element returns to full strength at this cue. |
-| `data-out` | element, container | a local cue name |  |  | from the page | [`PAGE_MOMENT_ORDER`](/reference/findings/PAGE_MOMENT_ORDER) | The element leaves at this cue. |
-| `data-words` | element | `highlight`, `appear` | `highlight` |  | 0.12 | [`PAGE_WORDS_NOT_FOUND`](/reference/findings/PAGE_WORDS_NOT_FOUND) | The line is shown word by word on the voice, matched against the section's spoken words. |
-| `data-count` | element | `last`, `first` |  |  | 0.44 | [`PAGE_BAD_VALUE`](/reference/findings/PAGE_BAD_VALUE) | A number in the text counts up from zero when the element arrives. |
-| `data-class` | element, container | cue:class pairs |  |  | from the page | [`PAGE_CLASS_UNDESCRIBED`](/reference/findings/PAGE_CLASS_UNDESCRIBED) | Adds a class at a cue, written as cue:class pairs, for the page's own stylesheet. |
+| `data-tex` | element | TeX source |  |  | 0 | [`PAGE_KATEX_ERROR`](/reference/findings#PAGE_KATEX_ERROR) | Typeset with KaTeX, with the element's own text as the readable fallback. |
+| `data-tex-display` | element | written bare |  |  | 0 | [`PAGE_KATEX_ERROR`](/reference/findings#PAGE_KATEX_ERROR) | Typeset the TeX as a display equation on its own line rather than inline. |
+| `data-in-style` | element, container | `rise`, `settle`, `fade`, `pop`, `draw`, `cut` | `rise` |  | from the page | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How the element arrives. Each word declares its own span. |
+| `data-back` | element, container | a local cue name |  |  | 0.28 | [`PAGE_MOMENT_UNKNOWN`](/reference/findings#PAGE_MOMENT_UNKNOWN) | The element steps back at this cue, dimmed but still readable. |
+| `data-front` | element, container | a local cue name |  |  | 0.2 | [`PAGE_MOMENT_UNKNOWN`](/reference/findings#PAGE_MOMENT_UNKNOWN) | The element returns to full strength at this cue. |
+| `data-out` | element, container | a local cue name |  |  | from the page | [`PAGE_MOMENT_ORDER`](/reference/findings#PAGE_MOMENT_ORDER) | The element leaves at this cue. |
+| `data-words` | element | `highlight`, `appear` | `highlight` |  | 0.12 | [`PAGE_WORDS_NOT_FOUND`](/reference/findings#PAGE_WORDS_NOT_FOUND) | The line is shown word by word on the voice, matched against the section's spoken words. |
+| `data-count` | element | `last`, `first` |  |  | 0.44 | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | A number in the text counts up from zero when the element arrives. |
+| `data-class` | element, container | cue:class pairs |  |  | from the page | [`PAGE_CLASS_UNDESCRIBED`](/reference/findings#PAGE_CLASS_UNDESCRIBED) | Adds a class at a cue, written as cue:class pairs, for the page's own stylesheet. |
 | `data-describe-class` | element, container | cue:description pairs |  |  | 0 | none | What each class change means, as cue:description pairs separated by a vertical bar. |
-| `data-stagger` | container | seconds |  | 0.04 to 0.2 in steps of 0.04 | from the page | [`PAGE_STAGGER_OVERRUN`](/reference/findings/PAGE_STAGGER_OVERRUN) | The container's children arrive this far apart from one cue. |
-| `data-spotlight` | container | written bare |  |  | from the page | [`PAGE_SPOTLIGHT_EMPTY`](/reference/findings/PAGE_SPOTLIGHT_EMPTY) | Each cued child comes to the front as it arrives and the ones before it step back. |
-| `data-in-seconds` | element, container | seconds |  | 0.12 to 0.44 in steps of 0.04 | from the page | [`PAGE_BAD_VALUE`](/reference/findings/PAGE_BAD_VALUE) | How long the entrance plays, which governs the entrance alone and never the onset. |
-| `data-out-style` | element, container | `fade`, `fall` | `fade` |  | 0.2 | [`PAGE_BAD_VALUE`](/reference/findings/PAGE_BAD_VALUE) | How the element leaves. |
-| `data-swaps` | element | written bare |  |  | from the page | [`PAGE_SWAP_AMBIGUOUS`](/reference/findings/PAGE_SWAP_AMBIGUOUS) | The element takes the place of whatever leaves on its own arrival cue, in a held swap. |
+| `data-stagger` | container | seconds |  | 0.04 to 0.2 in steps of 0.04 | from the page | [`PAGE_STAGGER_OVERRUN`](/reference/findings#PAGE_STAGGER_OVERRUN) | The container's children arrive this far apart from one cue. |
+| `data-spotlight` | container | written bare |  |  | from the page | [`PAGE_SPOTLIGHT_EMPTY`](/reference/findings#PAGE_SPOTLIGHT_EMPTY) | Each cued child comes to the front as it arrives and the ones before it step back. |
+| `data-in-seconds` | element, container | seconds |  | 0.12 to 0.44 in steps of 0.04 | from the page | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How long the entrance plays, which governs the entrance alone and never the onset. |
+| `data-out-style` | element, container | `fade`, `fall` | `fade` |  | 0.2 | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How the element leaves. |
+| `data-swaps` | element | written bare |  |  | from the page | [`PAGE_SWAP_AMBIGUOUS`](/reference/findings#PAGE_SWAP_AMBIGUOUS) | The element takes the place of whatever leaves on its own arrival cue, in a held swap. |
 | `data-describe-out` | element | a description |  |  | 0 | none | Overrides the departure sentence when leaving means something of its own. |
-| `data-motion` | element | an `@keyframes` name |  |  | 0 | [`PAGE_MOTION_UNDECLARED`](/reference/findings/PAGE_MOTION_UNDECLARED) | The element moves through these `@keyframes` from one cue to another, masked from every reveal check and landing on its cues. |
-| `data-motion-from` | element | a local cue name |  |  | 0 | [`PAGE_MOTION_CUE_UNKNOWN`](/reference/findings/PAGE_MOTION_CUE_UNKNOWN) | The motion departs at this cue. |
-| `data-motion-to` | element | a local cue name |  |  | 0 | [`PAGE_MOTION_CUE_UNKNOWN`](/reference/findings/PAGE_MOTION_CUE_UNKNOWN) | The motion arrives at this cue, so its length is the two cues' seconds apart. |
-| `data-motion-ease` | element | `firm`, `glide`, `settle`, `spring` | `firm` |  | 0 | [`PAGE_BAD_VALUE`](/reference/findings/PAGE_BAD_VALUE) | How the motion moves. Settle and spring ease to rest, so their arrival cue must opt out of verify. |
-| `data-loop` | element | an `@keyframes` name |  |  | 0 | [`PAGE_MOTION_UNDECLARED`](/reference/findings/PAGE_MOTION_UNDECLARED) | The element turns through these `@keyframes` for as long as its slide is on screen, masked and never a landing. |
-| `data-loop-seconds` | element | seconds | `1` | 0.2 to 60 in steps of 0.04 | 0 | [`PAGE_BAD_VALUE`](/reference/findings/PAGE_BAD_VALUE) | How long one turn of the loop takes. |
-| `data-scene` | scene | an id |  |  | 0 | [`PAGE_SCENE_EMPTY`](/reference/findings/PAGE_SCENE_EMPTY) | Declares the scene a section names, on the wrapper that holds its slides. |
+| `data-motion` | element | an `@keyframes` name |  |  | 0 | [`PAGE_MOTION_UNDECLARED`](/reference/findings#PAGE_MOTION_UNDECLARED) | The element moves through these `@keyframes` from one cue to another, masked from every reveal check and landing on its cues. |
+| `data-motion-from` | element | a local cue name |  |  | 0 | [`PAGE_MOTION_CUE_UNKNOWN`](/reference/findings#PAGE_MOTION_CUE_UNKNOWN) | The motion departs at this cue. |
+| `data-motion-to` | element | a local cue name |  |  | 0 | [`PAGE_MOTION_CUE_UNKNOWN`](/reference/findings#PAGE_MOTION_CUE_UNKNOWN) | The motion arrives at this cue, so its length is the two cues' seconds apart. |
+| `data-motion-ease` | element | `firm`, `glide`, `settle`, `spring` | `firm` |  | 0 | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How the motion moves. Settle and spring ease to rest, so their arrival cue must opt out of verify. |
+| `data-loop` | element | an `@keyframes` name |  |  | 0 | [`PAGE_MOTION_UNDECLARED`](/reference/findings#PAGE_MOTION_UNDECLARED) | The element turns through these `@keyframes` for as long as its slide is on screen, masked and never a landing. |
+| `data-loop-seconds` | element | seconds | `1` | 0.2 to 60 in steps of 0.04 | 0 | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How long one turn of the loop takes. |
+| `data-scene` | scene | an id |  |  | 0 | [`PAGE_SCENE_EMPTY`](/reference/findings#PAGE_SCENE_EMPTY) | Declares the scene a section names, on the wrapper that holds its slides. |
 | `data-name` | scene | a description |  |  | 0 | none | The scene's name in the index and in the catalog. |
-| `data-slide` | slide | an id |  |  | 0 | [`PAGE_SLIDE_NO_ID`](/reference/findings/PAGE_SLIDE_NO_ID) | Declares a slide on a template. Its id qualifies every moment written inside it. |
+| `data-slide` | slide | an id |  |  | 0 | [`PAGE_SLIDE_NO_ID`](/reference/findings#PAGE_SLIDE_NO_ID) | Declares a slide on a template. Its id qualifies every moment written inside it. |
 | `data-preview-seconds` | slide | seconds | `8` | 1 to 60 in steps of 1 | 0 | none | How long the preview rests on this slide. No recording reads it. |
-| `data-owns` | slide | cue names |  |  | 0 | [`PAGE_CUE_UNKNOWN`](/reference/findings/PAGE_CUE_UNKNOWN) | Cue names only a handler serves, which no moment attribute mentions. |
-| `data-enter` | slide | `crossfade`, `cut` | `crossfade` |  | 0.24 | [`PAGE_BAD_VALUE`](/reference/findings/PAGE_BAD_VALUE) | How this slide replaces the one before it. |
+| `data-owns` | slide | cue names |  |  | 0 | [`PAGE_CUE_UNKNOWN`](/reference/findings#PAGE_CUE_UNKNOWN) | Cue names only a handler serves, which no moment attribute mentions. |
+| `data-enter` | slide | `crossfade`, `cut` | `crossfade` |  | 0.24 | [`PAGE_BAD_VALUE`](/reference/findings#PAGE_BAD_VALUE) | How this slide replaces the one before it. |
 
 A `data-` attribute that is not in this table is
-[`PAGE_ATTR_UNKNOWN`](/reference/findings/PAGE_ATTR_UNKNOWN), reported before a single pixel is
+[`PAGE_ATTR_UNKNOWN`](/reference/findings#PAGE_ATTR_UNKNOWN), reported before a single pixel is
 drawn, so a misspelling is a finding rather than an attribute nothing reads.
 
 `decktalk schema page` prints this same table as JSON, with each row's `on`, `kind`, `values`,
@@ -168,24 +168,24 @@ total = data-stagger * (children - 1) + the entrance
 
 A container with six children at `data-stagger="0.08"` and the default `rise` entrance totals
 `0.08 * 5 + 0.32`, which is 0.72 seconds. That is over the ceiling, so it earns
-[`PAGE_STAGGER_OVERRUN`](/reference/findings/PAGE_STAGGER_OVERRUN). Four children at the same step
+[`PAGE_STAGGER_OVERRUN`](/reference/findings#PAGE_STAGGER_OVERRUN). Four children at the same step
 total 0.56 seconds and still overrun. Four children at `0.04` with a `pop` entrance total 0.32
 seconds and are fine. A container that staggers no children at all earns
-[`PAGE_STAGGER_EMPTY`](/reference/findings/PAGE_STAGGER_EMPTY), and a `data-spotlight` container with no
-child that declares `data-in` earns [`PAGE_SPOTLIGHT_EMPTY`](/reference/findings/PAGE_SPOTLIGHT_EMPTY).
+[`PAGE_STAGGER_EMPTY`](/reference/findings#PAGE_STAGGER_EMPTY), and a `data-spotlight` container with no
+child that declares `data-in` earns [`PAGE_SPOTLIGHT_EMPTY`](/reference/findings#PAGE_SPOTLIGHT_EMPTY).
 
 `motion.scale` multiplies every declared span and every duration in the deck. A scale above 1 slows
 motion down, and each scaled span is clamped one frame under the ceiling rather than obeyed, so a
 project cannot change a setting until its own cues stop being measurable. A motion still playing at the
 frame the next cue is read from is
-[`PAGE_MOTION_OVERRUN`](/reference/findings/PAGE_MOTION_OVERRUN). A `data-class` change is the one
+[`PAGE_MOTION_OVERRUN`](/reference/findings#PAGE_MOTION_OVERRUN). A `data-class` change is the one
 span the contract cannot bound in advance, because its length belongs to your own stylesheet, so the
 runtime measures it off a laid-out element instead.
 
 Reduced motion has two switches, and neither is a flag. `motion.reduce` asks Chromium to report
 `prefers-reduced-motion` to the page, and `motion.scale` is published to the page as
 `--dt-motion-scale` on `:root`. A class change that still animates under a reduced render is
-[`PAGE_CLASS_NOT_REDUCED`](/reference/findings/PAGE_CLASS_NOT_REDUCED), against the stylesheet that
+[`PAGE_CLASS_NOT_REDUCED`](/reference/findings#PAGE_CLASS_NOT_REDUCED), against the stylesheet that
 owes the reduction.
 
 The frame reaches the page the same way. `[video] size` names the frame, `wide`, `square`, `vertical`
@@ -211,7 +211,7 @@ written in the markup, so a line voiced again times the motion again, as it time
 because it keeps a little speed into its last frame, so its arrival stops on a frame edge that
 verify can measure. `settle` and `spring` ease to rest, so an arrival on either is allowed only on a
 cue `cues.json` marks `"verify": false`, and anywhere else is
-[`MOTION_EASE_UNMEASURABLE`](/reference/findings/MOTION_EASE_UNMEASURABLE).
+[`MOTION_EASE_UNMEASURABLE`](/reference/findings#MOTION_EASE_UNMEASURABLE).
 
 Three more things on a page may move for longer than a moment, and each is declared too.
 
@@ -228,7 +228,7 @@ Three more things on a page may move for longer than a moment, and each is decla
 Verify reads a reveal as a rise in how much of the frame changed, and anything else moving at the
 same time rises with it, so an undeclared animation makes a cue read early or makes a control span
 dishonest. So anything that still moves 0.46 seconds after it starts, and is not inside a declared
-motion, loop or region, is [`PAGE_MOTION_UNDECLARED`](/reference/findings/PAGE_MOTION_UNDECLARED).
+motion, loop or region, is [`PAGE_MOTION_UNDECLARED`](/reference/findings#PAGE_MOTION_UNDECLARED).
 
 The rule is held in two places. The index page reads the computed style of every element of every
 slide, so `check` names a long or endless CSS animation the markup forgot before a frame is recorded.
@@ -239,11 +239,11 @@ A script can also change the picture in one step, with no animation at all, such
 that shows an element. Verify reads that as a reveal nobody cued, or a mask hides it. So the recorder
 watches what the page changes between two frames, outside every cue, frame hook and animation the
 runtime ran, and a change that sits inside no declared motion, loop or region and shows in the frame
-is [`PAGE_CHANGE_UNDECLARED`](/reference/findings/PAGE_CHANGE_UNDECLARED). Make the change in a cue's
+is [`PAGE_CHANGE_UNDECLARED`](/reference/findings#PAGE_CHANGE_UNDECLARED). Make the change in a cue's
 handler, draw it from a frame hook with a region, or declare it as a motion.
 
 A `<video>` or an `<audio>` element is refused outright as
-[`PAGE_REALTIME_MEDIA`](/reference/findings/PAGE_REALTIME_MEDIA), because it plays at its own rate
+[`PAGE_REALTIME_MEDIA`](/reference/findings#PAGE_REALTIME_MEDIA), because it plays at its own rate
 and not on the stepped clock. Footage plays in a clip section, and a picture another program draws
 plays in a render section.
 
@@ -283,7 +283,7 @@ rule:
 
 There is no prefix rule and no guessing, so a cue id may carry any characters an author likes. Two
 templates claiming one slide id would give every moment inside either of them two owners, which is
-[`PAGE_SLIDE_DOUBLED`](/reference/findings/PAGE_SLIDE_DOUBLED).
+[`PAGE_SLIDE_DOUBLED`](/reference/findings#PAGE_SLIDE_DOUBLED).
 
 In record mode, ownership decides when each slide mounts.
 
@@ -294,9 +294,9 @@ In record mode, ownership decides when each slide mounts.
   does, so the section's first frame shows it. An entrance starts on its cue's own frame and draws
   nothing there, and the section's start has no frame before it to begin on.
 - A slide that owns no cue in `?cues=` never mounts, which is
-  [`PAGE_SLIDE_UNUSED`](/reference/findings/PAGE_SLIDE_UNUSED).
+  [`PAGE_SLIDE_UNUSED`](/reference/findings#PAGE_SLIDE_UNUSED).
 - A cue that no slide of the playing scene owns, and that no handler serves, is
-  [`PAGE_NO_OWNER`](/reference/findings/PAGE_NO_OWNER).
+  [`PAGE_NO_OWNER`](/reference/findings#PAGE_NO_OWNER).
 - The last slide to mount stays until the recording ends.
 
 [Cue mismatches](/concepts/cues#cue-mismatches) lists what happens when `cues.json` and the page
@@ -314,10 +314,10 @@ this order.
 
 Each handler is given the slide element and a context object of `id`, `at`, `frozen` and `slideId`,
 so a handler finds its own elements with `slide.querySelector` and needs no global of its own. A
-handler that throws is [`PAGE_HANDLER_THREW`](/reference/findings/PAGE_HANDLER_THREW), or
-[`PAGE_SLIDE_HANDLER_THREW`](/reference/findings/PAGE_SLIDE_HANDLER_THREW) for a slide's own, and the
+handler that throws is [`PAGE_HANDLER_THREW`](/reference/findings#PAGE_HANDLER_THREW), or
+[`PAGE_SLIDE_HANDLER_THREW`](/reference/findings#PAGE_SLIDE_HANDLER_THREW) for a slide's own, and the
 rest of the cue still runs. A cue that draws nothing and runs nothing is
-[`PAGE_CUE_UNKNOWN`](/reference/findings/PAGE_CUE_UNKNOWN), because a name that drew nothing is
+[`PAGE_CUE_UNKNOWN`](/reference/findings#PAGE_CUE_UNKNOWN), because a name that drew nothing is
 almost always a name that drifted between the two files.
 
 ## Browser preview and recording
@@ -347,7 +347,7 @@ part of it. A declared file is reached only by the spelling `decktalk.toml` give
 that spells it with other capitals is refused on every platform alike. A declared directory is a
 place, so a file inside it is served however the page spells its name. Nothing is
 downloaded and no port is opened. A page that loads an asset from another origin is
-[`PAGE_CDN_ASSET`](/reference/findings/PAGE_CDN_ASSET), because the film would depend on a host the
+[`PAGE_CDN_ASSET`](/reference/findings#PAGE_CDN_ASSET), because the film would depend on a host the
 project does not own.
 
 To open a page in your own browser the same way, run `decktalk serve` and follow the URL it prints.
@@ -414,7 +414,7 @@ effect: the runtime carries nothing across a cut, and a scene always starts on i
 
 `verify` compares the last frame of the outgoing section with the first frame of the incoming one,
 both taken outside any dip, and a changed share over `verify.cut_change_max_percent` is
-[`CUT_POP`](/reference/findings/CUT_POP). `check` makes the same comparison from two frozen states
+[`CUT_POP`](/reference/findings#CUT_POP). `check` makes the same comparison from two frozen states
 before anything is recorded.
 
 To make a scene open on the previous scene's last picture, rebuild that picture as the new scene's

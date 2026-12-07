@@ -189,33 +189,52 @@ def silent_takes(inputs: Inputs, index: Takes, made: Collection[TurnKey]) -> lis
     return found
 
 
-def cut_words(inputs: Inputs, index: Takes, made: Collection[TurnKey]) -> list[Finding]:
-    """A `TAKE_WORD_CUT` finding for every turn this run made whose take places a word after its sound ends.
+WORD_PAST_SOUND_SECONDS = 0.05
+"""Calibration: how far past its take's sound end a word may run before the cut is said to clip it.
 
-    The join cuts each take at its sound end, so a word its provider or its aligner placed there is
-    never heard, and its words play it with no length at the sound end. Such a word says the sound end
-    was measured early, on speech quieter than `[narration] sound_end_noise_dbfs`. Words DeckTalk
-    estimated are spread over the take's sound, so a take that plays them is never judged, and a take
-    with no sound at all is `silent_takes`' to judge.
+A provider and an aligner both round a word's end, and the last word of a take often ends a few
+hundredths of a second into its trailing silence, so a shorter overrun says nothing was lost.
+"""
+
+
+def cut_words(inputs: Inputs, index: Takes) -> list[Finding]:
+    """A `TAKE_WORD_CUT` finding for every voiced turn whose take's sound ends before its words do.
+
+    The join cuts each take at its sound end. A word its provider or its aligner placed at or past
+    it is never heard, and its words play it with no length at the sound end. A word that starts
+    before it and runs more than `WORD_PAST_SOUND_SECONDS` past it loses its end. Either says the
+    sound end was measured early, on speech quieter than `[narration] sound_end_noise_dbfs`. The
+    words are read as they were timed, before any reader cuts them at the sound end. A kept take is
+    judged like one this run made, because the cut is made on every join. Words DeckTalk estimated
+    are spread over the take's sound, so a take that plays them is never judged, and a take with no
+    sound at all is `silent_takes`' to judge.
     """
     several = Counter(row.section for row in index.sections)
     found: list[Finding] = []
     for row in index.sections:
         end = row.sound_seconds
-        if row.turn_key not in made or not row.voiced or row.timed_by is TimedBy.ESTIMATED or end <= 0:
+        if not row.voiced or row.timed_by is TimedBy.ESTIMATED or end <= 0:
             continue
-        lost = [word.word for word in inputs.take_words_of(row).words if word.start >= end]
-        if not lost:
+        timed = inputs.timed_words_of(row).words
+        lost = [word.word for word in timed if word.start >= end]
+        clipped = [word for word in timed if word.start < end and word.end - end > WORD_PAST_SOUND_SECONDS]
+        if not lost and not clipped:
             continue
         number = row.section
         take = take_label(number, row.turn, several=several[number] > 1)
-        said = ", ".join(f'"{word}"' for word in lost)
+        said = []
+        if lost:
+            named = ", ".join(f'"{word}"' for word in lost)
+            said.append(f"places {named} after its sound ends at {end:g} s, where the narration cuts the take, so "
+                        f"{'it is' if len(lost) == 1 else 'they are'} never heard")  # fmt: skip
+        for word in clipped:
+            said.append(f'runs "{word.word}" {word.end - end:.2f} s past its sound end at {end:g} s, where the '
+                        "narration cuts the take, so the end of the word is never heard")  # fmt: skip
         found.append(
             judge(
                 Code.TAKE_WORD_CUT,
-                f"{take} places {said} after its sound ends at {end:g} s, where the narration cuts the take, so "
-                f"{'it is' if len(lost) == 1 else 'they are'} never heard. Lower [narration] sound_end_noise_dbfs, "
-                f"then run decktalk narrate --section {number}.",
+                f"{take} {', and '.join(said)}. Lower [narration] sound_end_noise_dbfs, then run decktalk narrate "
+                f"--section {number}.",
                 Location(where=f"section {number}", file=inputs.relative(inputs.script_path), section=number),
                 stage=Stage.NARRATE,
             )
@@ -288,25 +307,27 @@ def join_takes(inputs: Inputs, takes: Takes) -> Path:
     The index is the one order the narration plays in, so the join reads its rows rather than the
     script, and the two can never disagree about which take follows which. Each take follows its
     row's lead of silence, plays to its sound end and is cut there, and is followed by its tail or its
-    gap, so the track is exactly the arithmetic `Takes` does over the rows.
+    gap, so the track is exactly the arithmetic `Takes` does over the rows. The track is encoded to a
+    draft and moved into place whole, so a join stopped while it encodes leaves no track rather than
+    a short one a later stage would mix.
     """
     cfg = inputs.settings.narration
     narration = inputs.workspace.narration_path
-    narration.parent.mkdir(parents=True, exist_ok=True)
-    audio.concat_audio(
-        [
-            audio.Placement(
-                inputs.take_places.find(row.digest).audio,
-                lead=row.lead_seconds,
-                play=row.sound_seconds,
-                tail=row.tail_seconds,
-            )
-            for row in takes.sections
-        ],
-        narration,
-        bitrate=cfg.mp3_bitrate,
-        sample_rate=inputs.settings.audio.sample_rate,
-    )
+    with drafted(narration) as draft:
+        audio.concat_audio(
+            [
+                audio.Placement(
+                    inputs.take_places.find(row.digest).audio,
+                    lead=row.lead_seconds,
+                    play=row.sound_seconds,
+                    tail=row.tail_seconds,
+                )
+                for row in takes.sections
+            ],
+            draft,
+            bitrate=cfg.mp3_bitrate,
+            sample_rate=inputs.settings.audio.sample_rate,
+        )
     return narration
 
 

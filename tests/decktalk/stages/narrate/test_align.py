@@ -26,6 +26,7 @@ from decktalk.events import RunLog, StageProgress, TakeCharged
 from decktalk.findings import Code
 from decktalk.inputs import Inputs
 from decktalk.inputs.script import spoken_words
+from decktalk.media import audio
 from decktalk.media.audio import PCM_BYTES_PER_SAMPLE
 from decktalk.pipeline import Stage
 from decktalk.results import NarrateResult, Word
@@ -489,7 +490,7 @@ def test_a_paid_take_with_no_word_times_is_aligned_and_charged_once(
 
 def test_the_whole_path_through_the_local_server(
     tmp_path: Path, voice_server: VoiceServer, voices: dict[str, SpeechFactory], aligners: Aligners,
-    make_run: Callable[..., Watched], fake_ffmpeg: FakeFfmpeg,
+    make_run: Callable[..., Watched], fake_ffmpeg: FakeFfmpeg, monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
     """The real voice and the real aligner, against the fake decktalk-voice, then `cue` on the words it timed."""
     voice_server.speech_words = False
@@ -502,8 +503,10 @@ def test_the_whole_path_through_the_local_server(
     seconds = 2
     rate = inputs.settings.audio.sample_rate
     fake_ffmpeg.raw_bytes = bytes(PCM_BYTES_PER_SAMPLE * rate * seconds)
+    # The fake encoder writes no sound, so each take is said to sound for as long as its words run.
+    monkeypatch.setattr(audio, "sound_end", lambda _path, **_levels: float(seconds))
     result = narrate(inputs, make_run(inputs).run)
-    assert result.ok and unaligned(result) == []
+    assert result.ok and result.findings == () and unaligned(result) == []
     assert voice_server.models_calls == 1 and voice_server.align_calls == 3
     index = rows(inputs)
     assert {(row.timed_by, row.model_digest) for row in index.values()} == {(TimedBy.ALIGNED, SERVED)}

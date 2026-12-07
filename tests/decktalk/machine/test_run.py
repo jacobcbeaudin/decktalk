@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -140,15 +142,50 @@ def test_a_machine_run_holds_no_project_so_it_writes_no_file(tmp_path: Path) -> 
     assert isinstance(seen[0], RunStart) and seen[0].events_file is None
 
 
+CLOSED = '{"event":"run.start"}\n{"event":"run.done"}\n'
+"""An events file whose run closed, as far as a prune reads it."""
+
+
 def test_the_oldest_event_files_are_pruned_before_a_new_run_opens(tmp_path: Path) -> None:
     here = a_machine(tmp_path)
     events = tmp_path / "build" / "events"
     events.mkdir(parents=True)
     for name in ("a", "b", "c"):
-        (events / f"{name}.jsonl").write_text("{}\n", encoding="utf-8")
+        (events / f"{name}.jsonl").write_text(CLOSED, encoding="utf-8")
     with here._run(root=tmp_path, events_dir=events, keep_runs=1):
         pass
     assert len(list(events.glob("*.jsonl"))) == 2  # the one kept, and this run's own
+
+
+def test_the_events_file_of_a_run_that_is_still_open_outlives_any_number_of_newer_runs(tmp_path: Path) -> None:
+    """A build in a quiet stretch writes no line, and every poll of `status` beside it opens a run that prunes."""
+    here = a_machine(tmp_path)
+    events = tmp_path / "build" / "events"
+    with here._run(id="the-build", root=tmp_path, events_dir=events, keep_runs=1):
+        mine = events / "the-build.jsonl"
+        an_hour_ago = time.time() - 60 * 60
+        os.utime(mine, (an_hour_ago, an_hour_ago))
+        started = mine.read_text(encoding="utf-8")
+        for _ in range(3):
+            with here._run(root=tmp_path, events_dir=events, keep_runs=1):
+                pass
+        assert mine.read_text(encoding="utf-8") == started
+    assert len(list(events.glob("*.jsonl"))) == 3  # the build's, the one kept, and the newest
+
+
+def test_an_unfinished_events_file_nothing_has_written_to_for_a_day_is_pruned(tmp_path: Path) -> None:
+    """A run that was killed never closes its file, and one such file per kill would never stop growing."""
+    here = a_machine(tmp_path)
+    events = tmp_path / "build" / "events"
+    events.mkdir(parents=True)
+    (events / "kept.jsonl").write_text(CLOSED, encoding="utf-8")
+    killed = events / "killed.jsonl"
+    killed.write_text('{"event":"run.start"}\n', encoding="utf-8")
+    long_ago = time.time() - 2 * 24 * 60 * 60
+    os.utime(killed, (long_ago, long_ago))
+    with here._run(root=tmp_path, events_dir=events, keep_runs=1):
+        pass
+    assert not killed.exists() and (events / "kept.jsonl").exists()
 
 
 def test_a_stage_opens_and_closes_on_the_stream(tmp_path: Path) -> None:

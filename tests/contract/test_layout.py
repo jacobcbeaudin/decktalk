@@ -58,7 +58,6 @@ ALLOW = {
     "contract/test_env_ignore.py": "`.gitignore` and the wheel's exclude list, judged with git itself.",
     "contract/test_frame_size.py": "`[video] size`, read by every picture a run makes and by the starter's page.",
     "contract/test_imports.py": "The layer rank of every module in `src/decktalk`.",
-    "contract/test_installer.py": "`install.sh`, the one-line installer.",
     "contract/test_layout.py": "This mirror rule, which belongs to the suite rather than to a module.",
     "contract/test_numbers.py": "`tests/contract/numbers-baseline.json`, every number written outside settings.",
     "contract/test_promise.py": "`docs/reference/stability.mdx`, what DeckTalk promises a caller.",

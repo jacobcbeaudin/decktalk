@@ -12,34 +12,28 @@ DeckTalk runs on Linux, macOS and Windows, and records with headless Chromium on
 
 | Platform | How to install | Notes |
 |---|---|---|
-| macOS | `curl -LsSf https://decktalk.ai/install.sh \| sh` | The installer brings Pixi, and Pixi brings DeckTalk its own Python. |
-| Linux with glibc | `curl -LsSf https://decktalk.ai/install.sh \| sh` | `decktalk install` also adds Chromium's system libraries, which is the one step that asks for a password. |
-| Windows | Pixi's PowerShell installer and DeckTalk's channel, below | The one-line installer stops on Windows, because it is a POSIX shell script, so Pixi's own PowerShell installer comes first. |
-| Linux with musl | Unsupported | conda-forge, which builds DeckTalk's Python, Node and Playwright, publishes no musl builds, so nothing it installs can start. |
+| macOS | `uv tool install decktalk` | |
+| Linux with glibc | `uv tool install decktalk` | `decktalk install` also adds Chromium's system libraries, which is the one step that asks for a password. |
+| Windows | `uv tool install decktalk` | |
+| Linux with musl | Unsupported | Playwright publishes no wheel for musl, so the install finds nothing to fetch. |
 
-{/* install-docs:other-ways:start */}
-With Pixi already on the machine, `pixi global install -c https://prefix.dev/jcbcodes/decktalk -c conda-forge decktalk` is the whole install, on Windows too. The one-line installer stops on Windows, because it is a POSIX shell script, so in PowerShell `powershell -ExecutionPolicy ByPass -c "irm -useb https://pixi.sh/install.ps1 | iex; pixi global install -c https://prefix.dev/jcbcodes/decktalk -c conda-forge decktalk"` installs Pixi with its own installer and then runs that line. `uv tool install decktalk==0.6.0` installs the newest release from PyPI on every platform.
-{/* install-docs:other-ways:end */}
+`pipx install decktalk` and `pip install decktalk` install the same package from PyPI on a machine
+that has Python 3.12 or later.
 
-On a musl system such as Alpine the installer stops before it installs anything and says why, rather
-than leaving a page of loader errors to read. Build in a container from a Debian-based image, such
-as `debian`, `ubuntu` or `python:3.13-slim`, and never from `python:3.13-alpine`. Debian is also
-where Chromium's system libraries can be installed, because Playwright installs them with `apt-get`.
+Alpine is a musl system. Build in a container from a Debian-based image, such as `debian`, `ubuntu`
+or `python:3.13-slim`, and never from `python:3.13-alpine`. Debian is also where Chromium's system
+libraries can be installed, because Playwright installs them with `apt-get`.
 
 ## Python
 
 DeckTalk needs Python 3.12 or later.
 
-The one-line installer never asks you to supply one. It installs Pixi if the machine has none and
-then runs `pixi global install decktalk`, and Pixi gives DeckTalk an environment of its own in
-`~/.pixi/envs/decktalk`, with the newest Python conda-forge builds that DeckTalk admits. Pixi keeps
-the packages it downloaded in its cache, which `pixi clean cache` removes. `uv tool install decktalk`
-fetches a Python of its own too.
+`uv tool install decktalk` fetches one if the machine has none that fits, and gives DeckTalk an
+environment of its own. pipx and pip use the Python they run under.
 
-Seven packages come with DeckTalk: blake3, filelock, Playwright, Pydantic, Rich, tomlkit and Typer. From PyPI,
-Playwright ships its own browser driver. From conda-forge, the driver is a package of its own, which
-brings Node into DeckTalk's environment, and DeckTalk's package holds the two to one minor. You
-install no Node yourself either way. KaTeX is not a dependency at all: the pinned release
+Seven packages come with DeckTalk: blake3, filelock, Playwright, Pydantic, Rich, tomlkit and Typer.
+Playwright ships its own browser driver, so you install no Node yourself. KaTeX is not a dependency
+at all: the pinned release
 ships inside the wheel, and DeckTalk serves it at `/__decktalk/katex/` on the page's own origin, so a
 project typesets its equations with no network and no content delivery network.
 
@@ -144,7 +138,7 @@ is one setting, and none of them changes the project.
 
 | What the machine blocks | What to set |
 |---|---|
-| The package index | Point Pixi at a mirror of the two conda channels with its `mirrors` setting, or point uv or pip at your PyPI mirror, the way you already do. |
+| The package index | Point uv, pipx or pip at your PyPI mirror, the way you already do. |
 | The Chromium download host | `PLAYWRIGHT_DOWNLOAD_HOST`, as Playwright documents it. |
 | The ffmpeg download | `[tools] ffmpeg` and `[tools] ffprobe`, naming two executables from one build. They override every other source, so nothing downloads a build. |
 | A write to the per-user cache | `[tools] cache_dir`, which moves Chromium and ffmpeg together. |
@@ -308,7 +302,7 @@ decktalk check --json
 - `sections` are the sections the price covers, in script order.
 - `characters` is what would be sent, and `seconds` is how long the takes are expected to run.
 - `billing` is how the provider declares it bills: `per_character`, `per_second`, `free`, or
-  `undeclared` for a voice or a sound provider a host registered itself. A build's total is `mixed`
+  `undeclared` for a voice a host registered itself. A build's total is `mixed`
   when it adds characters of speech to seconds of sound, and then carries both rates.
 - `dollars` is the characters or the seconds the bill counts, at the stated rate, rounded up to the cent.
 - `ceiling_dollars` is the most the run can reach, rounded up to the cent for each stage.
@@ -363,7 +357,7 @@ priced at is still refused, and the refusal says that what the run bought before
 ```text
 error[APPROVAL]: This run costs $0.15 for 476 characters at $0.30 per 1,000 characters. The most it can cost, $0.15, is over the $0.05 ceiling --max-cost set.
   hint: Raise the ceiling to --max-cost 0.15, or narrow the run with --section.
-  docs: https://docs.decktalk.ai/reference/errors/APPROVAL
+  docs: https://docs.decktalk.ai/reference/errors#APPROVAL
 ```
 
 `--max-cost` also refuses while the price is still the default, before it compares anything.
@@ -372,12 +366,12 @@ error[APPROVAL]: This run costs $0.15 for 476 characters at $0.30 per 1,000 char
 ```text
 error[APPROVAL]: --max-cost was given and nothing states the rate this run buys at, so the cap would guard a made-up price.
   hint: Set elevenlabs.dollars_per_1000_characters to what your plan charges, then run it again.
-  docs: https://docs.decktalk.ai/reference/errors/APPROVAL
+  docs: https://docs.decktalk.ai/reference/errors#APPROVAL
 ```
 
 A default is an assumption rather than what your plan charges, and a cap worked out from an
 assumption would let a run through at a price nobody stated. State the rate and the cap means
-something. [Error codes](/reference/errors/APPROVAL) covers every refusal of this kind.
+something. [Error codes](/reference/errors#APPROVAL) covers every refusal of this kind.
 
 ### ElevenLabs plans
 

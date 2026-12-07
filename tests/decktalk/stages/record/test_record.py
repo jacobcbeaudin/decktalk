@@ -9,6 +9,7 @@ again rather than assembling a picture nobody judged.
 
 from __future__ import annotations
 
+import json
 import threading
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -17,17 +18,19 @@ from typing import Any
 
 import pytest
 
-from decktalk.artifacts import RecordingLog
+from decktalk.artifacts import CueTimes, RecordingLog
+from decktalk.artifacts.cue_times import resolved_from
 from decktalk.errors import InputError, NotBuiltError, ToolError
 from decktalk.events import Event, Level, RunLog, SectionDone, StageProgress
 from decktalk.findings import Code
-from decktalk.inputs import Inputs, programs
+from decktalk.inputs import Inputs, PageSection, programs
 from decktalk.media import audio, browser, ffmpeg, frames, stepping
 from decktalk.media.pagereport import PageReport, Recording
 from decktalk.page import Q
 from decktalk.pipeline import Outcome
-from decktalk.results import Word
+from decktalk.results import CueTime, SectionCues, Word
 from decktalk.settings import PROJECT_FILE, Settings
+from decktalk.stages import page_seconds
 from decktalk.stages.cue import cue
 from decktalk.stages.narrate import narrate
 from decktalk.stages.record import LogSink, plan, pool, record, stale_recording
@@ -54,10 +57,13 @@ scene = "2"
 """
 
 SPAN_SECONDS = 4.0
-"""How long each section of the test project speaks for, which is what the recorder asks the page for."""
+"""How long each section of the test project speaks for."""
 
 FPS = Settings().video.fps
 """The rate the fake recorder writes at, which is the rate a project records at by default."""
+
+SPARE_SECONDS = 1 / FPS
+"""The one frame a section is recorded past its own span, which the film may play when its start rounds down."""
 
 BRIGHT_LUMA = 200.0
 """A luma bright enough that no frame of a test recording reads as black."""
@@ -204,7 +210,7 @@ def test_the_finished_log_carries_the_frames_and_the_judgements(tmp_path: Path) 
     assert log is not None
     assert log.section == 1
     assert log.checks is not None
-    assert log.checks.wanted_seconds == pytest.approx(SPAN_SECONDS)
+    assert log.checks.wanted_seconds == pytest.approx(SPAN_SECONDS + SPARE_SECONDS)
 
 
 def test_a_run_stopped_before_it_measured_leaves_a_log_the_next_run_records_again(
@@ -488,10 +494,10 @@ def test_a_section_split_across_recorders_is_recorded_in_chunks_and_joined_in_fr
     inputs = a_project(tmp_path, machine=CHUNKED)
     lines: list[Event] = []
     result = record(inputs, a_run(inputs.root, lines=lines))
-    frames = stepping.frame_count(SPAN_SECONDS, FPS)
+    frames = stepping.frame_count(SPAN_SECONDS + SPARE_SECONDS, FPS)
     assert [row.section for row in result.sections] == [1, 2]
     assert [sorted((one.start, one.stop) for one in pieces) for pieces in driven.joined] == [
-        [(0, 25), (25, 50), (50, 75), (75, frames)]
+        [(0, 25), (25, 50), (50, 76), (76, frames)]
     ] * 2
     for number in (1, 2):
         paired = [type(line).__name__ for line in lines if getattr(line, "section", None) == number]
@@ -500,7 +506,7 @@ def test_a_section_split_across_recorders_is_recorded_in_chunks_and_joined_in_fr
         assert done[0].outcome is Outcome.RAN
     log = RecordingLog.read(inputs.workspace.recording_log("01"))
     assert log is not None and log.checks is not None
-    assert log.recording.pieces == (0, 25, 50, 75)
+    assert log.recording.pieces == (0, 25, 50, 76)
     assert log.checks.duration_seconds == pytest.approx(frames / FPS)
     assert list(inputs.workspace.recording("01").parent.glob(".*")) == []
 
@@ -538,7 +544,7 @@ def test_a_dialogue_section_is_recorded_for_its_whole_span(tmp_path: Path) -> No
     write_takes(inputs, *turns)
     loaded = Inputs.load(tmp_path, environ={})
     jobs = plan(loaded, a_run(tmp_path), None)
-    assert [job.seconds for job in jobs] == [round(2 * SPAN_SECONDS + 1.0, 3), SPAN_SECONDS]
+    assert [job.seconds for job in jobs] == [2 * SPAN_SECONDS + 1.0 + SPARE_SECONDS, SPAN_SECONDS + SPARE_SECONDS]
 
 
 def test_a_held_section_is_recorded_through_its_hold(tmp_path: Path) -> None:
@@ -548,20 +554,105 @@ def test_a_held_section_is_recorded_through_its_hold(tmp_path: Path) -> None:
     write_takes(inputs, *(a_take(section, seconds=SPAN_SECONDS, voiced=False) for section in (1, 2)))
     loaded = Inputs.load(tmp_path, environ={})
     jobs = plan(loaded, a_run(tmp_path), None)
-    assert [job.seconds for job in jobs] == [SPAN_SECONDS + 2.0, SPAN_SECONDS]
+    assert [job.seconds for job in jobs] == [SPAN_SECONDS + 2.0 + SPARE_SECONDS, SPAN_SECONDS + SPARE_SECONDS]
 
 
-def test_a_page_section_is_recorded_for_exactly_the_frames_the_film_cuts_from_it(tmp_path: Path) -> None:
-    """Each section runs whole frames between rounded boundaries, so a recording that long needs no margin and no pad.
+def test_a_section_is_recorded_for_every_frame_the_film_can_cut_from_it(tmp_path: Path) -> None:
+    """The film cuts a section between two rounded boundaries, which can be a frame more than its own span holds.
 
-    Two spans of 1.02 s at 25 fps round to boundaries at frames 26 and 51, so the second section plays
-    25 frames although its own span rounds to 26.
+    Two spans of 1.02 s at 25 fps are 25.5 frames each. The film plays 26 frames of the first and 25
+    of the second, and would play 26 of the second if the first ran 1.04 s, so both are recorded for 27.
+    """
+    inputs = load_project(tmp_path, TOML, page=TWO_SCENE_PAGE)
+    takes = write_takes(inputs, *(a_take(section, seconds=1.02, voiced=False) for section in (1, 2)))
+    loaded = Inputs.load(tmp_path, environ={})
+    assert loaded.settings.video.fps == 25
+    jobs = plan(loaded, a_run(tmp_path), None)
+    assert [job.seconds for job in jobs] == [1.08, 1.08]
+    assert [page_seconds(takes, job.section, 25) for job in jobs] == [1.04, 1.0]
+
+
+def test_an_earlier_section_that_runs_a_little_longer_records_no_later_section_again(
+    tmp_path: Path, driven: Driven
+) -> None:
+    """A section's place in the narration moved its length by a frame, so one edit recorded a third of the film again.
+
+    Section one growing from 1.02 s to 1.04 s leaves section two's start on frame 26 and moves its
+    end from frame 51 to frame 52, so the film plays one more frame of a section nobody touched.
     """
     inputs = load_project(tmp_path, TOML, page=TWO_SCENE_PAGE)
     write_takes(inputs, *(a_take(section, seconds=1.02, voiced=False) for section in (1, 2)))
-    loaded = Inputs.load(tmp_path, environ={})
-    assert loaded.settings.video.fps == 25
-    assert [job.seconds for job in plan(loaded, a_run(tmp_path), None)] == [1.04, 1.0]
+    record(Inputs.load(tmp_path, environ={}), a_run(tmp_path))
+    before = write_takes(inputs, a_take(1, seconds=1.02, voiced=False), a_take(2, seconds=1.02, voiced=False))
+    after = write_takes(inputs, a_take(1, seconds=1.04, voiced=False), a_take(2, seconds=1.02, voiced=False))
+    two = inputs.document.section(2)
+    assert isinstance(two, PageSection)
+    assert page_seconds(before, two, FPS) != page_seconds(after, two, FPS)
+    driven.urls.clear()
+    again = record(Inputs.load(tmp_path, environ={}), a_run(tmp_path))
+    assert [row.kept for row in again.sections if row.section == 2] == [True]
+    assert not any(Q.SCENE.value + "=2" in url for url in driven.urls)
+
+
+def test_a_page_saved_while_its_section_is_recorded_is_recorded_again_on_the_next_run(
+    tmp_path: Path, driven: Driven, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The log held the digest of the page as saved, so the next run kept a picture of the page before the save."""
+    inputs = a_project(tmp_path)
+    page = tmp_path / "deck" / "index.html"
+
+    def saved_meanwhile(*args: Any, **kwargs: Any) -> stepping.Piece:
+        piece = driven.record_piece(*args, **kwargs)
+        page.write_text(TWO_SCENE_PAGE.replace("one</p>", "one more</p>"), encoding="utf-8")
+        return piece
+
+    monkeypatch.setattr(stepping, "record_piece", saved_meanwhile)
+    record(inputs, a_run(inputs.root), only=[1])
+    monkeypatch.setattr(stepping, "record_piece", driven.record_piece)
+    again = record(Inputs.load(tmp_path, environ={}), a_run(inputs.root))
+    assert [row.kept for row in again.sections if row.section == 1] == [False]
+
+
+def resolved(inputs: Inputs, seconds: float) -> None:
+    """Write the cue times `cue` would, with section two's one cue at `seconds`."""
+    rows = [(1, "1.1:open", 1.0), (2, "2.1:open", seconds)]
+    CueTimes(
+        sections=tuple(
+            SectionCues(
+                section=number,
+                key=f"{number:02d}",
+                estimated=False,
+                cues=(CueTime(id=name, phrase="x", seconds=at, nudge_seconds=0.0),),
+            )
+            for number, name, at in rows
+        )
+    ).write(inputs.workspace.cue_times_path)
+
+
+def test_a_cue_that_moved_records_its_own_section_again_and_no_other(tmp_path: Path, driven: Driven) -> None:
+    """The page fires a reveal at its cue's second, so a recording kept after the cue moved shows it at the old one."""
+    inputs = a_project(tmp_path)
+    resolved(inputs, 2.0)
+    record(Inputs.load(tmp_path, environ={}), a_run(inputs.root))
+    resolved(inputs, 2.25)
+    driven.urls.clear()
+    again = record(Inputs.load(tmp_path, environ={}), a_run(inputs.root))
+    assert [row.kept for row in again.sections] == [True, False]
+    assert [Q.SCENE.value + "=2" in url for url in driven.urls] == [True]
+
+
+def test_what_a_killed_run_left_of_a_section_s_chunks_is_deleted_when_it_is_recorded_again(
+    tmp_path: Path, driven: Driven
+) -> None:
+    """A chunk is drafted under its piece's name with a second dot in front, which the piece pattern alone missed."""
+    inputs = a_project(tmp_path)
+    recordings = inputs.workspace.recording("01").parent
+    recordings.mkdir(parents=True)
+    for left in (".01.piece7.mp4", "..01.piece120.part.mp4"):
+        (recordings / left).write_bytes(b"left by a run that was killed")
+    record(inputs, a_run(inputs.root))
+    assert driven.joined
+    assert list(recordings.glob(".*")) == []
 
 
 # ---- one turn edited in a two-section deck that shares one page ---------------------------------
@@ -811,3 +902,58 @@ def test_a_fresh_project_starts_none_of_its_programs_and_names_the_key_that_allo
         record(inputs, a_run(inputs.root))
     assert "section 3's render_command" in str(refused.value)
     assert not marker.exists()
+
+
+CUED = {"sections": {"2": {"cues": [{"id": "2.1:open", "phrase": "x"}]}}}
+"""A cue file that asks for the one cue `resolved` places in section two."""
+
+
+def stamped(inputs: Inputs) -> None:
+    """Mark the cue times on disk as resolved from the words and the rows the project has now."""
+    times = CueTimes.read(inputs.workspace.cue_times_path)
+    assert times is not None
+    stamps = {block.number: resolved_from(inputs.words(block.number).words, block.cues) for block in inputs.cues()}
+    times.model_copy(update={"resolved_from": stamps}).write(inputs.workspace.cue_times_path)
+
+
+def test_cue_times_resolved_from_other_words_are_refused_before_anything_is_recorded(
+    tmp_path: Path, driven: Driven
+) -> None:
+    """A section voiced again with no `cue` run after it would be recorded at the seconds of the take before."""
+    inputs = a_project(tmp_path)
+    (tmp_path / "cues.json").write_text(json.dumps(CUED), encoding="utf-8")
+    resolved(inputs, 2.0)
+    with pytest.raises(NotBuiltError) as refused:
+        record(Inputs.load(tmp_path, environ={}), a_run(inputs.root))
+    assert "section 2" in str(refused.value) and "decktalk cue" in (refused.value.hint or "")
+    assert driven.urls == []
+    stamped(inputs)
+    assert [row.section for row in record(Inputs.load(tmp_path, environ={}), a_run(inputs.root)).sections] == [1, 2]
+
+
+@pytest.mark.usefixtures("driven")
+def test_a_recording_made_from_cue_times_the_words_have_left_behind_is_stale(tmp_path: Path) -> None:
+    inputs = a_project(tmp_path)
+    (tmp_path / "cues.json").write_text(json.dumps(CUED), encoding="utf-8")
+    resolved(inputs, 2.0)
+    stamped(inputs)
+    record(Inputs.load(tmp_path, environ={}), a_run(inputs.root))
+    one, two = inputs.document.recorded_sections
+    assert stale_recording(Inputs.load(tmp_path, environ={}), two) is None
+    # The cue times keep the stamp of the row they were resolved from, and the row now asks for another phrase.
+    moved = {"sections": {"2": {"cues": [{"id": "2.1:open", "phrase": "y"}]}}}
+    (tmp_path / "cues.json").write_text(json.dumps(moved), encoding="utf-8")
+    again = Inputs.load(tmp_path, environ={})
+    assert stale_recording(again, one) is None
+    assert stale_recording(again, two) == ("Section 2 has cue times resolved before its words or its cues last changed")
+
+
+def test_a_section_with_no_take_never_refuses_the_sections_that_have_one(tmp_path: Path, driven: Driven) -> None:
+    """Section two has a cue and no take, so its seconds are stale, and the run skips it whatever they say."""
+    inputs = a_project(tmp_path, takes=False)
+    write_takes(inputs, a_take(1, seconds=SPAN_SECONDS, voiced=False))
+    (tmp_path / "cues.json").write_text(json.dumps(CUED), encoding="utf-8")
+    resolved(inputs, 2.0)
+    result = record(Inputs.load(tmp_path, environ={}), a_run(inputs.root))
+    assert [row.section for row in result.sections] == [1]
+    assert [Q.SCENE.value + "=1" in url for url in driven.urls] == [True]

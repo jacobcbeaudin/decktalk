@@ -1,7 +1,7 @@
 """ElevenLabs sound effects and music, which is the one sound provider DeckTalk ships.
 
-It is the same service, key and `base_url` as the ElevenLabs voice, and a second adapter in the
-sound table rather than a method of the voice, so the score never needs a voice to buy a sound.
+It is the same service, key and `base_url` as the ElevenLabs voice, and an adapter of its own
+rather than a method of the voice, so the score never needs a voice to buy a sound.
 The key is a `Secret` that only `_headers` reveals, and the base URL is the machine's alone to set.
 """
 
@@ -12,9 +12,9 @@ from typing import Any, cast
 
 from ...results import SoundKind
 from ...secret import Secret
-from ..elevenlabs import NAME
+from .. import DECLARED
 from ..http import send
-from . import SOUND_DECLARED, SoundContext, SoundRequest
+from . import PROVIDER, SoundContext, SoundRequest
 
 PUBLISHED_BASE = "https://api.elevenlabs.io/v1"
 """Truth: the base the service publishes its API under, which names a sound's endpoint in its ledger digest.
@@ -78,12 +78,15 @@ class ElevenLabsSound:
 
     context: SoundContext
     api_key: Secret
-    name: str = NAME
+    name: str = PROVIDER
 
     @classmethod
     def for_context(cls, context: SoundContext) -> ElevenLabsSound:
-        """The provider one project asks for: the service's key, and the timeout and retries it sends with."""
-        (api_key,) = context.secrets.require(cast("str", SOUND_DECLARED[NAME].key_variable))
+        """The provider one project asks for: the service's key, and the timeout and retries it sends with.
+
+        The voice and the sound are bought on one account, so the sound reads the voice's key variable.
+        """
+        (api_key,) = context.secrets.require(cast("str", DECLARED[PROVIDER].key_variable))
         return cls(context, api_key)
 
     def _headers(self) -> dict[str, str]:

@@ -27,7 +27,9 @@ produce the same pixels. The parts are its turns' text, voice and word times, th
 scene, the part of the page every scene shares, its loaded assets, its cues, its length, the frame,
 the colour scheme, the page policy, the motion it renders with and the engine. They are cut per scene
 and per turn, so an edit to one slide or one turn records the sections it touches, leaves the rest of
-the page's sections alone, and is named by the parts that moved.
+the page's sections alone, and is named by the parts that moved. The length is `recorded_seconds`,
+which reads the section's own takes and never where it starts in the film, so an edit that moves every
+later section by a fraction of a frame records none of them again.
 A section named by `--section` is always recorded, which is how an author asks for another take of a
 page that has not changed.
 
@@ -49,7 +51,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from decktalk.artifacts import RecordingChecks, RecordingLog, UnreadableCache, UnreadablePaidRecord
-from decktalk.errors import STOPS, InputError, ToolError
+from decktalk.errors import STOPS, InputError, NotBuiltError, ToolError
 from decktalk.events import Level, SectionDone, SectionStart, Unit
 from decktalk.files import drafted
 from decktalk.findings import Finding
@@ -63,7 +65,7 @@ from decktalk.page import SECOND_DIGITS
 from decktalk.pictures import Pictures, pictures, splits
 from decktalk.pipeline import Artifact, Outcome, Stage
 from decktalk.results import RecordResult, SectionRecording
-from decktalk.stages import page_seconds, selects
+from decktalk.stages import recorded_seconds, selects
 from decktalk.stages.pool import Halt, Pool
 from decktalk.stages.record.capture import (
     Job,
@@ -118,8 +120,8 @@ class LogSink:
     ) -> RecordingLog:
         """The log of one recording, with whatever the stage has measured of it so far.
 
-        The parts are taken again over what the page really loaded, which the plan's parts may not
-        count, and are the parts the plan took for a section a command draws.
+        The parts are the plan's, with the files the page really loaded in place of the files the
+        last recording loaded, and are the parts the plan took for a section a command draws.
         """
         return RecordingLog(
             section=self.job.section.number,
@@ -144,12 +146,15 @@ def stale_recording(inputs: Inputs, section: RecordedSection, script: Sequence[T
     `record` run plays.
     """
     takes = inputs.takes()
-    seconds = page_seconds(takes, section, inputs.settings.video.fps) if takes is not None else 0.0
+    seconds = recorded_seconds(takes, section, inputs.settings.video.fps) if takes is not None else 0.0
     if not seconds:
         return f"Section {section.number} has no narration span yet"
     cue_times = inputs.cue_times()
     job = plan_job(inputs, section, cue_times, seconds, script)
     if job.unchanged:
+        # The recording matches the seconds on disk, and those seconds may belong to a narration before.
+        if inputs.stale_cue_sections([section.number]):
+            return f"Section {section.number} has cue times resolved before its words or its cues last changed"
         return None
     if not job.out.exists():
         return f"Section {section.number} has no recording"
@@ -177,10 +182,13 @@ def plan(inputs: Inputs, run: Run, only: Sequence[int] | None) -> list[Job]:
             f"no page section matches {list(only)}, so there is nothing to record.",
             hint=f"The page sections are {every}.",
         )
-    planned: list[Job] = []
     fps = inputs.settings.video.fps
+    lengths = {section.number: recorded_seconds(takes, section, fps) for section in chosen}
+    # A section with no span plays no cue time, so its seconds cannot refuse the sections that do.
+    refuse_stale_cue_times(inputs, [number for number, seconds in lengths.items() if seconds])
+    planned: list[Job] = []
     for section in chosen:
-        seconds = page_seconds(takes, section, fps)
+        seconds = lengths[section.number]
         if not seconds:
             run.note(f"Section {section.number} has no narration span yet, so it is not recorded.", level=Level.WARNING)
             continue
@@ -191,6 +199,21 @@ def plan(inputs: Inputs, run: Run, only: Sequence[int] | None) -> list[Job]:
             hint=f"{Artifact.TAKES.next_step} Or name a section that plays a page.",
         )
     return planned
+
+
+def refuse_stale_cue_times(inputs: Inputs, numbers: Sequence[int]) -> None:
+    """Refuse to play cue times that were resolved from other words or other rows than these sections have now.
+
+    A recording made from them shows each reveal where the narration before spoke its word, and the
+    film is then measured against those same seconds, so nothing after this would notice.
+    """
+    stale = inputs.stale_cue_sections(numbers)
+    if stale:
+        raise NotBuiltError(
+            f"{inputs.workspace.cue_times_path.name} was resolved before the words or the cues of section "
+            f"{', '.join(map(str, stale))} last changed, so its seconds belong to another narration.",
+            hint=Artifact.CUE_TIMES.next_step,
+        )
 
 
 def passed_over(inputs: Inputs, run: Run, only: Sequence[int] | None) -> None:
@@ -261,8 +284,12 @@ class Underway:
                 return
             self.started = time.monotonic()
             self.run.emit(SectionStart, stage=Stage.RECORD, section=self.job.section.number)
-            for stale in self.job.out.parent.glob(f".{self.job.out.stem}.piece*"):
-                stale.unlink(missing_ok=True)
+            # A piece is drafted under its own name with one more dot in front, so a run killed while a
+            # chunk was encoding leaves a file the first pattern cannot match.
+            stem = self.job.out.stem
+            for pattern in (f".{stem}.piece*", f"..{stem}.piece*"):
+                for stale in self.job.out.parent.glob(pattern):
+                    stale.unlink(missing_ok=True)
 
     def add(self, done: stepping.Piece) -> bool:
         """Keep one chunk's piece, and say whether it was the last the section was waiting for.
@@ -494,5 +521,6 @@ __all__ = [
     "TurnText",
     "Underway",
     "record",
+    "refuse_stale_cue_times",
     "stale_recording",
 ]

@@ -14,10 +14,11 @@ from decktalk.findings import Code, Finding, Location, judge
 from decktalk.inputs import Inputs
 from decktalk.media.pagereport import MotionLane
 from decktalk.pipeline import Stage
-from decktalk.results import CueTime, SectionCues, Substitute, VerifyResult
+from decktalk.results import CueTime, SectionCues, Substitute, VerifyResult, Word
 from decktalk.stages.verify import motion as verify_motion
 from decktalk.stages.verify import verify
 from support.pages import write_log
+from support.takes import narrated
 
 from .conftest import PAGES_TOML, SECTION_SECONDS, Measurements, opened
 
@@ -227,6 +228,26 @@ def test_a_cue_the_times_never_placed_and_a_second_for_a_cue_now_gone_are_both_s
     )
     placed(inputs, {"1.1:a": ("hello", 2.0), "1.1:old": ("there", 3.0)})
     assert codes(inputs) == [(Code.CUE_STALE, "1.1:new"), (Code.CUE_STALE, "1.1:old")]
+
+
+def test_cue_times_placed_against_a_take_since_voiced_again_are_stale(assembled: Callable[..., Inputs]) -> None:
+    """A section narrated again and recorded with no `cue` run between shows its reveal where the old take spoke."""
+    inputs = assembled(CUES, cues={"1": {"cues": [{"id": "1.1:a", "phrase": "hello"}]}})
+    assert codes(inputs) == []
+    takes = inputs.takes()
+    assert takes is not None
+    narrated(inputs, *takes.sections, words={1: [Word(word="hello", start=3.0, end=3.2)]})
+    assert codes(inputs) == [(Code.CUE_STALE, "1.1:a")]
+    stale = next(row for row in measure(inputs).findings if row.code is Code.CUE_STALE)
+    assert "at 3.000s" in stale.message and "hold 2.000s" in stale.message
+    assert "older than the narration" in stale.message and "decktalk build" in stale.message
+
+
+def test_a_cue_the_words_now_speak_is_stale_and_never_blamed_on_the_script(assembled: Callable[..., Inputs]) -> None:
+    """The times say the phrase was found nowhere, and the take on disk speaks it."""
+    inputs = assembled(CUES, cues={"1": {"cues": [{"id": "1.1:a", "phrase": "hello"}]}})
+    placed(inputs, {"1.1:a": ("hello", None)})
+    assert codes(inputs) == [(Code.CUE_STALE, "1.1:a")]
 
 
 # ---- what it says while it works ---------------------------------------------------------------------

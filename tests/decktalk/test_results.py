@@ -1,4 +1,4 @@
-"""Every result is one flat frozen object that round-trips, and the committed schemas are its own."""
+"""Every result is one flat frozen object that round-trips, and the committed API reference is its own."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ import pytest
 from pydantic import BaseModel
 
 from decktalk import errors, events, findings, results
-from decktalk.results import RESULTS, CostState, Result
+from decktalk.pipeline import Stage
+from decktalk.results import RESULTS, CostState, Layer, Result
 from support.commands import RESERVED_KEYS
 from support.costs import a_cost
 from support.paths import REPO
@@ -137,10 +138,9 @@ def test_a_result_is_frozen() -> None:
         built.ok = False  # ty: ignore[invalid-assignment]
 
 
-@pytest.mark.parametrize("generator", ["build_result_schemas.py", "build_api.py"])
-def test_the_committed_schemas_and_api_are_what_their_generator_writes(generator: str) -> None:
+def test_the_committed_api_is_what_its_generator_writes() -> None:
     done = subprocess.run(
-        [sys.executable, str(REPO / "scripts" / generator), "--check"], capture_output=True, text=True, check=False
+        [sys.executable, str(REPO / "scripts" / "build_api.py"), "--check"], capture_output=True, text=True, check=False
     )
     assert done.returncode == 0, done.stdout + done.stderr
 
@@ -253,7 +253,100 @@ def test_a_charged_price_with_a_ceiling_names_what_may_have_been_billed() -> Non
 
 
 def test_a_price_of_nothing_says_the_run_buys_nothing() -> None:
-    assert a_cost(0.0, 0.0).sentence == "This run buys nothing."
+    assert a_cost(0.0, 0.0, sections=()).sentence == "This run buys nothing."
+
+
+def test_an_unmatched_take_at_a_stated_rate_of_zero_is_never_said_to_buy_nothing() -> None:
+    """The request may still be sent, and only the rate somebody stated makes its ceiling zero."""
+    unmatched = a_cost(0.0, 0.0).model_copy(update={"dollars_per_1000_characters": 0.0})
+    assert unmatched.sections and unmatched.characters == 0
+    assert unmatched.sentence == (
+        "The takes on disk could not be matched to a voice, so this run costs up to $0.00 at $0.00 per 1,000 "
+        "characters."
+    )
+
+
+def beside_a_priced_score(narrated: results.Cost) -> results.Cost:
+    """One narration price beside 60 seconds of score at twelve cents a minute, as a build adds its stages."""
+    fields: dict[str, typing.Any] = {
+        "state": narrated.state,
+        "sections": (),
+        "characters": 0,
+        "seconds": 60.0,
+        "dollars": 0.12,
+        "ceiling_dollars": 0.12,
+        "billing": results.BillingBasis.PER_SECOND,
+        "dollars_per_1000_characters": 0.0,
+        "dollars_per_minute": 0.12,
+        "price_key": "score.effects.dollars_per_minute",
+        "averaged": False,
+        "price_layer": Layer.PROJECT,
+    }
+    scored = results.StageCost(stage=Stage.SCORE, provider="elevenlabs", **fields)
+    whole: dict[str, typing.Any] = {
+        **fields,
+        "sections": narrated.sections,
+        "characters": narrated.characters,
+        "billing": results.BillingBasis.MIXED,
+    }
+    return results.Cost(**whole, stages=(*narrated.stages, scored))
+
+
+@pytest.mark.parametrize(("state", "verb"), [(CostState.ESTIMATE, "voices"), (CostState.CHARGED, "voiced")])
+def test_a_row_at_a_rate_nobody_stated_beside_a_priced_row_is_never_stated_as_money(
+    state: CostState, verb: str
+) -> None:
+    """The narration's figure is zero only because its default rate is, so the whole run's sentence says so."""
+    unstated = a_cost(0.0, 0.0, state=state, layer=Layer.DEFAULT)
+    fields = {"characters": 5000, "dollars_per_1000_characters": 0.0}
+    row = unstated.stages[0].model_copy(update=fields)
+    said = beside_a_priced_score(unstated.model_copy(update={**fields, "stages": (row,)})).sentence
+    assert "$0.00" not in said
+    assert said.endswith(
+        f", and {verb} 5,000 characters on a provider that bills, and {unstated.price_key} states no rate, so "
+        "DeckTalk cannot price it."
+    )
+    assert "$0.12" in said and "the score's about 60 seconds of audio" in said
+
+
+def test_an_unmatched_row_at_a_rate_nobody_stated_beside_a_priced_row_says_it_may_buy() -> None:
+    unstated = a_cost(0.0, 0.0, layer=Layer.DEFAULT)
+    row = unstated.stages[0].model_copy(update={"dollars_per_1000_characters": 0.0})
+    said = beside_a_priced_score(unstated.model_copy(update={"stages": (row,)})).sentence
+    assert "$0.00" not in said
+    assert ", and may buy again the takes on disk that could not be matched to a voice, on a provider" in said
+
+
+@pytest.mark.parametrize(("state", "verb"), [(CostState.ESTIMATE, "voices"), (CostState.CHARGED, "voiced")])
+def test_a_price_at_a_rate_nobody_stated_says_what_is_bought_and_never_nothing(state: CostState, verb: str) -> None:
+    """The default rate is zero, so the figure is zero while a billing provider is still sent every character."""
+    unstated = a_cost(0.0, 0.0, state=state, layer=Layer.DEFAULT).model_copy(
+        update={"characters": 5000, "dollars_per_1000_characters": 0.0}
+    )
+    assert unstated.sentence == (
+        f"This run {verb} 5,000 characters on a provider that bills, and {unstated.price_key} states no rate, so "
+        "DeckTalk cannot price it."
+    )
+
+
+def test_a_request_never_answered_at_a_rate_nobody_stated_is_never_said_to_have_bought_nothing() -> None:
+    """The request was sent and may be billed, and only the missing rate makes its ceiling zero."""
+    sent = a_cost(0.0, 0.0, state=CostState.CHARGED, layer=Layer.DEFAULT).model_copy(
+        update={"dollars_per_1000_characters": 0.0}
+    )
+    assert sent.sections and sent.characters == 0
+    assert sent.sentence == (
+        f"This run sent requests that were never answered to a provider that bills, and {sent.price_key} states no "
+        "rate, so DeckTalk cannot price what they may have cost."
+    )
+    unmatched = sent.model_copy(update={"state": CostState.ESTIMATE})
+    assert unmatched.sentence.startswith("The takes on disk could not be matched to a voice, so this run may buy them")
+    assert sent.model_copy(update={"sections": ()}).sentence == "This run bought nothing."
+
+
+def test_a_price_at_a_stated_rate_of_zero_names_what_it_buys() -> None:
+    stated = a_cost(0.0, 0.0).model_copy(update={"characters": 5000, "dollars_per_1000_characters": 0.0})
+    assert stated.sentence == "This run costs $0.00 for 5,000 characters at $0.00 per 1,000 characters."
 
 
 def test_a_price_for_seconds_of_sound_alone_buys_something() -> None:

@@ -20,11 +20,11 @@ from decktalk.errors import Cancel
 from decktalk.inputs import Inputs
 from decktalk.machine.run import Run
 from decktalk.media import audio, ffmpeg, frames
-from decktalk.results import SectionCues
+from decktalk.results import SectionCues, Word
 from support.pages import write_log
 from support.projects import load_project
 from support.runs import a_machine
-from support.takes import a_take, write_takes
+from support.takes import a_take, narrated
 
 PAGES_TOML = """
 [project]
@@ -48,6 +48,10 @@ SECTION_SECONDS = 5.0
 
 CUE_SECONDS = 2.0
 """Where the one cue of the test film sits in its section, which is well inside it."""
+
+
+CUE_PHRASE = "hello"
+"""The one word every cue of the test film waits for."""
 
 
 @dataclass
@@ -105,7 +109,16 @@ def write_artifacts(inputs: Inputs, cue_times: dict[int, dict[str, float]]) -> N
     workspace.final_dir.mkdir(parents=True, exist_ok=True)
     workspace.sections_dir.mkdir(parents=True, exist_ok=True)
     sections = inputs.document.sections
-    write_takes(inputs, *(a_take(section.number, seconds=SECTION_SECONDS, voiced=False) for section in sections))
+    # Each section speaks the word its cues wait for where its cue times place them, so the times on
+    # disk are the ones the words on disk resolve to.
+    narrated(
+        inputs,
+        *(a_take(section.number, seconds=SECTION_SECONDS, voiced=False) for section in sections),
+        words={
+            number: [Word(word=CUE_PHRASE, start=at, end=at + 0.2) for at in sorted(rows.values())]
+            for number, rows in cue_times.items()
+        },
+    )
     Placements(
         fps=inputs.settings.video.fps,
         sections=tuple(
@@ -126,7 +139,9 @@ def write_artifacts(inputs: Inputs, cue_times: dict[int, dict[str, float]]) -> N
             section=number,
             key=f"{number:02d}",
             estimated=True,
-            cues=tuple({"id": cue, "phrase": "hello", "seconds": at, "nudge_seconds": 0.0} for cue, at in rows.items()),
+            cues=tuple(
+                {"id": cue, "phrase": CUE_PHRASE, "seconds": at, "nudge_seconds": 0.0} for cue, at in rows.items()
+            ),
         )
         for number, rows in cue_times.items()
     )

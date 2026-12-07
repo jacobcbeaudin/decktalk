@@ -415,9 +415,9 @@ def test_a_project_with_no_page_section_draws_no_poster(tmp_path):
 
 def test_the_film_appears_in_one_step_and_a_stamped_copy_is_made_only_when_asked(tmp_path, monkeypatch):
     inputs = write_project(tmp_path)
-    paths = inputs.workspace.deliverables()
     inputs.workspace.final_dir.mkdir(parents=True)
-    paths["chapters"].write_text(";FFMETADATA1\n", encoding="utf-8")
+    drafts = {"chapters": inputs.workspace.work_file("draft.chapters.txt")}
+    drafts["chapters"].write_text(";FFMETADATA1\n", encoding="utf-8")
     work = inputs.workspace.final_dir / ".t.tmp.mp4"
 
     def run(*args: str) -> None:
@@ -425,22 +425,24 @@ def test_the_film_appears_in_one_step_and_a_stamped_copy_is_made_only_when_asked
 
     monkeypatch.setattr("decktalk.media.ffmpeg.run", run)
     work.write_bytes(b"a film")
-    assert publish(inputs, work, paths) is None
+    assert publish(inputs, work, drafts) is None
     assert inputs.workspace.film.read_bytes() == b"a film"
+    assert inputs.workspace.deliverables()["chapters"].read_text(encoding="utf-8") == ";FFMETADATA1\n"
     assert not work.exists()
 
 
 def test_a_render_that_produced_nothing_is_never_published(tmp_path, monkeypatch):
     inputs = write_project(tmp_path)
-    paths = inputs.workspace.deliverables()
     inputs.workspace.final_dir.mkdir(parents=True)
-    paths["chapters"].write_text(";FFMETADATA1\n", encoding="utf-8")
+    drafts = {"chapters": inputs.workspace.work_file("draft.chapters.txt")}
+    drafts["chapters"].write_text(";FFMETADATA1\n", encoding="utf-8")
     work = inputs.workspace.final_dir / ".t.tmp.mp4"
     monkeypatch.setattr("decktalk.media.ffmpeg.run", lambda *args: Path(args[-1]).write_bytes(b""))
     work.write_bytes(b"")
     with pytest.raises(ToolError):
-        publish(inputs, work, paths)
+        publish(inputs, work, drafts)
     assert not inputs.workspace.film.exists()
+    assert not inputs.workspace.deliverables()["chapters"].exists()
 
 
 def test_the_placements_a_transcript_reads_carry_every_section(tmp_path):

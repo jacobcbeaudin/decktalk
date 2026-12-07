@@ -51,7 +51,7 @@ draws it again. It is drawn on the colour
 your own to use in its place.
 
 Nothing about a slate is silent about itself: `decktalk status` reports the missing file as an error,
-[`FILE_MISSING`](/reference/findings/FILE_MISSING), naming the section and the path, and a build writes
+[`FILE_MISSING`](/reference/findings#FILE_MISSING), naming the section and the path, and a build writes
 the film with the slate in it and then stops before `verify`. A section marked `optional` is the one
 exception, because it has said the slate is allowed, so its film is measured and the build exits 0.
 
@@ -174,7 +174,7 @@ first word is part of the span like anything else.
     | `--gain-db DB` | `0` | Lifts or cuts the clip's audio, so a clip can match the film it is played beside. |
     | `--hold-seconds SECONDS` | `0` | Holds the last frame this long, in silence, after the span, rounded to whole frames. |
 
-    A `clip` without `--end` is refused as a [`USAGE`](/reference/errors/USAGE) error, which exits 2,
+    A `clip` without `--end` is refused as a [`USAGE`](/reference/errors#USAGE) error, which exits 2,
     before anything is read.
 
     The span is rounded outward to whole frames, because a clip that began part way through a frame

@@ -11,10 +11,11 @@ from decktalk.errors import Cancelled, ToolError
 from decktalk.findings import Code, Severity
 from decktalk.inputs import Inputs
 from decktalk.machine.fixes import apply_fix
-from decktalk.results import CheckResult, CostState, Scope, up_to_the_cent
+from decktalk.pipeline import Stage
+from decktalk.results import CheckResult, CostState, up_to_the_cent
 from decktalk.settings import BY_ID
 from decktalk.speech import canonical_text
-from decktalk.stages.check import NEEDS_A_FRAME, NEEDS_A_PAGE, check
+from decktalk.stages.check import NEEDS_A_FRAME, NEEDS_A_PAGE, SCORE_UNPRICED, check
 from support.pages import SCRIPT, SPIN_CEILING_SECONDS, TOML, a_project, a_spinning_project, catalog
 from support.runs import a_run, notes
 from support.takes import a_take, hold_take, write_takes
@@ -68,6 +69,20 @@ def test_a_run_prices_what_a_voiced_build_would_cost(tmp_path: Path) -> None:
     result = check(inputs, a_run(tmp_path), pages=False)
     assert result.cost.state is CostState.ESTIMATE
     assert result.cost.ceiling_dollars >= result.cost.dollars
+
+
+SCORED = TOML + '\n[score.music]\nprompt = "warm strings"\n'
+"""The demo project with a piece of music declared, which a build with leave to spend buys beside the takes."""
+
+
+@pytest.mark.parametrize(("toml", "told"), [(TOML, False), (SCORED, True)])
+def test_a_project_that_declares_a_score_is_told_the_price_leaves_it_out(tmp_path: Path, toml: str, told: bool) -> None:
+    """The price is the narration alone, so a reader must not take it for what `build --spend` buys."""
+    run = a_run(tmp_path)
+    said = notes(run)
+    result = check(a_project(tmp_path, toml=toml, cues=CUES), run, pages=False)
+    assert (SCORE_UNPRICED in said) is told
+    assert [row.stage for row in result.cost.stages] == [Stage.NARRATE]
 
 
 def test_a_project_with_no_credential_is_priced_rather_than_refused(tmp_path: Path) -> None:
@@ -141,6 +156,17 @@ def test_a_cue_phrase_nothing_speaks_is_judged_before_anything_is_voiced(tmp_pat
     result = check(inputs, a_run(tmp_path), pages=False)
     assert Code.CUE_UNRESOLVED in {one.code for one in result.findings}
     assert result.ok is False
+
+
+def test_a_phrase_a_section_speaks_twice_is_said_before_anything_is_voiced(tmp_path: Path) -> None:
+    """The cue takes the first occurrence, and this is the last moment to choose another before a build records it."""
+    script = SCRIPT.replace("Hello there again.", "Hello there and hello again.")
+    inputs = a_project(tmp_path, script=script, cues={"1": {"cues": [{"id": "1.1:a", "phrase": "hello"}]}})
+    run = a_run(tmp_path)
+    said = notes(run)
+    result = check(inputs, run, pages=False)
+    assert any("'hello' occurs 2 times in section 1" in one and "1.1:a takes the first" in one for one in said)
+    assert Code.CUE_UNRESOLVED not in {one.code for one in result.findings}
 
 
 def test_the_files_it_judged_are_the_ones_it_read(tmp_path: Path) -> None:
@@ -260,7 +286,7 @@ def test_a_phrase_an_edit_moved_is_repaired_by_the_fix_its_finding_carries(tmp_p
     (found,) = [one for one in result.findings if one.code is Code.CUE_UNRESOLVED]
     assert found.location.file == Path("cues.json") and found.location.line is not None
     assert found.fix is not None
-    outcome = apply_fix(run, found.code, found.fix, root=tmp_path, scope=Scope.PROJECT, unsafe=True)
+    outcome = apply_fix(run, found.code, found.fix, root=tmp_path, unsafe=True)
     assert outcome.applied
     again = check(Inputs.load(tmp_path, environ={}), a_run(tmp_path), pages=False)
     assert Code.CUE_UNRESOLVED not in {one.code for one in again.findings}

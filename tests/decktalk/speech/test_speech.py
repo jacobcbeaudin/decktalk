@@ -38,7 +38,6 @@ from decktalk.speech import (
     registered,
 )
 from decktalk.speech.dtsp import DtspAligner
-from decktalk.speech.sound import SOUNDS
 from support.fakes import FakeVoice
 from support.paths import DATA, REPO, SRC, TESTS
 from support.voice_server import VoiceServer
@@ -321,7 +320,7 @@ def test_a_spelling_of_a_shipped_name_in_a_project_is_billed_as_a_host_voice() -
             assert voice.billing is BillingBasis.UNDECLARED, spelled
 
 
-SHIPPED: dict[str, Mapping[str, Callable[[Any], object]]] = {"a voice": PROVIDERS, "a sound provider": SOUNDS}
+SHIPPED: dict[str, Mapping[str, Callable[[Any], object]]] = {"a voice": PROVIDERS}
 """Every closed set a host registers beside, by the words a refusal names its kind in."""
 
 REFUSED = [

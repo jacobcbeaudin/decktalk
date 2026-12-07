@@ -69,11 +69,16 @@ ALLOWED_STAGE_EDGES: dict[tuple[str, str], str] = {
     ("stages.build", "stages.narrate"): "the price of the takes, held to the run's ceiling before anything is bought",
     ("stages.build", "stages.score"): "the price of the score, held to the run's ceiling before anything is bought",
     ("stages.build", "stages.assemble"): "a captioned copy no page can draw, refused before anything is bought",
+    ("stages.build", "stages.check"): "a cue phrase the script never speaks, refused before anything is bought",
     ("stages.build", "stages.kept"): "an unchanged build keeps what the kept record says it already made",
     # check rehearses what the stages downstream of it would judge, without producing any of it.
     ("stages.check", "stages.narrate"): "by design",
     ("stages.check", "stages.cue"): "by design",
     ("stages.check", "stages.verify"): "by design",
+    ("stages.verify", "stages.cue"): (
+        "the one resolution of a cue's second, which verify compares the cue times on disk with"
+    ),
+    ("stages.assemble", "stages.record"): "the rule that decides a recording is stale, and cue times with it",
     ("stages.assemble", "stages.score"): "which sound files are the score's to buy, so an absent one is a warning",
     # One rule decides whether a recording still matches the project, and the report that names a
     # stale one asks the stage that wrote it rather than comparing file times of its own.

@@ -161,6 +161,22 @@ def test_the_narration_is_joined_in_the_order_the_index_holds(inputs: Inputs, mo
     assert [part.tail for part in placed] == [0.7, 0.2]
 
 
+@pytest.mark.usefixtures("fake_ffmpeg")
+def test_a_join_stopped_while_it_encodes_leaves_no_short_track(inputs: Inputs, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A later stage mixes whatever track it finds, so a join that did not finish must not leave one."""
+
+    def stopped(_parts: object, out: Path, **_settings: object) -> None:
+        out.write_bytes(b"half")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(audio, "concat_audio", stopped)
+    index = Takes(script="script.md", model="m", output_format="mp3_44100_128", sections=(a_paid_take(1),))
+    narration = inputs.workspace.narration_path
+    with pytest.raises(KeyboardInterrupt):
+        join_takes(inputs, index)
+    assert list(narration.parent.iterdir()) == []
+
+
 VOICED = "0000000000000abc"
 """A voiced take's digest, held in the takes directory by the tests that read its words."""
 

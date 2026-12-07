@@ -47,10 +47,11 @@ from decktalk.speech import (
     Speech,
     SpeechFactory,
     SpeechRequest,
+    sound,
 )
 from decktalk.speech.dtsp import Dtsp
 from decktalk.speech.elevenlabs import ElevenLabs
-from decktalk.speech.sound import SOUNDS, SoundFactory
+from decktalk.speech.sound import SoundContext, SoundProvider
 from decktalk.speech.sound.elevenlabs import ElevenLabsSound
 from decktalk.tomlmap import variable
 
@@ -105,9 +106,9 @@ def stand_in(monkeypatch: pytest.MonkeyPatch) -> StandIns[SpeechFactory]:
     return _standing_in(monkeypatch, PROVIDERS, ADAPTERS)
 
 
-def stand_in_sounds(monkeypatch: pytest.MonkeyPatch) -> StandIns[SoundFactory]:
-    """Every shipped sound adapter answering with the fake a test registers under its name, refusing till then."""
-    return _standing_in(monkeypatch, SOUNDS, SOUND_ADAPTERS)
+def stand_in_sounds(monkeypatch: pytest.MonkeyPatch) -> StandIns[Callable[[SoundContext], SoundProvider]]:
+    """The shipped sound adapter answering with the fake a test registers under its name, refusing till then."""
+    return _standing_in(monkeypatch, {sound.PROVIDER: sound.provider}, SOUND_ADAPTERS)
 
 
 def _standing_in[F](

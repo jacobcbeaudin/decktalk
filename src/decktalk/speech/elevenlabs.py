@@ -14,6 +14,7 @@ model does, and it arrives in the request rather than being read from the enviro
 from __future__ import annotations
 
 import base64
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, cast
@@ -23,7 +24,7 @@ from ..results import Word
 from ..secret import Secret
 from ..settings import ElevenLabsConfig
 from . import DECLARED, PUNCT, Output, Speech, SpeechContext, SpeechRequest, canonical_text
-from .http import post_json
+from .http import CHARGE_HINT, POSSIBLY_CHARGED, post_json
 
 NAME = "elevenlabs"
 """The name this adapter is registered and declared under, which `DECLARED` holds its key variable by."""
@@ -75,11 +76,21 @@ def renders_pauses(model: str) -> bool:
     return model in BREAK_MODELS
 
 
+BREAK_TAG_RE = re.compile(r"<break\b[^>]*>", re.IGNORECASE)
+"""A break tag as the alignment spells it back, which is the one markup `canonical_text` sends."""
+
+
 def words_from_alignment(chars: list[str], starts: list[float], ends: list[float]) -> list[Word]:
-    """Group the character alignment into words. A <break .../> tag is skipped rather than spoken."""
+    """Group the character alignment into words. A <break .../> tag is skipped rather than spoken.
+
+    Only a break tag is skipped. Any other `<` is a character the script wrote, such as the one in
+    `x < 10`, and skipping from it to a `>` that never comes would drop every word after it.
+    """
     words: list[Word] = []
     current: list[tuple[str, float, float]] = []
-    in_tag = False
+    text = "".join(chars)
+    tagged = {at for tag in BREAK_TAG_RE.finditer(text) for at in range(*tag.span())}
+    at = 0
 
     def flush() -> None:
         if not current:
@@ -90,15 +101,8 @@ def words_from_alignment(chars: list[str], starts: list[float], ends: list[float
         current.clear()
 
     for ch, start, end in zip(chars, starts, ends, strict=False):
-        if in_tag:
-            if ch == ">":
-                in_tag = False
-            continue
-        if ch == "<":
-            flush()
-            in_tag = True
-            continue
-        if ch.isspace():
+        here, at = at, at + len(ch)
+        if here in tagged or ch.isspace():
             flush()
             continue
         current.append((ch, start, end))
@@ -172,22 +176,40 @@ class ElevenLabs:
         letting it through would write an empty take that every later stage measures as silence.
         """
         encoded = reply.get("audio_base64")
+        # The service answered, and it may have charged for the answer, so asking again could buy the
+        # same take twice. The refusal is therefore never tried again and says the bill may stand.
         if not isinstance(encoded, str) or not encoded:
-            # The service answered, and it may have charged for the answer, so asking again could buy
-            # the same take twice. The refusal is therefore not worth trying again on its own.
-            raise ProviderError("the voice answered with no audio in it.")
-        return base64.b64decode(encoded)
+            raise ProviderError(
+                f"the voice answered with no audio in it. {POSSIBLY_CHARGED}", hint=CHARGE_HINT, possibly_charged=True
+            )
+        try:
+            # A lenient decode drops every character outside the alphabet, so text that is not base64 would
+            # come back as an empty or a shortened take instead of being refused.
+            return base64.b64decode(encoded, validate=True)
+        except ValueError as unread:
+            raise ProviderError(
+                f"the voice answered with audio that is not base64. {POSSIBLY_CHARGED}",
+                hint=CHARGE_HINT,
+                possibly_charged=True,
+            ) from unread
 
     def _words(self, reply: Mapping[str, Any]) -> list[Word]:
         """The word times the reply carries, which is what the whole cut is measured against.
 
         The normalised alignment is the fallback, because a service that could not align the text as
         written still aligned what it spoke. A reply with neither, or one whose characters give no word,
-        gives none, and the take is then timed by the aligner.
+        gives none, and the take is then timed by the aligner. An alignment that cannot be read gives
+        none either, because the audio beside it is paid for and the aligner can still time it.
         """
         alignment = reply.get("alignment") or reply.get("normalized_alignment") or {}
-        return words_from_alignment(
-            alignment.get("characters", []),
-            alignment.get("character_start_times_seconds", []),
-            alignment.get("character_end_times_seconds", []),
-        )
+        if not isinstance(alignment, Mapping):
+            return []
+        try:
+            return words_from_alignment(
+                alignment.get("characters", []),
+                alignment.get("character_start_times_seconds", []),
+                alignment.get("character_end_times_seconds", []),
+            )
+        except (TypeError, ValueError):
+            # silent: the audio beside an unreadable alignment is paid for, and the aligner times the take instead.
+            return []

@@ -18,9 +18,12 @@ import difflib
 import functools
 import inspect
 import itertools
+import signal
 import sys
 import textwrap
-from collections.abc import Callable, Mapping, Sequence
+import threading
+from collections.abc import Callable, Generator, Mapping, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Any, cast
 
@@ -411,6 +414,34 @@ def _rooted(fn: Callable[..., int]) -> Callable[..., int]:
 app.callback()(_rooted(root))
 
 
+STOP_SIGNALS = tuple(getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name))
+"""The signals a host, a CI job or a closed terminal stops a command with, where the platform has them."""
+
+
+@contextmanager
+def stops_as_an_interrupt() -> Generator[None]:
+    """Have each stop signal raise what a Ctrl-C raises, for as long as one command runs.
+
+    Python ends on either signal without running a `finally`, so a build a host stopped would leave
+    its events file open and its ffmpeg encoding. Raised as an interrupt, the stop takes the path
+    every stage already cleans up on. Only the main thread may set a handler, so a caller that runs
+    `main` on another thread keeps the handlers it has.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def stop(_number: int, _frame: object) -> None:
+        raise KeyboardInterrupt
+
+    before = {number: signal.signal(number, stop) for number in STOP_SIGNALS}
+    try:
+        yield
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run one command line and give back its exit code, with every refusal rendered as one block.
 
@@ -422,7 +453,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     _current = Session(Globals(json_out="--json" in arguments), command="")
     parser = get_command(app)
     try:
-        answered = parser.main(args=arguments, prog_name=PROGRAM, standalone_mode=False)
+        with stops_as_an_interrupt():
+            answered = parser.main(args=arguments, prog_name=PROGRAM, standalone_mode=False)
     except (UsageError, ClickException) as refused:
         return _session().reported(_usage(refused))
     except (typer.Abort, KeyboardInterrupt):

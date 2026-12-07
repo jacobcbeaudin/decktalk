@@ -148,8 +148,8 @@ def _findings() -> str:
 
 
 def _linked(kind: str, code: str) -> str:
-    """A code as a link to its own page, which makes these two tables the index of the code pages."""
-    return f"[`{code}`](/reference/{kind}/{code})"
+    """A code as a link to its row on the page of its kind, which adds what to do about it."""
+    return f"[`{code}`](/reference/{kind}#{code})"
 
 
 def _schema_names() -> str:

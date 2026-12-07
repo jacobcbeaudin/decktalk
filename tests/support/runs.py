@@ -14,7 +14,6 @@ from decktalk.machine import Machine, Toolchain
 from decktalk.machine.run import Run
 from decktalk.settings import ToolsConfig
 from decktalk.speech import Aligner, AlignerContext, SpeechFactory, SpeechProviders
-from decktalk.speech.sound import SoundProviders
 from support.fakes import refusing_aligners
 
 RUN_ID = "r1"
@@ -48,7 +47,7 @@ def a_run(
     `threshold` is the one a project opened with it would hand the run, which its results are judged by.
     `speech_providers` is the voice table the machine answers with, by default none, so a run that asks
     for a voice is refused rather than reaching a shipped one. `aligners` is the aligner table, by
-    default the shipped aligner refusing to be built. The sound providers DeckTalk ships are kept.
+    default the shipped aligner refusing to be built.
     """
     machine = Machine(environ=environ, tables={}, machine_file=root / "machine.toml", cwd=root, toolchain=Toolchain())
     voices = {} if speech_providers is None else speech_providers
@@ -63,7 +62,7 @@ def a_run(
 
 
 def a_voiced_run(root: Path, speech_providers: Mapping[str, Any], *, spend: bool = False) -> Run:
-    """One run on a machine whose host handed it this voice table and no sounds, as `Machine.of` resolves it."""
+    """One run on a machine whose host handed it this voice table, as `Machine.of` resolves it."""
     machine = Machine(
         environ={},
         tables={},
@@ -71,26 +70,8 @@ def a_voiced_run(root: Path, speech_providers: Mapping[str, Any], *, spend: bool
         cwd=root,
         toolchain=Toolchain(),
         speech_providers=SpeechProviders(factories=speech_providers),
-        sound_providers=SoundProviders(factories={}),
         aligners={},
     )
-    return Run(machine, id=RUN_ID, cancel=Cancel(), spend=spend, root=root)
-
-
-def a_sounding_run(
-    root: Path, sounds: Mapping[str, Any], *, spend: bool = False, lines: list[Event] | None = None
-) -> Run:
-    """One run opened straight on a machine whose host handed it this sound table, as `Machine.of` takes it."""
-    machine = Machine(
-        environ={},
-        tables={},
-        machine_file=root / "machine.toml",
-        cwd=root,
-        toolchain=Toolchain(),
-        sound_providers=SoundProviders(factories=sounds),
-    )
-    if lines is not None:
-        machine.events.subscribe(lines.append)
     return Run(machine, id=RUN_ID, cancel=Cancel(), spend=spend, root=root)
 
 

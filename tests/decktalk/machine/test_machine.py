@@ -29,7 +29,6 @@ from decktalk.project import open as open_project
 from decktalk.results import ApiKeyState, BillingBasis, ClipResult, CueResult
 from decktalk.settings import BY_ID, ToolsConfig
 from decktalk.speech import ALIGNER, ALIGNERS, DECLARED, AlignerContext, SpeechContext
-from decktalk.speech.sound import SOUND_DECLARED, SOUNDS, SoundContext
 from decktalk.stages.narrate.plan import speech_provider
 from decktalk.toolchain import chromium_fetch
 from decktalk.toolchain.announce import announce
@@ -387,15 +386,6 @@ def test_a_host_voice_under_a_shipped_name_is_refused_when_the_machine_is_built(
         a_host(tmp_path, speech_providers={name: lambda _context: FakeVoice(name="house")})
 
 
-@pytest.mark.parametrize("name", sorted(SOUND_DECLARED))
-def test_a_host_sound_provider_under_a_shipped_name_is_refused_when_the_machine_is_built(
-    tmp_path: Path, name: str
-) -> None:
-    """A sound is priced at the rate its provider's name declares, so a host's code under it would be billed so."""
-    with pytest.raises(ValueError, match=rf"{name!r} is the name of a sound provider DeckTalk ships"):
-        a_host(tmp_path, sound_providers={name: lambda _context: object()})
-
-
 @pytest.mark.usefixtures("no_network", "fake_ffmpeg")
 def test_a_host_voice_under_a_shipped_free_name_never_buys_without_approval(tmp_path: Path) -> None:
     """`dtsp` declares itself free, so a host's voice standing under that name would be bought with no `spend`."""
@@ -470,24 +460,6 @@ def test_the_machines_retries_are_stamped_on_every_voice_it_builds(tmp_path: Pat
     here = a_host(tmp_path, speech_providers={"house": seen.append}, overrides=("narration.retries=5",))
     with here._run() as run:
         run.machine.speech_providers.provider("house", a_context(), voice="narrator")
-    assert seen[0].retries == 5
-
-
-def test_a_machine_whose_host_gave_no_table_answers_with_the_shipped_sound_providers(tmp_path: Path) -> None:
-    assert sorted(a_host(tmp_path).sound_providers.factories) == sorted(SOUNDS)
-
-
-def test_a_host_that_gave_its_voices_and_no_sounds_reaches_no_shipped_sound_provider(tmp_path: Path) -> None:
-    """A machine built with a fake voice must not reach the real sound service by a table its host left out."""
-    here = a_host(tmp_path, speech_providers={"house": lambda _context: FakeVoice()})
-    assert dict(here.sound_providers.factories) == {}
-
-
-def test_the_sound_providers_a_host_supplies_are_the_ones_every_run_carries(tmp_path: Path) -> None:
-    seen: list[SoundContext] = []
-    here = a_host(tmp_path, sound_providers={"house": seen.append}, overrides=("narration.retries=5",))
-    with here._run() as run:
-        run.machine.sound_providers.provider("house", SoundContext(secrets=NoSecrets(), base_url="", timeout_seconds=1))
     assert seen[0].retries == 5
 
 

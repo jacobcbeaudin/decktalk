@@ -9,7 +9,8 @@ would show while both can still be changed for nothing. It plans the takes the w
 prices them, resolves every cue against the words those takes will carry, reads the catalog each
 page publishes, and freezes the frames either side of every cue so a reveal that would not be
 measured is met here rather than after the money is gone. The score is priced by its own
-stage, so a sound is never in this price.
+stage, so a sound is never in this price, and a project that declares a score is told so and
+pointed at `decktalk score`, because a build with leave to spend buys both.
 
 It has two scope flags and no others, because neither names a stage a run could skip nor a setting a
 project could change. Without pages it judges the script, the cue phrases and the take plan with no
@@ -32,6 +33,7 @@ from pathlib import Path
 
 from decktalk.artifacts import TurnKey
 from decktalk.errors import InputError
+from decktalk.events import Level
 from decktalk.files import current_text
 from decktalk.findings import Code, Finding, Location, ProjectPath, Severity, judge
 from decktalk.inputs import Inputs, programs
@@ -63,7 +65,7 @@ from decktalk.stages.check.script import (
 )
 from decktalk.stages.cost import Buy, cost_of
 from decktalk.stages.cue.catalog import cue_findings, declared_cues
-from decktalk.stages.cue.resolve import resolve_sections
+from decktalk.stages.cue.resolve import Resolved, resolve_sections
 from decktalk.stages.narrate import TakeStates, take_states, turns_to_retake
 from decktalk.stages.narrate.plan import dropped_pauses, no_voice_note
 from decktalk.stages.verify import opted_out
@@ -135,6 +137,8 @@ def check(
         spoken = []
     states = _states(inputs, run, spoken, retake)
     cost = states.plan(spend=True).cost
+    if not retake:
+        _name_the_score(inputs, run)
     resolved, times = _resolve(inputs, run, states, wanted)
     sections = [one for one in inputs.document.page_sections if wanted(one.number)]
 
@@ -251,6 +255,20 @@ def _states(inputs: Inputs, run: Run, spoken: Sequence[ScriptSection], retake: S
     return take_states(inputs, spoken, retake=retake)
 
 
+SCORE_UNPRICED = (
+    "This price is the narration alone. The project declares a score, which `decktalk build --spend` also buys "
+    "when it is not yet bought, and `decktalk score --no-spend` prices it and buys nothing."
+)
+"""What a check says beside its price when the project declares a sound, so the price is never read as the build's."""
+
+
+def _name_the_score(inputs: Inputs, run: Run) -> None:
+    """Say that the price leaves out the score when the project declares one, and which command prices it."""
+    score = inputs.document.score
+    if score.music is not None or score.ambience is not None or score.effects:
+        run.note(SCORE_UNPRICED)
+
+
 def _reads(inputs: Inputs, voice: VoiceInForce, turns: Sequence[Turn]) -> str:
     """The note that says how much of the script one voice reads, on which provider, and at what bill."""
     characters = sum(len(canonical_text(turn.pieces)) for turn in turns)
@@ -274,26 +292,36 @@ def _resolve(
 
     The words are the ones each section will have after the build this check is pricing, which is a
     held take's own words or the evenly spaced words of a placeholder, so a cue phrase is judged
-    before anything is voiced rather than after.
+    before anything is voiced rather than after. A phrase a section speaks more than once is said
+    here as `cue` says it, because this is the last moment to choose the occurrence before a build
+    records the first one.
     """
-    planned = {number: states.planned_words(number) for number in states}
-    words = {number: found.words for number, found in planned.items()}
-    estimated = {number for number, found in planned.items() if found.estimated}
-    cued = [block for block in inputs.cues() if wanted(block.number)]
-    sections, found, _notes = resolve_sections(
-        cued,
-        words,
-        clips=inputs.document.clip_numbers,
-        estimated=estimated,
-        cues_file=inputs.relative(inputs.cues_path),
-        cues_text=inputs.cues_text(),
-    )
+    sections, found, notes = planned_cues(inputs, states, wanted)
     for one in found:
         run.found(one)
+    for said in (said for number in sorted(notes) for said in notes[number]):
+        run.note(said, level=Level.WARNING)
     times = {
         block.section: {row.id: row.seconds for row in block.cues if row.seconds is not None} for block in sections
     }
     return sections, times
+
+
+def planned_cues(inputs: Inputs, states: TakeStates, wanted: Callable[[int], bool]) -> Resolved:
+    """Every wanted section's cues resolved against the words its takes would hold after a voiced run.
+
+    No page is opened and nothing is bought, so a build that may spend asks this before `narrate`
+    buys a take for a script whose cue phrase it never speaks.
+    """
+    planned = {number: states.planned_words(number) for number in states}
+    return resolve_sections(
+        [block for block in inputs.cues() if wanted(block.number)],
+        {number: found.words for number, found in planned.items()},
+        clips=inputs.document.clip_numbers,
+        estimated={number for number, found in planned.items() if found.estimated},
+        cues_file=inputs.relative(inputs.cues_path),
+        cues_text=inputs.cues_text(),
+    )
 
 
 def _named_pages(inputs: Inputs, paths: Sequence[Path]) -> tuple[str, ...]:
@@ -426,4 +454,4 @@ def _two_way(
     return cue_findings(declared, cued, cues_path=inputs.cues_path, root=inputs.root)
 
 
-__all__ = ["NEEDS_A_FRAME", "NEEDS_A_PAGE", "Look", "check"]
+__all__ = ["NEEDS_A_FRAME", "NEEDS_A_PAGE", "Look", "check", "planned_cues"]

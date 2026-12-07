@@ -1,6 +1,6 @@
 """The refusals DeckTalk makes on purpose: nine codes, seven classes and the exit code each one takes.
 
-An error means DeckTalk could not run, so nothing was judged and something is broken. A finding is
+An error means DeckTalk could not run or did not finish, so something is broken. A finding is
 the other thing entirely, which is a judgement DeckTalk made about the project. Keeping the two
 apart is why `except DeckTalkError` is worth writing: it catches an environment DeckTalk cannot work
 in and never catches a bug in DeckTalk itself.
@@ -92,8 +92,8 @@ class ErrorCode(Enum):
 
     @property
     def url(self) -> str:
-        """The docs page for this code, which every printed error block carries."""
-        return f"{DOCS}/errors/{self.name}"
+        """This code's row on the docs page of error codes, which every printed error block carries."""
+        return f"{DOCS}/errors#{self.name}"
 
     INPUT = (
         "INPUT",
@@ -115,7 +115,9 @@ class ErrorCode(Enum):
         Exit.BROKEN,
         "A provider could not be reached, refused the request, or failed it.",
         "Read the HTTP status in the message: a 401 is a key the provider does not accept, and a 429 or a 5xx usually "
-        "passes on a later run. Run the command again, and only the turns not on disk are bought.",
+        "passes on a later run. Follow the hint before you run the command again. A plain `decktalk narrate` buys "
+        "only the turns not on disk, a run that replaces takes would buy again the ones it already replaced, and a "
+        "request that was possibly charged is checked against the account's usage first.",
     )
     TOOL = (
         "TOOL",
@@ -125,7 +127,8 @@ class ErrorCode(Enum):
         "strict assemble that missed its loudness.",
         "Run `decktalk doctor` to see what is missing and `decktalk install` to fetch it. A page that stopped "
         "answering or ran past its deadline is found with `decktalk serve`, and `record.page_deadline_seconds` gives "
-        "a slow machine longer.",
+        "a slow machine longer. A tool that is installed and failed is cleared by what the hint names, which for a "
+        "strict assemble is the loudness keys of `[audio]`.",
     )
     LOCKED = (
         "LOCKED",
@@ -148,8 +151,9 @@ class ErrorCode(Enum):
         "CANCELLED",
         Exit.INTERRUPTED,
         "The caller stopped the run.",
-        "Run the command again when you mean to. Every turn voiced before the stop is on disk, so it is not bought "
-        "again.",
+        "Run the command again when you mean to. Every turn voiced before the stop is on disk, so a plain "
+        "`decktalk narrate` does not buy it again. A stopped run that was replacing takes would buy them again, so "
+        "run the command its hint names instead.",
     )
     USAGE = (
         "USAGE",

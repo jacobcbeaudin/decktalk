@@ -66,7 +66,7 @@ UNINDEXED = (
 )
 """Why a section is voiced and a run that buys nothing would still rewrite its row of the take index."""
 
-FILES_GONE = "the take or its words file is missing"
+FILES_GONE = "the take is missing"
 """Why a section has no take when the take index names one that no place holds."""
 
 UNPRINTED = "its take's words file records no audio print, so the take cannot be told from a damaged copy"

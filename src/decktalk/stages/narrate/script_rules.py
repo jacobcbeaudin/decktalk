@@ -11,10 +11,15 @@ word voice and is no direction, a direction naming a voice the project does not 
 first turn of a section that names a voice when no direction names that turn. Any of them would buy
 a take in a voice nobody chose.
 
-`narrate` judges nothing beyond that refusal. A digit or a symbol the voice may misread, and an unfilled
-blank a voiced run would read out, are findings rather than refusals, and they are raised by
-`check`, which is the command that reports what a build would cost and show. This module is
-therefore the one home of both rules, and `stages/check/script.py` reads them from here.
+An unfilled blank such as `[NUMBER]` is a finding `check` raises, because a rehearsal may play a
+placeholder over one. A take a provider bills for is another matter: the voice would read the blank's
+name out in a take that is paid for, and filling the blank buys the turn a second time, so `narrate`
+refuses to buy such a turn, through `unfilled_blanks`.
+
+`narrate` judges nothing beyond those refusals. A digit or a symbol the voice may misread is a finding
+rather than a refusal, and it is raised by `check`, which is the command that reports what a build
+would cost and show. This module is therefore the one home of both rules, and
+`stages/check/script.py` reads them from here.
 """
 
 from __future__ import annotations
@@ -50,8 +55,11 @@ reports.
 PLACEHOLDER_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 """What an unfilled blank such as `[NUMBER]` looks like, which has a rule of its own."""
 
-BRACKET_RE = re.compile(r"\[([^\]\n]*)\](\()?")
-"""One bracketed span, with the opening parenthesis that would make it a markdown link."""
+BRACKET_RE = re.compile(r"\[([^\]\n]*)\](\([^)]*\))?")
+"""One bracketed span, with the parenthesised target that makes it a markdown link the parser strips.
+
+A bracket followed by a parenthesis that never closes is no link, so the parser leaves it in the spoken text.
+"""
 
 BRACE_RE = re.compile(r"[{}]")
 """A brace the voice reads out as a word, which no script may send."""
@@ -101,6 +109,15 @@ def script_refusals(markdown: str) -> list[tuple[int, str]]:
                 continue
             out.append((number, f"[{inner}] inside a paragraph, which becomes a pause nobody asked for"))
     return out
+
+
+def unfilled_blanks(text: str) -> list[str]:
+    """The name of every unfilled blank in one stretch of spoken text, such as NUMBER for `[NUMBER]`."""
+    return [
+        inner
+        for match in BRACKET_RE.finditer(text)
+        if not match.group(2) and PLACEHOLDER_RE.match(inner := match.group(1).strip())
+    ]
 
 
 class Misread(StrEnum):
@@ -275,6 +292,7 @@ __all__ = [
     "shown",
     "spoken_lines",
     "symbol_tokens",
+    "unfilled_blanks",
     "voice_lines",
     "voice_refusals",
 ]

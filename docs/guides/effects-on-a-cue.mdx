@@ -63,7 +63,7 @@ the closing band lands.
           "location": { "where": "tick", "file": "score/tick.mp3", "line": null, "section": null, "cue": null },
           "stage": "score",
           "fix": null,
-          "docs": "https://docs.decktalk.ai/reference/findings/SOUND_MISSING"
+          "docs": "https://docs.decktalk.ai/reference/findings#SOUND_MISSING"
         }
       ],
       "error": null,
@@ -119,7 +119,7 @@ the closing band lands.
     `items[0].outcome` is `planned`, which is the word for an item this run would buy and did not.
     The price is zero, from the `default` layer, until `[score.effects] dollars_per_minute` states
     what your plan charges per minute of audio, and `--max-cost` refuses a run priced that way.
-    The one judgement the stage makes is [`SOUND_MISSING`](/reference/findings/SOUND_MISSING), for an
+    The one judgement the stage makes is [`SOUND_MISSING`](/reference/findings#SOUND_MISSING), for an
     item nobody has bought yet. It is a warning, so the run exits 0 and a build still makes the film,
     with silence where the sound would play. `--fail-on warning` makes it fail instead.
   </Step>

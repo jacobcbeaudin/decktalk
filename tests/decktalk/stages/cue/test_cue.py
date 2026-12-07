@@ -17,7 +17,7 @@ from decktalk.inputs import Inputs
 from decktalk.media.pagereport import PageReport
 from decktalk.pipeline import Stage
 from decktalk.results import CueResult, Word
-from decktalk.stages.cue import cue
+from decktalk.stages.cue import cue, seconds_now
 from support.fakes import Browsed
 from support.pages import SCENE_ONE, a_report, catalog, elements, write_log
 from support.projects import load_project
@@ -181,6 +181,46 @@ def test_a_run_that_names_sections_keeps_the_rows_of_the_others(tmp_path: Path) 
     assert result.sections == (), "the result reports what this run resolved and not the whole file"
 
 
+# ---- what the seconds were resolved from --------------------------------------------------------
+
+
+def stands(inputs: Inputs, section: int) -> bool:
+    """Whether the cue times on disk were resolved from the section's words and rows as they are now."""
+    written = CueTimes.read(inputs.workspace.cue_times_path)
+    asked = next(block.cues for block in inputs.cues() if block.number == section)
+    return written is not None and written.stands(section, inputs.words(section).words, asked)
+
+
+def test_the_seconds_stand_until_the_section_is_voiced_again(tmp_path: Path) -> None:
+    """`record` and `assemble` ask this before they play the seconds, so a run that skips `cue` is caught."""
+    inputs = a_project(tmp_path, cues={"1": {"cues": [{"id": "1.1:a", "phrase": "there"}]}})
+    cue(inputs, a_run(tmp_path))
+    assert stands(inputs, 1)
+    takes = inputs.takes(required=True)
+    narrated(inputs, *takes.sections, words={1: (WORDS[0], Word(word="there", start=1.2, end=1.6))})
+    assert not stands(inputs, 1)
+    cue(inputs, a_run(tmp_path))
+    assert stands(inputs, 1)
+
+
+def test_a_run_that_names_sections_keeps_the_digests_of_the_others(tmp_path: Path) -> None:
+    inputs = a_project(tmp_path, cues={"1": {"cues": [{"id": "1.1:a", "phrase": "there"}]}})
+    cue(inputs, a_run(tmp_path))
+    cue(inputs, a_run(tmp_path), only=[2])
+    assert stands(inputs, 1)
+
+
+def test_the_seconds_now_are_the_seconds_the_stage_writes(tmp_path: Path) -> None:
+    """`verify` compares the file with this, so the two must be one resolution."""
+    inputs = a_project(
+        tmp_path, cues={"1": {"cues": [{"id": "1.1:a", "phrase": "there"}, {"id": "1.1:z", "phrase": "nowhere"}]}}
+    )
+    result = cue(inputs, a_run(tmp_path))
+    wrote = {(block.section, row.id): row.seconds for block in result.sections for row in block.cues}
+    assert seconds_now(inputs, inputs.cues()) == wrote
+    assert wrote[1, "1.1:z"] is None
+
+
 # ---- the two files read against each other ------------------------------------------------------
 
 
@@ -297,3 +337,27 @@ def test_an_occurrence_counts_across_the_turns_of_its_section(tmp_path: Path) ->
     (block,) = cue(inputs, a_run(tmp_path)).sections
     (row,) = block.cues
     assert row.seconds == round(0.5 + 1.0 + 0.3 + 1.2, 3)
+
+
+PAST_THE_TAIL = {"1": {"cues": [{"id": "1.1:a", "phrase": "$end", "offset_seconds": 1.5}]}}
+"""A cue nudged further past the last word than the section's sound and tail run."""
+
+
+def test_a_cue_nudged_past_the_end_of_its_section_fails_the_run(tmp_path: Path) -> None:
+    """Record and assemble would otherwise make a film that lacks the reveal before anything says so."""
+    inputs = a_project(tmp_path, cues=PAST_THE_TAIL)
+    assert inputs.takes(required=True).span_seconds(1) < 1.6 + inputs.lead_seconds(1) + 1.5
+    result = cue(inputs, a_run(tmp_path))
+    assert [one.code for one in result.findings] == [Code.CUE_PAST_END]
+    assert result.ok is False
+
+
+def test_a_hold_gives_a_cue_past_the_last_sound_time_to_fire(tmp_path: Path) -> None:
+    """The page keeps running through its hold, so a cue that lands in it is in the film."""
+    inputs = load_project(
+        tmp_path, TOML.replace('scene = "1"', 'scene = "1"\nhold_seconds = 5.0'), page=SCENE_ONE, cues=PAST_THE_TAIL
+    )
+    narrated(
+        inputs, a_take(1, seconds=2.0, sound_end_seconds=1.7, lead_seconds=inputs.lead_seconds(1)), words={1: WORDS}
+    )
+    assert cue(inputs, a_run(tmp_path)).findings == ()

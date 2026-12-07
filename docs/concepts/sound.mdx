@@ -36,8 +36,7 @@ says what a viewer reads in its place.
 ## The score stage
 
 `score` is the fourth stage of the six. It generates the music, the ambience bed and the effects
-this project describes, from the prompts in `[score]`, through the sound provider
-`[score] provider` names, which is ElevenLabs's sound and music endpoints with the key and
+this project describes, from the prompts in `[score]`, through ElevenLabs's sound and music endpoints with the key and
 `base_url` of `[elevenlabs]`. It spends, which is why it runs where it does: it is the last stage that can buy anything,
 so `decktalk build --to record` stops before it and an unpaid draft loop never reaches it.
 
@@ -143,12 +142,12 @@ that bought it: the endpoint as the sound provider publishes it and the body it 
 rather than bought again, and the ledger is written after every paid call, so a run stopped half way
 through a long piece keeps what it has and asks only for the rest.
 
-A planned item nobody has bought is a [`SOUND_MISSING`](/reference/findings/SOUND_MISSING) warning
+A planned item nobody has bought is a [`SOUND_MISSING`](/reference/findings#SOUND_MISSING) warning
 against the path a mix would look for, and `assemble` reports the same code when it meets that path
 empty. The layer plays as silence and the film is still made, so `decktalk build --no-spend` on a
 project with a score exits 0, and `--fail-on warning` makes it fail. A music file, an ambience file
 or an effect file the project names and that no score item writes is the author's own, so its
-absence is a [`FILE_MISSING`](/reference/findings/FILE_MISSING) error. That layer plays as silence
+absence is a [`FILE_MISSING`](/reference/findings#FILE_MISSING) error. That layer plays as silence
 too, and the build stops after `assemble`. An effect whose cue did not resolve is a sentence on the stream, and the sound is left out
 of the mix and out of the captions.
 
@@ -234,7 +233,7 @@ The defaults are -16 LUFS and a -1.5 dBTP ceiling, so the limiter acts on peaks 
 `[audio] range_max_lu` is the loudness range the measurement is made against, and its default
 is 11 LU.
 
-[`MIX_LOUDNESS`](/reference/findings/MIX_LOUDNESS) reports what the pass could not fix. It is raised
+[`MIX_LOUDNESS`](/reference/findings#MIX_LOUDNESS) reports what the pass could not fix. It is raised
 when the measured true peak is above the ceiling, and when the measured integrated loudness sits more
 than 1 LU from the target. It is a warning, because it is a measurement of a film rather
 than a fault in it, and a reader decides.

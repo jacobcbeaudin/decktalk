@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from decktalk.findings import Applicability, Code, EditFix, Severity
 from decktalk.inputs.cues import Cue, CuedSection, Spoken
 from decktalk.pipeline import Stage
@@ -277,3 +279,16 @@ def test_the_phrase_offered_for_a_symbol_or_a_hyphenated_word_resolves_on_its_fi
     offered = nearest_phrase(Cue(id="1.1:a", phrase="teams state of the arts"), SYMBOLS)
     assert offered is not None
     assert anchor_time(*heard(Cue(id="1.1:a", phrase=offered), SYMBOLS)) == 0.9
+
+
+@pytest.mark.parametrize(("offset", "codes"), [(0.1, []), (0.2, [Code.CUE_PAST_END]), (1.0, [Code.CUE_PAST_END])])
+def test_a_cue_at_or_past_the_end_of_its_section_is_an_error(offset: float, codes: list[Code]) -> None:
+    """The film cuts the section away at its length, so a cue that resolves there or later is never seen."""
+    block = CuedSection(number=1, cues=(Cue(id="1.1:a", phrase="$end", offset_seconds=offset),))
+    _sections, found, _notes = resolve_sections(
+        [block], {1: WORDS}, clips=set(), estimated=set(), spans={1: 2.5}, stage=Stage.CUE
+    )
+    assert [one.code for one in found] == codes
+    if found:
+        assert found[0].severity is Severity.ERROR
+        assert f"{2.3 + offset:.2f}s" in found[0].message and "2.50s" in found[0].message

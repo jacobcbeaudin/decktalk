@@ -17,8 +17,14 @@ from decktalk.results import SoundKind
 from decktalk.secret import Secret
 from decktalk.settings import ElevenLabsConfig
 from decktalk.speech import http as _http
-from decktalk.speech.sound import SOUNDS, SoundContext, SoundProviders, SoundRequest, endpoint
-from decktalk.speech.sound.elevenlabs import MUSIC_PATH, PUBLISHED_BASE, SOUND_PATH, ElevenLabsSound, sound_body
+from decktalk.speech.sound import SoundContext, SoundRequest, endpoint
+from decktalk.speech.sound.elevenlabs import (
+    MUSIC_PATH,
+    PUBLISHED_BASE,
+    SOUND_PATH,
+    ElevenLabsSound,
+    sound_body,
+)
 
 SENTINEL = "sk_sentinel_sound_key_that_must_never_print"
 AUDIO = b"ID3 a sound"
@@ -64,7 +70,7 @@ def test_an_effect_is_bought_from_the_sound_endpoint_of_the_base_it_was_built_wi
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     asked = answers(monkeypatch)
-    sound = SoundProviders(factories=SOUNDS).provider("elevenlabs", a_context())
+    sound = ElevenLabsSound.for_context(a_context())
     assert sound.effect(CHIME, output_format=FORMAT) == AUDIO
     (sent,) = asked
     assert sent["url"] == f"{BASE}{SOUND_PATH}?output_format={FORMAT}"
@@ -99,7 +105,7 @@ def test_the_key_is_never_printed_by_the_adapter() -> None:
 
 def test_the_base_the_machine_names_is_used_as_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
     asked = answers(monkeypatch)
-    sound = SoundProviders(factories=SOUNDS).provider("elevenlabs", a_context(base_url="http://127.0.0.1:9/v1/"))
+    sound = ElevenLabsSound.for_context(a_context(base_url="http://127.0.0.1:9/v1/"))
     sound.effect(CHIME, output_format=FORMAT)
     assert asked[0]["url"] == f"http://127.0.0.1:9/v1{SOUND_PATH}?output_format={FORMAT}"
 
@@ -107,6 +113,6 @@ def test_the_base_the_machine_names_is_used_as_it_is(monkeypatch: pytest.MonkeyP
 def test_the_endpoint_a_digest_names_is_the_published_one_whatever_base_is_set() -> None:
     """At the default base the published endpoint is the URL every bought sound's digest was taken over."""
     assert PUBLISHED_BASE == ElevenLabsConfig().base_url
-    assert endpoint("elevenlabs", SoundKind.EFFECT) == f"{PUBLISHED_BASE}{SOUND_PATH}"
-    assert endpoint("elevenlabs", SoundKind.AMBIENCE) == f"{PUBLISHED_BASE}{SOUND_PATH}"
-    assert endpoint("elevenlabs", SoundKind.MUSIC) == f"{PUBLISHED_BASE}{MUSIC_PATH}"
+    assert endpoint(SoundKind.EFFECT) == f"{PUBLISHED_BASE}{SOUND_PATH}"
+    assert endpoint(SoundKind.AMBIENCE) == f"{PUBLISHED_BASE}{SOUND_PATH}"
+    assert endpoint(SoundKind.MUSIC) == f"{PUBLISHED_BASE}{MUSIC_PATH}"

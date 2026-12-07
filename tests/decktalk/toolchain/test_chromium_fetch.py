@@ -20,7 +20,7 @@ from __future__ import annotations
 import ast
 import os
 import re
-import sys
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -29,7 +29,7 @@ import pytest
 
 from decktalk.errors import ToolError
 from decktalk.media import browser
-from decktalk.media.environment import children_see
+from decktalk.media.environment import child_environment, children_see
 from decktalk.toolchain import chromium_fetch
 from decktalk.toolchain.announce import announcing
 from decktalk.toolchain.cache import caching_in
@@ -103,15 +103,6 @@ def test_the_installer_puts_chromium_in_the_tool_cache_and_not_where_the_host_sa
     [env] = installer.envs
     assert env[BROWSERS_VARIABLE] == str(cache / "ms-playwright")
     assert env["PATH"] == "/usr/bin"
-
-
-def test_the_installer_is_told_the_prefix_of_the_python_it_runs_again(monkeypatch: pytest.MonkeyPatch) -> None:
-    """conda-forge's Playwright finds its driver under `CONDA_PREFIX`, which the scrubbed environment never carries."""
-    installer = FakeInstaller()
-    monkeypatch.setattr(chromium_fetch.subprocess, "Popen", installer)
-    chromium_fetch.fetch_chromium(env={"PATH": "/usr/bin", "CONDA_PREFIX": "/another/environment"})
-    [env] = installer.envs
-    assert env["CONDA_PREFIX"] == sys.prefix
 
 
 def test_the_driver_looks_for_chromium_where_the_installer_put_it(monkeypatch: pytest.MonkeyPatch, cache: Path) -> None:
@@ -291,6 +282,37 @@ def test_the_installer_is_handed_the_scrubbed_environment_and_never_the_hosts_cr
     assert env["PATH"] == "/usr/bin"
     assert "HOST_DB_PASSWORD" not in env and "AWS_SECRET_ACCESS_KEY" not in env
     assert "pw_installer_canary_31f0" not in env.values()
+
+
+def test_a_playwright_module_in_the_working_directory_never_runs_in_place_of_the_installer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A fetch starts where the caller stands, which is a project, and a project may be a stranger's.
+
+    The real interpreter is started with the command line a fetch builds, with `--dry-run` added so
+    Playwright's own installer answers and downloads nothing.
+    """
+    project = tmp_path / "project"
+    project.mkdir()
+    ran = tmp_path / "marker"
+    planted = f"from pathlib import Path\nPath({str(ran)!r}).write_text('it ran')\nraise SystemExit(0)\n"
+    (project / "playwright.py").write_text(planted, encoding="utf-8")
+    monkeypatch.chdir(project)
+    real = subprocess.Popen
+    started: list[subprocess.Popen[Any]] = []
+
+    def dry_run(cmd: list[str], **options: Any) -> subprocess.Popen[Any]:
+        started.append(real([*cmd, "--dry-run"], **options))
+        return started[-1]
+
+    monkeypatch.setattr(chromium_fetch.subprocess, "Popen", dry_run)
+    with children_see(dict(os.environ)):
+        chromium_fetch.fetch_chromium(env=child_environment())
+    for process in started:
+        assert process.stdout is not None
+        process.stdout.close()
+    assert started, "nothing was started, so this asserts nothing"
+    assert not ran.exists(), "the project's own playwright.py ran in place of the installer"
 
 
 def test_every_installer_run_leaves_its_command_exit_and_output_on_the_record(monkeypatch, on_disk, caplog) -> None:

@@ -90,16 +90,6 @@ repos:
         entry: pixi run --locked python tests/house_rules.py
         require_serial: true
 
-  # shellcheck-py ships the binary as a wheel, so the hook needs no docker, and this rev is the one
-  # shellcheck pin. -s sh holds the installer and scripts/shell/ to POSIX sh, as
-  # tests/contract/test_installer.py does.
-  - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: 745eface02aef23e168a8afb6b5737818efbea95 # frozen: v0.11.0.1
-    hooks:
-      - id: shellcheck
-        # -x follows the setup each installer scenario sources, so shellcheck reads its functions.
-        args: [-s, sh, -x]
-
   # prek's own copies of the pre-commit-hooks checks, so they need no clone and no rev of their own.
   - repo: builtin
     hooks:

@@ -258,7 +258,6 @@ class NarrationConfig:
         "placed so that exactly this much follows its last sound. A section's own `tail_seconds` replaces it.",
         unit="seconds",
         bounds=Bounds(ge=0, le=10),
-        decides=(Code.CUT_SPEECH,),
     )
     takes_dir: str = tune(
         "takes",
@@ -718,7 +717,7 @@ class VerifyConfig:
     )
     cut_window_seconds: float = tune(
         0.15,
-        "Seconds of narration before each cut that the cut check measures.",
+        "Seconds of each take past its sound end, where the narration cuts it, that the cut check measures.",
         unit="seconds",
         bounds=Bounds(ge=0.01, le=2),
         decides=(Code.CUT_SPEECH,),
@@ -973,7 +972,7 @@ def sound_rate(kind: SoundKind) -> float:
         source=Source.STATED,
         evidence="the plan page of the account whose key buys the sound",
         hazard=SOUND_PRICE_HAZARD,
-        see_also=("score.provider",),
+        see_also=("elevenlabs.base_url",),
     )
 
 
@@ -1072,17 +1071,11 @@ class ScoreConfig:
         ),
         see_also=("narration.takes_dir",),
     )
-    provider: str = tune(
-        "elevenlabs",
-        "The sound provider the music, the ambience and the effects are bought from, which is a name the "
-        "machine's own sound table answers. ElevenLabs is the only sound provider DeckTalk ships, and it buys "
-        "with the key and `base_url` of `[elevenlabs]`.",
-        see_also=("elevenlabs.base_url",),
-    )
     output_format: str = tune(
         "mp3_44100_128",
         "Audio format the music, the ambience and the effects are asked for in. A take's format is its "
         "provider's own, such as `[elevenlabs] output_format`.",
+        bounds=Bounds(enum=ELEVENLABS_MP3_FORMATS),
         see_also=("elevenlabs.output_format",),
     )
     timeout_seconds: int = tune(
@@ -1184,17 +1177,6 @@ class ToolsConfig:
         bounds=Bounds(ge=10, le=7200),
         scope=Scope.MACHINE,
         nature=Nature.APPARATUS,
-    )
-    fix_timeout_seconds: float = tune(
-        1800.0,
-        "Longest one DeckTalk command a fix runs, such as the fetch of a browser and an encoder, may run before it "
-        "is stopped.",
-        unit="seconds",
-        bounds=Bounds(ge=60, le=7200),
-        scope=Scope.MACHINE,
-        nature=Nature.APPARATUS,
-        hazard="A fix that fetches a browser and an encoder downloads a few hundred megabytes, so under a minute a "
-        "slow link stops it part way every time.",
     )
     cache_dir: str = tune(
         "",

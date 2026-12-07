@@ -241,6 +241,20 @@ def test_a_host_that_refused_the_connection_is_asked_again(monkeypatch, waits):
     assert len(sent) == 3 and len(waits) == 2
 
 
+def test_a_request_that_could_not_be_sent_never_quotes_the_key_its_reason_echoes(monkeypatch):
+    """A proxy or an invalid URL may echo a header in its reason, which is quoted in the message."""
+
+    def echoes() -> NoReturn:
+        raise urllib.error.URLError(f"bad header X-API-Key: {SENTINEL}")
+
+    counted_opener(monkeypatch, echoes)
+    with pytest.raises(ProviderError) as caught:
+        _http.post_json("https://x.test/speak", {}, {"X-API-Key": SENTINEL}, secrets=(KEY,), timeout=1, retries=0)
+    message = str(caught.value)
+    assert "could not reach https://x.test/speak" in message
+    assert SENTINEL not in message and _http.CREDENTIAL in message
+
+
 def test_a_reply_that_is_not_an_object_is_refused_rather_than_read(httpserver, waits):
     """The caller reads fields off what comes back, so a list or a number is refused where it arrives."""
     httpserver.expect_request("/list").respond_with_data("[1, 2, 3]")

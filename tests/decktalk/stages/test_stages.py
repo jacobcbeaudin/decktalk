@@ -16,7 +16,7 @@ from pathlib import Path
 
 from decktalk.artifacts import TakeInputs, Takes
 from decktalk.inputs.document import PageSection
-from decktalk.stages import page_seconds, section_targets, selects
+from decktalk.stages import page_seconds, recorded_seconds, section_targets, selects
 from support.paths import DATA
 from support.projects import MINIMAL_TOML, load_project
 from support.takes import a_take
@@ -99,3 +99,23 @@ def test_a_page_section_runs_its_frames_and_its_hold_or_nothing_without_a_take()
     takes = Takes(script="script.md", model="m", output_format="f", sections=(a_take(1, seconds=1.02),))
     assert page_seconds(takes, PageSection(1, "deck/a.html", "1", hold_seconds=1.5), 25) == 2.54
     assert page_seconds(takes, PageSection(2, "deck/a.html", "2", hold_seconds=1.5), 25) == 0.0
+
+
+def test_a_section_is_recorded_for_its_own_span_whatever_comes_before_it() -> None:
+    """The film's length for a section moves with where it starts, and a recording keyed on that was made again."""
+    two = PageSection(2, "deck/a.html", "2", hold_seconds=1.5)
+    lengths, cuts = set(), set()
+    for before in (1.0, 1.01, 1.02, 1.03, 1.04):
+        rows = (a_take(1, seconds=before), a_take(2, seconds=1.02))
+        takes = Takes(script="script.md", model="m", output_format="f", sections=rows)
+        lengths.add(recorded_seconds(takes, two, 25))
+        cuts.add(page_seconds(takes, two, 25))
+    # 1.02 s is 25.5 frames, which is recorded as 26 and one more, and the hold is recorded after them.
+    assert lengths == {2.58}
+    assert cuts == {2.5, 2.54}
+    assert max(cuts) <= min(lengths)
+
+
+def test_a_section_with_no_take_has_no_length_to_record() -> None:
+    takes = Takes(script="script.md", model="m", output_format="f", sections=(a_take(1, seconds=1.02),))
+    assert recorded_seconds(takes, PageSection(2, "deck/a.html", "2", hold_seconds=1.5), 25) == 0.0

@@ -22,6 +22,7 @@ from decktalk.artifacts import (
     TimedBy,
     Words,
 )
+from decktalk.artifacts.cue_times import resolved_from
 from decktalk.errors import ErrorCode, InputError, NotBuiltError
 from decktalk.inputs import PAID_FOLDERS as LOADED_PAID_FOLDERS
 from decktalk.inputs import Inputs
@@ -576,6 +577,22 @@ def test_the_preview_document_names_the_scene_each_section_plays(tmp_path):
     assert inputs.preview_cues() == {
         "sections": [{"key": "01", "scene": "1", "cues": [{"cue": "1.1:open", "at": 1.5}]}]
     }
+
+
+def test_cue_times_stand_only_for_the_words_and_the_rows_they_were_resolved_from(tmp_path):
+    """A stage that plays the seconds asks this first, so a take voiced again is never played by the old ones."""
+    inputs = Inputs.load(write_project(tmp_path, MINIMAL_TOML), environ={})
+    asked = {"sections": {"1": {"cues": [{"id": "1.1:open", "phrase": "hello"}]}}}
+    inputs.cues_path.write_text(json.dumps(asked), encoding="utf-8")
+    assert inputs.stale_cue_sections([1]) == ()
+    block = SectionCues(section=1, key="01", estimated=False, cues=(CueTime(id="1.1:open", phrase="hello"),))
+    CueTimes(sections=(block,)).write(inputs.workspace.cue_times_path)
+    assert inputs.stale_cue_sections([1]) == (1,)
+    assert inputs.stale_cue_sections([2]) == ()
+    (cues,) = inputs.cues()
+    stamp = resolved_from(inputs.words(1).words, cues.cues)
+    CueTimes(sections=(block,), resolved_from={1: stamp}).write(inputs.workspace.cue_times_path)
+    assert inputs.stale_cue_sections([1]) == ()
 
 
 SERVED_TOML = """

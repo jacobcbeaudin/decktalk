@@ -9,7 +9,7 @@ a later run reads: the only files it touches are its own events file and the bui
 while it measures. This is the page to read when a number it printed is not the number you expected.
 
 Five things are measured. Every section must open on a real picture past its dip to black. The
-narration must be quiet in the window before each cut, so no cut lands on a word. A section that
+No take may still be sounding past the point where the narration cuts it, so no cut lands on a word. A section that
 declares itself seamless must open on the picture the section before it ended on. Every cue must
 change the picture, by enough to be seen, within the offset limit of the word it was promised to,
 with every declared motion around it masked out. And every declared motion must depart and arrive on
@@ -109,13 +109,16 @@ needs `after_dip_seconds` raised past it. A clip section gets a row like any oth
 
 ## Cuts
 
-For each section that has a take, `verify` measures the level of the narration track alone over the
-window before the section's narration ends. The window is `verify.cut_window_seconds` or the take's
-own span, whichever is shorter, and the level is an RMS. Above `verify.cut_max_dbfs` the cut is
-falling on a word.
+The narration plays each take to its sound end and cuts it there, so that is where a word can be
+sliced. For each section that has a take, `verify` reads every one of its takes from its own file
+and measures the level in the window just after that take's sound end, which is the sound the cut
+throws away. The window is `verify.cut_window_seconds` or what is left of the file, whichever is
+shorter, and the level is an RMS. The row carries the loudest of the section's takes. Above
+`verify.cut_max_dbfs` a take was still sounding where it was cut, which is `CUT_SPEECH`.
 
-The narration track is read alone on purpose, so music or a sound effect at a boundary is never taken
-for speech. A clip section carries its own audio and has no row.
+Each take is read alone on purpose, so music or a sound effect at a boundary is never taken for
+speech, and the silence DeckTalk places after a take is never measured in place of the take. A clip
+section carries its own audio and has no row.
 
 Each row also carries a step, which is how far the level of the finished film jumps across the cut,
 measured over a twentieth of a second on each side. It is reported for a reader and no limit is held
@@ -295,8 +298,11 @@ measured at `verify.onset_diff_luma`, which is a much lower luma difference than
 
 After a build on placeholders, the narration is click audio with a click at every word start and one
 where the last word ends, so the film's own audio can be measured against its own picture. `verify`
-searches `verify.click_search_seconds` on each side of the cue's second, inside that cue's section
-alone, and takes the loudest sample. A sample under `verify.click_floor_dbfs` is not a click, and
+reads the joined narration, `build/narrate/narration.mp3`, rather than the film, so music and
+effects over it are never taken for a click. It searches `verify.click_search_seconds` on each side
+of the cue's second, inside that cue's section alone, and takes the loudest sample. Only a section
+whose every turn is a placeholder is searched, so a voiced section in a film that also holds a
+placeholder is measured as a voiced one. A sample under `verify.click_floor_dbfs` is not a click, and
 DeckTalk generates its own click at -24 dBFS, so a floor at or above that finds nothing at all.
 
 - When a click is found, it becomes the row's `Spoken`, and `Offset` is the onset less the click.
@@ -390,7 +396,7 @@ its stream that it measured none of them. Such a cue is never passed.
 | Code | Severity | What it means | Keys that move it |
 |---|---|---|---|
 | `RECORD_BLACK` | error | A section opens on a frame with nothing visible in it. | `verify.after_dip_seconds`, `verify.black_max_luma` |
-| `CUT_SPEECH` | error | Speech is still sounding at a section cut, so the film slices a word in two. | `verify.cut_window_seconds`, `verify.cut_max_dbfs`, `narration.tail_seconds`, `narration.sound_end_noise_dbfs`, `narration.sound_end_min_run_seconds` |
+| `CUT_SPEECH` | error | A take is still sounding past its sound end, where the narration cuts it, so the film slices a word in two. | `verify.cut_window_seconds`, `verify.cut_max_dbfs`, `narration.sound_end_noise_dbfs`, `narration.sound_end_min_run_seconds` |
 | `CUT_POP` | error | A seamless section's cut shows, because too much of the picture changes across it. | `verify.cut_change_max_percent` |
 | `CUE_NO_CHANGE` | error | Nothing measurable happened at the cue's second. | `verify.changed_share_min_percent`, `verify.margin_min_points`, `verify.probe_delays_seconds`, `verify.probe_diff_luma`, `video.crf` |
 | `CUE_THIN_CHANGE` | warning | The cue passed the change test by less than the thin factor. | `verify.thin_change_factor`, `verify.changed_share_min_percent`, `verify.margin_min_points`, `verify.probe_diff_luma`, `video.crf` |
@@ -400,14 +406,14 @@ its stream that it measured none of them. Such a cue is never passed.
 | `MOTION_OFF` | error | A declared motion departed or arrived outside the offset limit of its word, or a departure never moved. | `verify.cue_offset_max_ms`, `verify.motion_floor_percent` |
 | `MOTION_NO_EDGE` | error | A declared motion came to rest before its word, so no frame shows it land on the word. | `verify.cue_offset_max_ms`, `verify.motion_floor_percent` |
 | `MOTION_MASK_LARGE` | warning | Declared motion covered more of the frame around a cue than the mask allows before it says so. | `verify.motion_mask_max_percent` |
-| `CUE_STALE` | error | The cue times on disk were placed from a different `cues.json` than the project's, so the film was cut to moments nobody asks for now. Run `decktalk build`. | none |
+| `CUE_STALE` | error | The cue times on disk were placed from a different `cues.json` than the project's, or from other words than its takes hold now, so the film was cut to moments nobody asks for now. Run `decktalk build`. | none |
 
 `verify` also raises again every finding the recording logs hold, such as
 `RECORD_TRUNCATED`, `PAGE_KATEX_ERROR` and every warning the runtime reported while it recorded. Those
 are read from the log rather than measured, which is why recording that section again is the only
 thing that clears one.
 
-Each finding has a page of its own under `/reference/findings/`, and
+Each finding has a row of its own in [Finding codes](/reference/findings), and
 [Configuration](/reference/configuration#which-key-moves-which-failure) is the same index in reverse.
 `decktalk schema` prints every code with the keys that decide it as JSON, in its `decides` list.
 
@@ -471,7 +477,7 @@ of its own.
 | `film` | string | The film this call measured, relative to the project. |
 | `film_seconds` | number | How long that film runs. |
 | `starts[]` | array | One object per section the film plays, with `section`, `at_seconds` for where the frame was read and `luma` for its brightest pixel. |
-| `cuts[]` | array | One object per section with a take, with `section`, `at_seconds` for where its narration ends in the film, `speech_dbfs` for the level in the window before it and `step_dbfs` for the jump across it. |
+| `cuts[]` | array | One object per section with a take, with `section`, `at_seconds` for where its narration ends in the film, `speech_dbfs` for the loudest any of its takes still sounds in the window after its own sound end and `step_dbfs` for the jump across it. |
 | `seams[]` | array | One object per assembled section that sets `seamless`, with `section`, `at_seconds` and `drift_seconds`. |
 | `cues[]` | array | One object per cue, with the columns of the printed table plus `change_percent` and `skipped`. |
 | `motions[]` | array | One object per measured landing, with `section`, `cue`, `kind`, `spoken`, `shown` and `offset_seconds`, in film order. |
@@ -487,5 +493,5 @@ A skipped cue has `null` in `shown`, `offset_seconds` and `change_percent`. A me
 
 - **Run it and read every flag:** [CLI](/reference/cli)
 - **Move a limit:** [Configuration](/reference/configuration#verify)
-- **Read one code:** [Findings](/reference/findings/CUE_OFF)
+- **Read one code:** [Findings](/reference/findings#CUE_OFF)
 - **Fix a failed check:** [Troubleshooting](/help/troubleshooting)
