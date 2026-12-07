@@ -13,7 +13,8 @@
 
 `uv run` builds the project environment from uv.lock and runs this script in it, and every command a
 row runs is found in that same environment, so uv.lock decides every Python tool and every package a
-check sees. The script imports nothing outside the standard library, so a workflow reads the table
+check sees. The floors row is the one exception: it runs in an environment of its own, solved at the
+lowest versions without uv.lock. The script imports nothing outside the standard library, so a workflow reads the table
 with the runner's own Python before uv is there.
 
 `GROUPS` below is the only place any check is written down. A workflow reads this table at runtime and
@@ -923,21 +924,27 @@ def node_line() -> str:
 
 
 def node_problem() -> str | None:
-    """Why this machine's Node cannot stand in for the one CI installs, or None when it is on the same line.
+    """Why this machine's Node cannot stand in for the one CI installs, or None when it can.
 
     uv installs no Node, so a person installs it, and a clone set up on another line would compile
-    the runtime and run its tests on a Node no leg of CI runs. The line is held and the release is
-    not, because a person's installer and CI's rarely land on the same patch.
+    the runtime and run its tests on a Node no leg of CI runs. The line is held, and so is the minor
+    as a floor, because package.json asks for it. The patch is not held, because a person's installer
+    and CI's rarely land on the same one.
     """
     line = node_line()
-    install = f"Install Node {line}, the line .node-version names, and run this again."
+    engines = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["engines"]["node"]
+    floor = int(engines.removeprefix(">=").split(".")[1])
+    install = f"Install Node {line}.{floor} or a later release of that line, and run this again."
     program = shutil.which("node")
     if program is None:
         return f"node is not on this machine's PATH. {install}"
     answered = subprocess.run((program, "--version"), capture_output=True, text=True, check=False)
     found = answered.stdout.strip().removeprefix("v")
-    if answered.returncode != 0 or found.split(".")[0] != line:
+    parts = found.split(".")
+    if answered.returncode != 0 or parts[0] != line:
         return f"{program} is Node {found or 'of no version it will name'}, which is not on that line. {install}"
+    if len(parts) < 2 or not parts[1].isdigit() or int(parts[1]) < floor:
+        return f"{program} is Node {found}, which is older than package.json allows. {install}"
     return None
 
 

@@ -159,7 +159,8 @@ def node_answers(monkeypatch: pytest.MonkeyPatch, version: str | None) -> None:
     [
         pytest.param(None, "not on this machine's PATH", id="no Node"),
         pytest.param("v26.13.1", "is Node 26.13.1", id="another line"),
-        pytest.param(f"v{check.node_line()}.0.0", None, id="another release of the line"),
+        pytest.param(f"v{check.node_line()}.0.0", "older than package.json allows", id="below the floor"),
+        pytest.param(f"v{check.node_line()}.99.0", None, id="a later release of the line"),
     ],
 )
 def test_setup_refuses_a_machine_whose_node_is_missing_or_on_another_line(
@@ -220,7 +221,7 @@ def test_no_command_that_builds_or_enters_the_floors_environment_can_write_the_l
     assert install[:3] == ("uv", "pip", "install")
     assert install[install.index("--resolution") + 1] == "lowest-direct"
     assert install[install.index("--python") + 1] == check.FLOORS_ENVIRONMENT
-    assert check.IN_FLOORS[:3] == ("uv", "run", "--no-project")
+    assert check.IN_FLOORS == ("uv", "run", "--no-project", "--python", check.FLOORS_ENVIRONMENT)
     assert [group.name for group in check.GROUPS if group.inside] == ["floors"]
 
 
