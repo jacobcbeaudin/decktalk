@@ -638,22 +638,19 @@ def test_a_browser_that_will_not_launch_is_a_row_and_a_warning_that_says_why(
     assert data_of(said) == {"reason": "Target page, context or browser has been closed"}
 
 
-def test_a_browser_that_is_not_installed_says_so_and_names_the_command_that_fetches_it(
+def test_a_browser_that_is_not_installed_is_a_row_and_no_line_of_its_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A machine with no browser on disk was never fetched, so the warning names `install`, not a launch."""
+    """The finding `doctor` raises for the row names `install`, so a second line on stderr said it twice,
+    under `--json` and in the run where `--fix` then fetched the browser."""
     missing = FakeChromium(tmp_path / "chrome")
     monkeypatch.setattr("playwright.sync_api.sync_playwright", missing.started())
     row = a_machine(tmp_path)._browser_row()
     assert (row.version, row.path) == (None, None)
-    [said] = [record for record in caplog.records if record.name == "decktalk.machine"]
-    assert (said.levelname, said.getMessage()) == (
-        "WARNING",
-        "Chromium is not installed. Run decktalk install to fetch it.",
-    )
+    assert [record for record in caplog.records if record.name == "decktalk.machine"] == []
 
 
-def test_a_browser_whose_headless_shell_is_missing_says_the_shell_is_not_installed(
+def test_a_browser_whose_headless_shell_is_missing_is_a_row_and_no_line_of_its_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A headless launch runs the headless shell, so a full browser alone on disk still cannot record."""
@@ -663,11 +660,90 @@ def test_a_browser_whose_headless_shell_is_missing_says_the_shell_is_not_install
     monkeypatch.setattr("playwright.sync_api.sync_playwright", FakeChromium(executable, refusal=shell).started())
     row = a_machine(tmp_path)._browser_row()
     assert (row.version, row.path) == (None, None)
+    assert [record for record in caplog.records if record.name == "decktalk.machine"] == []
+
+
+def named_browser(tmp_path: Path, executable: Path) -> Machine:
+    """A machine whose `[tools] chromium` names `executable`, with an empty tool cache."""
+    tools = ToolsConfig(cache_dir=str(tmp_path / "cache"), chromium=str(executable))
+    return replace(a_machine(tmp_path), toolchain=Toolchain(tools=tools))
+
+
+def test_the_browser_row_launches_the_executable_the_tools_table_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A build records with the browser `[tools] chromium` names, and `doctor` reported it missing
+    because it launched the one in the cache, which such a machine never fetched."""
+    executable = tmp_path / "own" / "chrome"
+    executable.parent.mkdir()
+    executable.write_bytes(b"")
+    chromium = FakeChromium(tmp_path / "cache" / "chrome")
+    monkeypatch.setattr("playwright.sync_api.sync_playwright", chromium.started())
+    row = named_browser(tmp_path, executable)._browser_row()
+    assert (row.version, row.path) == (BareBrowser.version, executable)
+    assert chromium.asked == [{"executable_path": str(executable)}]
+
+
+def test_a_named_browser_that_is_not_on_disk_says_why_because_install_would_not_fetch_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The finding for a missing browser names `install`, which fetches into the cache and never to a named path."""
+    monkeypatch.setattr("playwright.sync_api.sync_playwright", FakeChromium(tmp_path / "chrome").started())
+    row = named_browser(tmp_path, tmp_path / "own" / "chrome")._browser_row()
+    assert row.version is None
     [said] = [record for record in caplog.records if record.name == "decktalk.machine"]
-    assert (said.levelname, said.getMessage()) == (
-        "WARNING",
-        "Chromium's headless shell is not installed. Run decktalk install to fetch it.",
+    assert said.getMessage() == "Chromium did not launch."
+    assert "Executable doesn't exist" in data_of(said)["reason"]
+
+
+@pytest.mark.usefixtures("launched")
+def test_doctor_reports_an_encoder_fetched_after_the_machine_was_built(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`doctor --fix` fetched the pair and then reported it missing, because the machine still held
+    the toolchain it found when it was built."""
+    here = a_machine(tmp_path)
+    pair = (str(tmp_path / "ffmpeg"), str(tmp_path / "ffprobe"))
+    monkeypatch.setattr(machine_module, "installed_paths", lambda _tools: pair)
+    result = here.doctor()
+    assert [(tool.tool, tool.path) for tool in result.tools[1:3]] == [
+        ("ffmpeg", tmp_path / "ffmpeg"),
+        ("ffprobe", tmp_path / "ffprobe"),
+    ]
+    assert result.ok and result.findings == ()
+
+
+def test_install_fetches_the_encoder_before_a_browser_fetch_that_may_be_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A user who could give no password was left without ffmpeg too, because the browser went first."""
+    fetched: list[str] = []
+    monkeypatch.setattr(Machine, "_browser_row", rows(ABSENT))
+    monkeypatch.setattr(
+        machine_module,
+        "fetch_ffmpeg",
+        lambda **_: fetched.append("ffmpeg") or (str(tmp_path / "ffmpeg"), str(tmp_path / "ffprobe")),
     )
+
+    def refused(**_asked: object) -> None:
+        assert fetched == ["ffmpeg"], "the browser was fetched before the encoder"
+        raise machine_module.ToolError("playwright install failed: sudo: a password is required", hint="")
+
+    monkeypatch.setattr(machine_module.chromium_fetch, "fetch_chromium", refused)
+    with pytest.raises(machine_module.ToolError):
+        a_machine(tmp_path).install()
+    assert fetched == ["ffmpeg"]
+
+
+def test_only_a_user_who_is_not_root_is_asked_for_a_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Playwright goes through sudo only when the process is not root."""
+    monkeypatch.setattr(machine_module, "installs_system_libraries", lambda: True)
+    monkeypatch.setattr(machine_module.os, "geteuid", lambda: 0, raising=False)
+    assert not machine_module.asks_for_password()
+    monkeypatch.setattr(machine_module.os, "geteuid", lambda: 1000, raising=False)
+    assert machine_module.asks_for_password()
+    monkeypatch.setattr(machine_module, "installs_system_libraries", lambda: False)
+    assert not machine_module.asks_for_password()
 
 
 def test_install_does_not_tell_you_to_run_install(

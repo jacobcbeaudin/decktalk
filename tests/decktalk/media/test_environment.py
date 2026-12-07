@@ -43,6 +43,13 @@ def test_a_project_s_program_is_handed_no_proxy_name_since_its_url_can_carry_a_p
         assert child_environment()["HTTPS_PROXY"] == "http://user:pass@proxy:3128"
 
 
+def test_the_mirror_chromium_is_downloaded_from_reaches_the_fetch_and_no_program():
+    """The installer never saw the mirror, so a machine that named one still downloaded from the default host."""
+    with children_see({"PLAYWRIGHT_DOWNLOAD_HOST": "https://user:pass@mirror.corp", "HOME": "/h"}):
+        assert child_environment()["PLAYWRIGHT_DOWNLOAD_HOST"] == "https://user:pass@mirror.corp"
+        assert "PLAYWRIGHT_DOWNLOAD_HOST" not in program_environment()
+
+
 def test_a_name_windows_spells_its_own_way_is_still_carried():
     with children_see({"SystemRoot": r"C:\Windows", "Path": r"C:\Windows\system32"}):
         assert child_environment()["SystemRoot"] == r"C:\Windows"

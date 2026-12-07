@@ -66,7 +66,7 @@ class SoundEntry(Model):
         description="The digest of each music part, in the order they are joined, and empty for a single request. "
         "A part still to buy is the empty string in the row of a piece that is not finished.",
     )
-    request: str = Field(description="The request body as compact JSON with its keys sorted, so a reader sees it.")
+    request: str = Field(description="The request body as JSON on one line with its keys sorted, so a reader sees it.")
 
 
 class Ledger(Stored):

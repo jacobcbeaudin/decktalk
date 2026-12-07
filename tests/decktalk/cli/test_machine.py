@@ -60,6 +60,26 @@ def test_install_fetches_and_reports_the_cache(run, machine, answers) -> None:
     assert made.called("install")
 
 
+def test_install_asks_before_a_password_is_asked_for(run, machine, answers, monkeypatch) -> None:
+    monkeypatch.setattr(commands.machines, "asks_for_password", lambda: True)
+    made = machine(install=answers["install"])
+    ran = run("install", stdin="n\n", tty=True)
+    assert "asks for your password. Carry on?" in ran.err
+    assert ran.exit_code == 2 and "error[APPROVAL]" in ran.err
+    assert not made.calls
+
+
+def test_install_asks_root_nothing_because_root_is_asked_for_no_password(run, machine, answers, monkeypatch) -> None:
+    """Root on Linux on a terminal was asked to agree to a password prompt that root never sees."""
+    monkeypatch.setattr(commands.machines, "installs_system_libraries", lambda: True)
+    monkeypatch.setattr(commands.machines.os, "geteuid", lambda: 0, raising=False)
+    made = machine(install=answers["install"])
+    ran = run("install", stdin="n\n", tty=True)
+    assert "Carry on?" not in ran.err, ran.err
+    assert ran.exit_code == 0
+    assert made.called("install")
+
+
 def test_doctor_reports_the_machine_and_fetches_nothing(run, machine, answers) -> None:
     made = machine(doctor=answers["doctor"])
     ran = run("doctor")

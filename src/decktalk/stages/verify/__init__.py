@@ -114,14 +114,25 @@ def _require_recording_logs(inputs: Inputs, kept: dict[int, float]) -> None:
     ]
     if not missing:
         return
-    named = ", ".join(str(section.number) for section in missing)
-    logs = ", ".join(inputs.relative(inputs.workspace.recording_log(section.key)).as_posix() for section in missing)
-    raise NotBuiltError(
+    named = _listed([str(section.number) for section in missing])
+    logs = _listed([inputs.relative(inputs.workspace.recording_log(section.key)).as_posix() for section in missing])
+    said = (
         f"the film plays section {named} as recorded, and {logs} is not there, so verify would repeat none of "
-        "its recording's findings and measure none of its motion.",
+        "its recording's findings and measure none of its motion."
+        if len(missing) == 1
+        else f"the film plays sections {named} as recorded, and {logs} are not there, so verify would repeat none of "
+        "their recordings' findings and measure none of their motion."
+    )
+    raise NotBuiltError(
+        said,
         hint=f"Keep {inputs.relative(inputs.workspace.recordings_dir).as_posix()}/ beside the film it was "
         f"recorded for. {Artifact.RECORDINGS.next_step}",
     )
+
+
+def _listed(names: list[str]) -> str:
+    """The names as a sentence lists them, with commas and a closing `and`, so a refusal reads as prose."""
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def _repeat_recorded(inputs: Inputs, run: Run, wanted: Callable[[int], bool]) -> None:

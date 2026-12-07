@@ -11,6 +11,7 @@ import logging
 import threading
 from collections.abc import Callable
 from contextlib import ExitStack
+from dataclasses import dataclass
 from typing import NoReturn
 
 import pytest
@@ -181,6 +182,36 @@ def test_a_second_section_that_failed_on_its_own_is_recorded_and_a_halted_one_is
     assert "section 2 would not load" in str(later[0].exc_info[1])
     # The line says the section failed beside the first one, with its own reason, not that it failed while
     # something was being raised.
+    assert later[0].getMessage() == "Section 2 failed too, for a reason of its own: section 2 would not load."
+
+
+def test_a_job_that_carries_its_section_is_named_by_that_number(caplog):
+    """A chunk of a recording is a record with fields, and the line a person reads names only its section."""
+
+    @dataclass(frozen=True)
+    class Chunk:
+        section: int
+        first: int
+
+    both_running = threading.Barrier(2)
+
+    def one(_browser: object, job: Chunk, halt: Halt) -> int:
+        both_running.wait(timeout=WAIT)
+        if job.section == 2:
+            assert halt.halted.wait(WAIT)
+        raise ToolError(f"section {job.section} would not load")
+
+    jobs = [Chunk(1, 0), Chunk(2, 372)]
+    with (
+        caplog.at_level("DEBUG", logger="decktalk"),
+        Pool(jobs, 2, launcher([]), one, Cancel()) as pool,
+        pytest.raises(ToolError, match="section 1"),
+    ):
+        pool.result(jobs[1])
+    later = [
+        record for record in caplog.records if record.name == "decktalk.stages.pool" and record.levelname == "WARNING"
+    ]
+    assert [data_of(record)["section"] for record in later] == [2]
     assert later[0].getMessage() == "Section 2 failed too, for a reason of its own: section 2 would not load."
 
 

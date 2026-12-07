@@ -279,3 +279,12 @@ def test_a_turn_is_measured_like_a_section() -> None:
     assert second.placeholder_seconds(cfg) == round(second.word_count / cfg.placeholder_words_per_minute * 60, 3)
     assert second.estimated_seconds(cfg) == round(second.word_count / cfg.words_per_minute * 60, 1)
     assert [word.word for word in second.estimated_words(3.0)][:2] == ["I", "wanted"]
+
+
+@pytest.mark.parametrize("direction", ["[a note for the reader]", "[pause 1.5]"])
+@pytest.mark.parametrize("line", ["### A sub heading", "- A list item", "1. A numbered item"])
+def test_a_marked_line_directly_after_a_direction_is_its_own_piece(direction: str, line: str) -> None:
+    """The mark is taken off the line without the paragraph break above it, so the direction stays a direction."""
+    section = parse_script(f"## 1. A\n\nOne.\n\n{direction}\n\n{line}\n\nTwo.")[0]
+    pause = 1.5 if "pause" in direction else BEAT
+    assert section.pieces == (Piece("One.", pause), Piece(line.split(" ", 1)[1]), Piece("Two."))

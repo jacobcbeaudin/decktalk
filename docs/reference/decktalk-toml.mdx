@@ -165,7 +165,7 @@ them or none fails the load.
 | `lead_seconds` | number | `[narration] lead_seconds` | Silence before the section's first word. Between 0 and 5, as `[narration] lead_seconds` is. |
 | `tail_seconds` | number | `[narration] tail_seconds` | Silence after the section's last word. Between 0 and 10, as `[narration] tail_seconds` is. |
 | `with_ambience` | boolean | `false` | Play the ambience bed under this section. |
-| `params` | table | none | Query parameters the page is opened with, written as `[section.params]`. Every key must be one of `scene`, `freeze`, `cues`, `words`, `turns`, `caption`, `t0`, `speed`, `hud`, `after` and `before`, which is the whole vocabulary a DeckTalk page reads. Loading the project accepts any key, and a command that opens the page or works out whether its recording is current refuses any other key by name, as `INPUT`: `check` with pages, `storyboard`, `status`, `record` and `build`. `narrate`, `cue` and `check --no-pages` never read it. Every value reaches the page as a string. |
+| `params` | table | none | Query parameters the page is opened with, written as `[section.params]`. Every key must be one of `scene`, `freeze`, `cues`, `words`, `turns`, `caption`, `t0`, `speed`, `hud`, `after` and `before`, which is the whole vocabulary a DeckTalk page reads. Every command that loads `decktalk.toml` refuses any other key by name, as `INPUT`, with the file and the line. Every value reaches the page as a string. |
 
 `lead_seconds` and `tail_seconds` are placed when the takes are joined and are never sent to the
 voice, so changing either voices nothing. The section starts where its silence starts, so
