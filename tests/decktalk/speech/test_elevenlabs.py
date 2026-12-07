@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from decktalk.errors import InputError, ProviderError
-from decktalk.results import BillingBasis
+from decktalk.results import BillingBasis, Word
 from decktalk.secret import Secret
 from decktalk.settings import ElevenLabsConfig
 from decktalk.settings.layers import load
@@ -328,6 +328,32 @@ def test_a_bracket_the_script_wrote_is_a_character_and_every_word_after_it_is_ke
     """Only a break tag is markup, so `x < 10` loses no word after the bracket."""
     words = words_from_alignment(*_columns('when x < 10 we <break time="1s" /> stop a > b'))
     assert [w.word for w in words] == ["when", "x", "<", "10", "we", "stop", "a", ">", "b"]
+
+
+def test_a_word_ends_on_its_last_letter_and_not_on_the_punctuation_after_it():
+    """The service gives the closing full stop the silence that runs to the end of the file."""
+    chars = list("Go on.")
+    starts = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
+    ends = [0.1, 0.2, 0.3, 0.4, 0.5, 1.2]
+    assert words_from_alignment(chars, starts, ends) == [
+        Word(word="Go", start=0.0, end=0.2),
+        Word(word="on", start=0.3, end=0.5),
+    ]
+
+
+def test_a_word_inside_brackets_and_a_number_end_on_their_last_letter_or_digit():
+    chars = list('"42)." (yes),')
+    starts = [round(0.1 * at, 1) for at in range(len(chars))]
+    ends = [round(0.1 * (at + 1), 1) for at in range(len(chars))]
+    assert words_from_alignment(chars, starts, ends) == [
+        Word(word="42", start=0.0, end=0.3),
+        Word(word="yes", start=0.7, end=1.1),
+    ]
+
+
+def test_a_token_with_no_letter_and_no_digit_keeps_its_last_character_end():
+    words = words_from_alignment(*_columns("a & b"))
+    assert words[1] == Word(word="&", start=0.2, end=0.3)
 
 
 def _columns(text: str) -> tuple[list[str], list[float], list[float]]:

@@ -74,8 +74,9 @@ class Words(Stored):
     def cut_at(self, sound_end: float) -> Self:
         """These words as a take cut at `sound_end` plays them, which is how the join plays every take.
 
-        A word whose end runs past the take's sound end ends there, because a provider or an aligner
-        can give its last word to the take's trailing silence, which never plays. A word that starts at
+        A word whose end runs past the take's sound end ends there, because an aligner, or a provider
+        that times a word to its closing punctuation, can give a take's last word to its trailing
+        silence, which never plays. A word that starts at
         or past the sound end is not heard at all, so it keeps its place in the order with no length, at
         the sound end. Every other word is as it was. The copy is a reading, which no writer puts on
         disk, so the record its voice sent is never rewritten.

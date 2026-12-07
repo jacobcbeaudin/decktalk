@@ -646,12 +646,14 @@ class Code(Enum):
     )
     TAKE_WORD_CUT = (
         "TAKE_WORD_CUT",
-        "A take's words place a word after the take's sound ends, or run one well past it, where the narration cuts "
-        "the take, so the word or its end is never heard. Only narrate raises it.",
-        "Lower `narration.sound_end_noise_dbfs` so the take's sound end is measured after its last word, then run "
-        "`decktalk narrate` again.",
+        "A take's words place a word after the take's sound ends, or run one more than 0.15 seconds past it, where "
+        "the narration cuts the take, so the word or its end may not be heard. Only narrate raises it.",
+        "Listen to the end of the take. If a word is cut, lower `narration.sound_end_noise_dbfs` so the take's sound "
+        "end is measured later and run `decktalk narrate` again, or run `decktalk narrate --turn N.T --spend` to buy "
+        "that turn again. If every word sounds whole, nothing needs to change.",
         RaisedBy.PYTHON,
         (Stage.NARRATE.value,),
+        Severity.WARNING,
     )
     TAKE_SILENT = (
         "TAKE_SILENT",

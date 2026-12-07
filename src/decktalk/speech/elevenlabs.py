@@ -85,6 +85,12 @@ def words_from_alignment(chars: list[str], starts: list[float], ends: list[float
 
     Only a break tag is skipped. Any other `<` is a character the script wrote, such as the one in
     `x < 10`, and skipping from it to a `>` that never comes would drop every word after it.
+
+    A word ends where its last letter or digit does. The service stretches the punctuation that
+    closes a reply over the silence that runs to the end of the file, and the punctuation inside one
+    over the pause after it, so a word timed to its last character would claim silence nobody speaks.
+    A token with no letter and no digit, such as `&`, has nothing else to end on and keeps its last
+    character's end.
     """
     words: list[Word] = []
     current: list[tuple[str, float, float]] = []
@@ -97,7 +103,8 @@ def words_from_alignment(chars: list[str], starts: list[float], ends: list[float
             return
         clean = "".join(c for c, _, _ in current).strip(PUNCT)
         if clean:
-            words.append(Word(word=clean, start=round(current[0][1], 3), end=round(current[-1][2], 3)))
+            sounded = [end for c, _, end in current if c.isalnum()] or [current[-1][2]]
+            words.append(Word(word=clean, start=round(current[0][1], 3), end=round(sounded[-1], 3)))
         current.clear()
 
     for ch, start, end in zip(chars, starts, ends, strict=False):

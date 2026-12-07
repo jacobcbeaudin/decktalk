@@ -189,11 +189,15 @@ def silent_takes(inputs: Inputs, index: Takes, made: Collection[TurnKey]) -> lis
     return found
 
 
-WORD_PAST_SOUND_SECONDS = 0.05
+WORD_PAST_SOUND_SECONDS = 0.15
 """Calibration: how far past its take's sound end a word may run before the cut is said to clip it.
 
-A provider and an aligner both round a word's end, and the last word of a take often ends a few
-hundredths of a second into its trailing silence, so a shorter overrun says nothing was lost.
+A word's last letter and the measured end of its sound are two readings of one moment, and they
+disagree by a little on every take. Across 92 voiced takes the last word ended from 0.45 s before
+its take's sound end to 0.13 s past it, with the 95th percentile at 0.09 s. What lies past the
+sound end is quieter than `[narration] sound_end_noise_dbfs` by definition, so an overrun that
+small is the quiet tail of the last sound. The allowance sits just above the largest of them, so a
+word reported here runs further past the cut than any of those takes did.
 """
 
 
@@ -202,12 +206,13 @@ def cut_words(inputs: Inputs, index: Takes) -> list[Finding]:
 
     The join cuts each take at its sound end. A word its provider or its aligner placed at or past
     it is never heard, and its words play it with no length at the sound end. A word that starts
-    before it and runs more than `WORD_PAST_SOUND_SECONDS` past it loses its end. Either says the
-    sound end was measured early, on speech quieter than `[narration] sound_end_noise_dbfs`. The
-    words are read as they were timed, before any reader cuts them at the sound end. A kept take is
-    judged like one this run made, because the cut is made on every join. Words DeckTalk estimated
-    are spread over the take's sound, so a take that plays them is never judged, and a take with no
-    sound at all is `silent_takes`' to judge.
+    before it and runs more than `WORD_PAST_SOUND_SECONDS` past it may lose its end. Either says the
+    sound end may have been measured early, on speech quieter than `[narration]
+    sound_end_noise_dbfs`, and only a listener can say whether the word sounds whole, so the finding
+    is a warning. The words are read as they were timed, before any reader cuts them at the sound
+    end. A kept take is judged like one this run made, because the cut is made on every join. Words
+    DeckTalk estimated are spread over the take's sound, so a take that plays them is never judged,
+    and a take with no sound at all is `silent_takes`' to judge.
     """
     several = Counter(row.section for row in index.sections)
     found: list[Finding] = []
@@ -229,12 +234,13 @@ def cut_words(inputs: Inputs, index: Takes) -> list[Finding]:
                         f"{'it is' if len(lost) == 1 else 'they are'} never heard")  # fmt: skip
         for word in clipped:
             said.append(f'runs "{word.word}" {word.end - end:.2f} s past its sound end at {end:g} s, where the '
-                        "narration cuts the take, so the end of the word is never heard")  # fmt: skip
+                        "narration cuts the take, so the end of the word may be cut off")  # fmt: skip
         found.append(
             judge(
                 Code.TAKE_WORD_CUT,
-                f"{take} {', and '.join(said)}. Lower [narration] sound_end_noise_dbfs, then run decktalk narrate "
-                f"--section {number}.",
+                f"{take} {', and '.join(said)}. Listen to the end of the take. If a word is cut, lower [narration] "
+                f"sound_end_noise_dbfs and run decktalk narrate --section {number}, or run decktalk narrate --turn "
+                f"{number}.{row.turn} --spend to buy the turn again.",
                 Location(where=f"section {number}", file=inputs.relative(inputs.script_path), section=number),
                 stage=Stage.NARRATE,
             )

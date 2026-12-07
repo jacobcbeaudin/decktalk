@@ -774,18 +774,28 @@ and the takes on disk play again.
 
 ## A take that plays silence or cuts a word
 
-These three come from `narrate`, on the run that makes the take, and each names the turn.
+These three come from `narrate`, and each names the turn.
 
 | Code | Severity | The change that clears it |
 |---|---|---|
 | [TAKE_SILENT](/reference/findings#TAKE_SILENT) | error | Run `decktalk narrate --turn N.T --spend` to buy that turn again, or lower `narration.sound_end_noise_dbfs` if the take holds quiet speech. |
-| [TAKE_WORD_CUT](/reference/findings#TAKE_WORD_CUT) | error | Lower `narration.sound_end_noise_dbfs` so the take's sound end is measured after its last word, then run `decktalk narrate` again. |
+| [TAKE_WORD_CUT](/reference/findings#TAKE_WORD_CUT) | warning | Listen to the end of the take. If a word is cut, lower `narration.sound_end_noise_dbfs` and run `decktalk narrate` again, or run `decktalk narrate --turn N.T --spend` to buy that turn again. |
 | [TAKE_UNALIGNED](/reference/findings#TAKE_UNALIGNED) | warning | Start the aligner the voice uses, then run `decktalk narrate` again. |
 
 A take is cut at its sound end, the point after which it stays under
 `narration.sound_end_noise_dbfs` for at least `narration.sound_end_min_run_seconds`. A take with
-no sound above that level plays its turn as silence, and a word placed after it is never heard. A
-take whose voice sent no word times is timed by the aligner, and one no aligner timed plays
+no sound above that level plays its turn as silence, and a word placed after it is never heard.
+
+`TAKE_WORD_CUT` compares two measurements, the time the voice gave a word and the point where the
+take's sound was measured to end, and it warns when a word runs more than 0.15 seconds past that
+point. It is a warning because only a listener can say whether the word sounds whole, so a build
+that raises it still passes. Play the take and listen to its last word. If the word is cut,
+lowering `narration.sound_end_noise_dbfs` moves the cut later for nothing, and `decktalk narrate`
+measures every kept take again. A take voiced by an older DeckTalk keeps the word times it was sent,
+which run to the end of the file, so it can raise the warning on a word that sounds whole, and
+buying that turn again clears it.
+
+A take whose voice sent no word times is timed by the aligner, and one no aligner timed plays
 estimated words. [Voice one turn again](/guides/rebuild-one-section#voice-one-turn-again) buys a
 single turn.
 
