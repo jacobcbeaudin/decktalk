@@ -444,11 +444,13 @@ class Events:
                     subscription.listener(event)
                 except Exception as failure:  # noqa: BLE001  (a renderer must never stop a run)
                     failures.append(f"A subscriber raised {type(failure).__name__} on a {event.event} line.")
+            # The failures are reported while the delivery is still marked, so a subscriber that
+            # raises on the failure line too is not reported again without end.
+            if outermost:
+                for message in failures:
+                    self.emit(event.run, RunLog, level=Level.ERROR, message=message)
         finally:
             DELIVERING.reset(token)
-        if outermost:
-            for message in failures:
-                self.emit(event.run, RunLog, level=Level.ERROR, message=message)
 
 
 DROPPED_PAST_THE_BOUND = (StageProgress, ToolFetch, RunLog)

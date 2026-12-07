@@ -132,7 +132,20 @@ def test_a_file_saved_during_the_first_build_is_rebuilt(monkeypatch, tmp_path) -
     project.root = tmp_path
     watch.loop(session(), project.project())
     assert _builds(project) == 2
-    assert project.calls[-2][2]["only"] == (2,)
+    assert [keywords["only"] for name, _, keywords in project.calls if name == "build"] == [None, (2,)]
+
+
+def test_a_save_s_stale_takes_are_read_before_its_rebuild(monkeypatch, tmp_path) -> None:
+    """The rebuild's unpaid narrate indexes a placeholder over a stale take, so reading afterwards finds none."""
+    page = tmp_path / "slides.html"
+    page.write_text("one", encoding="utf-8")
+    os.utime(page, (1, 1))
+    _two_pauses(monkeypatch)
+    project = Saving([lambda: os.utime(page, (2, 2))], serve=Origin(), status=_status(), sections_touching=(2,))
+    project.root = tmp_path
+    watch.loop(session(), project.project())
+    after_the_save = [name for name, _, _ in project.calls if name in ("status", "build")][1:]
+    assert after_the_save == ["status", "build"]
 
 
 def test_a_file_deleted_after_a_build_is_rebuilt(monkeypatch, tmp_path) -> None:

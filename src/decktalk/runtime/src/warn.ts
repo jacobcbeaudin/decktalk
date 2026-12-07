@@ -43,9 +43,14 @@ export function warn(code: Code, slide: string | null = null, cue: string | null
   console.warn(`${CONSOLE_PREFIX}: ${row.message}`);
 }
 
-/** Whether two rows say the same thing about the same place, which is what makes one of them a repeat. */
+/**
+ * Whether two rows say the same thing about the same place, which is what makes one of them a repeat.
+ *
+ * The sentence is compared because it carries the value, so two elements of one slide that each
+ * write a different wrong value under one attribute are two rows, and an author sees both at once.
+ */
 function same(a: PageWarning, b: PageWarning): boolean {
-  return a.code === b.code && a.slide === b.slide && a.cue === b.cue && a.attr === b.attr;
+  return a.code === b.code && a.slide === b.slide && a.cue === b.cue && a.attr === b.attr && a.message === b.message;
 }
 
 /** Every distinct warning the page reported, which is the list the probe's report answers with. */

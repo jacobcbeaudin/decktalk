@@ -340,7 +340,11 @@ class Pool[J: Hashable, W, R]:
 
 
 def _unraised(job: object, failure: BaseException, said: str) -> None:
-    """Record a section's failure that the caller is not given, with its traceback, naming its turn when it has one."""
+    """Record a section's failure that the caller is not given, with its traceback, naming its turn when it has one.
+
+    A job that carries its section, as a chunk of a recording does, is named by that number, because
+    the line is read by a person and the job's own fields mean nothing to them.
+    """
     if isinstance(job, TurnKey):
         log.warning(
             "Section %d, turn %d %s.",
@@ -351,7 +355,8 @@ def _unraised(job: object, failure: BaseException, said: str) -> None:
             extra={"data": {"section": job.section, "turn": job.turn}},
         )
         return
-    log.warning("Section %s %s.", job, said, exc_info=failure, extra={"data": {"section": job}})
+    section = getattr(job, "section", job)
+    log.warning("Section %s %s.", section, said, exc_info=failure, extra={"data": {"section": section}})
 
 
 __all__ = ["CALLER_FAILED", "FAILED", "INTERRUPTED", "Halt", "Pool", "Why", "nothing_to_open"]

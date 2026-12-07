@@ -134,7 +134,7 @@ the file. One key sets the kind of section.
 | `lead_seconds` | number | `[narration] lead_seconds` | Silence before the section's first word. Between 0 and 5. |
 | `tail_seconds` | number | `[narration] tail_seconds` | Silence after the section's last word. Between 0 and 10. |
 | `with_ambience` | boolean | `false` | Play the ambience bed under this section. |
-| `params` | table | none | Query parameters the page is opened with, written as `[section.params]`. Every key must be one of [the query keys](/reference/runtime#the-query-keys). Every value reaches the page as a string. |
+| `params` | table | none | Query parameters the page is opened with, written as `[section.params]`. Every key must be one of [the query keys](/reference/runtime#the-query-keys). Any other key is refused when `decktalk.toml` loads, as `INPUT`, with the file and the line. Every value reaches the page as a string. |
 
 The load accepts any `params` key. A command that opens the page, or checks whether its recording
 is current, refuses an unknown key with an `INPUT` error. Those commands are `check` with pages,

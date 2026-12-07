@@ -111,7 +111,7 @@ A machine with no admin rights, an index mirror or an intercepting proxy can sti
 | What the machine blocks | What to set |
 |---|---|
 | The package index | Point uv, pipx or pip at your PyPI mirror, the way you already do. |
-| The Chromium download host | `[tools] chromium`, set to a Chrome or Chromium the machine already has. DeckTalk does not pass `PLAYWRIGHT_DOWNLOAD_HOST` to the installer. |
+| The Chromium download host | `PLAYWRIGHT_DOWNLOAD_HOST` points the download at a mirror. `[tools] chromium` skips it by naming a Chrome or Chromium the machine already has. |
 | The ffmpeg download | `[tools] ffmpeg` and `[tools] ffprobe`, set to the two executables of one build. DeckTalk then downloads no ffmpeg. |
 | A write to the per-user cache | `[tools] cache_dir`, which moves Chromium and ffmpeg together. |
 

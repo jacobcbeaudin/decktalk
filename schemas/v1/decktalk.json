@@ -951,7 +951,7 @@
           "x-scope": "project",
           "x-nature": "taste",
           "x-source": "chosen",
-          "x-hazard": "An mp3 frame smears a transient across about 26 milliseconds and the encode adds its own, so a limit under 80 milliseconds reports a failure that no edit to the film can clear.",
+          "x-hazard": "An mp3 frame smears a transient across about 24 milliseconds and the encode adds its own, so a limit under 80 milliseconds reports a failure that no edit to the film can clear.",
           "x-see-also": [
             "verify.cue_offset_max_ms"
           ],
@@ -2029,7 +2029,7 @@
           "maximum": 1,
           "x-range": "must be above 0 and must be at most 1",
           "x-unit": "seconds",
-          "x-hazard": "ffmpeg reads a fade of no length as its own default, which is about a second, so the shortest fade is one above zero. Write `dips = []` for straight cuts. A dip longer than `verify.after_dip_seconds` is still dark on the frame the start check reads.",
+          "x-hazard": "ffmpeg reads a fade of no length as its own default, which is about a second, so the shortest fade is one above zero. Write `dips = []` for straight cuts. Where a section fades in from the cut, which a clip section does and every other section does when `page_fades_in` is false, a dip longer than `verify.after_dip_seconds` is still dark on the frame the start check reads.",
           "x-see-also": [
             "verify.after_dip_seconds"
           ]

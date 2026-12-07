@@ -200,9 +200,11 @@ def _read(text: str) -> tuple[float | None, tuple[Piece, ...], float | None]:
     text = re.sub(r"`([^`]*)`", r"\1", text)
     text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
     text = re.sub(r"(?<!\w)[*_]([^*_]+)[*_](?!\w)", r"\1", text)
-    text = re.sub(r"^\s{0,3}#{1,6}\s+", "", text, flags=re.M)
-    text = re.sub(r"^\s*[-*+]\s+", "", text, flags=re.M)
-    text = re.sub(r"^\s*\d+\.\s+", "", text, flags=re.M)
+    # The indent before a mark is spaces and tabs alone, because a pattern that could begin on the
+    # blank line above would take the paragraph break with it and join the line to what precedes it.
+    text = re.sub(r"^[ \t]{0,3}#{1,6}\s+", "", text, flags=re.M)
+    text = re.sub(r"^[ \t]*[-*+]\s+", "", text, flags=re.M)
+    text = re.sub(r"^[ \t]*\d+\.\s+", "", text, flags=re.M)
     paragraphs = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text)]
     pieces: list[Piece] = []
     head: float | None = None

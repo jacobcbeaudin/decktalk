@@ -191,6 +191,21 @@ def test_a_subscriber_that_raises_becomes_a_log_line_and_never_stops_the_run() -
     assert seen[1].level is Level.ERROR
 
 
+def test_a_subscriber_that_raises_on_every_line_is_reported_once_for_each_line() -> None:
+    """The failure line is itself delivered, so a subscriber that fails on it must not be reported again."""
+    stream = Events()
+    seen: list[Event] = []
+
+    def angry(_event: Event) -> None:
+        raise RuntimeError("no")
+
+    stream.subscribe(angry)
+    stream.subscribe(seen.append)
+    stream.emit("r1", StageStart, stage=Stage.NARRATE, index=1, count=6)
+    stream.emit("r1", StageStart, stage=Stage.CUE, index=2, count=6)
+    assert [event.event for event in seen] == ["stage.start", "run.log", "stage.start", "run.log"]
+
+
 RUNS_IN_A_LONG_LIFE = 1000
 """How many runs a long-lived service opens on one machine in this test, which is enough to see a leak."""
 

@@ -145,6 +145,15 @@ def test_the_skills_land_in_one_folder_with_the_second_harness_beside_it(tmp_pat
     assert written[-1] == tmp_path / template.LINK_DIR
 
 
+def test_the_skills_are_given_back_as_every_file_written_and_then_the_link(tmp_path: Path) -> None:
+    """The count `init` prints is the length of this list, so a folder in it would stand for all its files."""
+    *files, last = template.write_skills(tmp_path)
+    assert last == tmp_path / template.LINK_DIR
+    assert all(path.is_file() and not path.is_symlink() for path in files)
+    under = tmp_path / template.SKILLS_DIR
+    assert sorted(files) == sorted(path for path in under.rglob("*") if path.is_file())
+
+
 def test_writing_the_skills_again_replaces_them_rather_than_merging(tmp_path: Path) -> None:
     """The packaged skills are the only source there is, so a copy is replaced whole."""
     template.write_skills(tmp_path)

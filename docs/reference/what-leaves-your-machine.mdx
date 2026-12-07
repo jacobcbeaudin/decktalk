@@ -68,7 +68,7 @@ a build that does not spend needs no network at all, unless a page loads somethi
 | evermeet.cx | ffmpeg and ffprobe on an Intel Mac | the first command that encodes, or `decktalk install` | A download request for two pinned archives, and nothing else. |
 | ffmpeg.martin-riedl.de | ffmpeg and ffprobe on an Apple silicon Mac | the first command that encodes, or `decktalk install` | A download request for two pinned archives, and nothing else. |
 
-**`cdn.playwright.dev`.** This is Playwright's own download host. `[tools] chromium` skips the download by recording with a browser the machine already has. DeckTalk does not pass `PLAYWRIGHT_DOWNLOAD_HOST` to the installer.
+**`cdn.playwright.dev`.** This is Playwright's own download host. `PLAYWRIGHT_DOWNLOAD_HOST` points it at a mirror, and `[tools] chromium` skips the download by recording with a browser the machine already has.
 
 **`github.com`.** GitHub answers a release download with a redirect to its asset host, so a proxy rule needs both. The archive is checked against a pinned SHA-256 digest and discarded when the digest does not match.
 

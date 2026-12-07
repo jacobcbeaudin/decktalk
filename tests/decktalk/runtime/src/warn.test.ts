@@ -50,6 +50,16 @@ test("the same thing about the same place is reported once", () => {
   assert.equal(warnings().length, 1);
 });
 
+test("two values under one attribute in one place are two rows", () => {
+  warn("PAGE_MOMENT_UNKNOWN", "1", null, { attr: "data-in", value: "zzz" });
+  warn("PAGE_MOMENT_UNKNOWN", "1", null, { attr: "data-in", value: "yyy" });
+  warn("PAGE_MOMENT_UNKNOWN", "1", null, { attr: "data-in", value: "yyy" });
+  assert.deepEqual(
+    warnings().map((row) => row.message.split(" ")[0]),
+    ["data-in=zzz", "data-in=yyy"],
+  );
+});
+
 test("the same code about two places is two rows", () => {
   warn("PAGE_SLIDE_UNUSED", "1.2");
   warn("PAGE_SLIDE_UNUSED", "1.3");

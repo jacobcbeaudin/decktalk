@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from playwright.sync_api import Error as PlaywrightError
 
 from decktalk.errors import ToolError
 from decktalk.media import browser
@@ -129,6 +130,36 @@ def test_a_driver_started_where_the_host_named_no_directory_leaves_none_named(
     with chromium_fetch.driver(tmp_path / "browsers"):
         assert BROWSERS_VARIABLE not in os.environ
     assert chromium.looked_in == [str(tmp_path / "browsers")]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        PlaywrightError(
+            "It looks like you are using Playwright Sync API inside the asyncio loop.\nPlease use the Async API."
+        ),
+        Exception("Connection closed while reading from the driver"),
+    ],
+)
+def test_a_driver_that_does_not_start_is_a_tool_refusal_that_names_both_causes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, failure: Exception
+) -> None:
+    """Playwright's own error for a thread with a running loop, and the plain exception of a driver
+    whose node cannot run, both reached the caller as they were, which the command line printed as
+    a bug in DeckTalk."""
+    monkeypatch.setenv(BROWSERS_VARIABLE, "/the/hosts/own")
+
+    def refuse() -> None:
+        raise failure
+
+    monkeypatch.setattr("playwright.sync_api.sync_playwright", refuse)
+    with pytest.raises(ToolError) as caught, chromium_fetch.driver(tmp_path / "browsers"):
+        pass
+    assert str(failure).splitlines()[0] in str(caught.value)
+    assert "Please use the Async API" not in str(caught.value)
+    hint = caught.value.hint or ""
+    assert "worker thread" in hint and "playwright package" in hint
+    assert os.environ[BROWSERS_VARIABLE] == "/the/hosts/own"
 
 
 def test_a_missing_chromium_is_fetched_rather_than_refused(monkeypatch, on_disk) -> None:
@@ -350,6 +381,48 @@ def test_only_a_caller_that_asks_for_them_reaches_the_system_libraries(monkeypat
     chromium_fetch.fetch_chromium(env={})
     assert chromium_fetch.WITH_DEPS in commands[0], commands[0]
     assert commands[1][1:] == list(chromium_fetch.INSTALL_ARGS), commands[1]
+
+
+def test_a_fetch_that_asked_for_the_libraries_and_failed_names_the_password_before_the_network(
+    monkeypatch, on_disk
+) -> None:
+    """sudo refusing a password fails the installer before it downloads anything, and the hint sent
+    the reader to the network. A fetch that never asks for the libraries still names the network alone."""
+    fake_fetch(monkeypatch, on_disk, code=1, said=b"sudo: a password is required\nFailed to install browsers\n")
+    monkeypatch.setattr(chromium_fetch, "_is_root", lambda: False)
+    with pytest.raises(ToolError) as asked:
+        chromium_fetch.fetch_chromium(env={}, with_deps=True)
+    assert "sudo: a password is required" in str(asked.value)
+    hint = asked.value.hint or ""
+    assert "as root" in hint and "password" in hint, hint
+    with pytest.raises(ToolError) as plain:
+        chromium_fetch.fetch_chromium(env={})
+    assert plain.value.hint == "Check the network, then run `decktalk install`."
+
+
+def test_root_is_asked_for_no_password_so_its_failed_fetch_names_the_network(monkeypatch, on_disk) -> None:
+    """Root's fetch from a mirror that refused was told to run as root."""
+    fake_fetch(monkeypatch, on_disk, code=1, said=b"Error: Download failure, code=1\n")
+    monkeypatch.setattr(chromium_fetch, "_is_root", lambda: True)
+    with pytest.raises(ToolError) as refused:
+        chromium_fetch.fetch_chromium(env={}, with_deps=True)
+    assert refused.value.hint == "Check the network, then run `decktalk install`."
+
+
+def test_a_fetch_that_may_ask_for_a_password_announces_nothing_until_a_download_starts(monkeypatch, on_disk) -> None:
+    """The installer's first act with the libraries is the sudo prompt, and a progress line opened
+    before it was redrawn over the prompt. Each part is announced when the installer names it."""
+    heard: list[tuple[str, int, int | None]] = []
+    installer = FakeInstaller(installs=on_disk, said=playwright_said(("Chrome for Testing 153.0", "chromium", 2.0)))
+
+    def start(cmd: list[str], **kwargs: Any) -> FakeProcess:
+        assert not heard, f"a progress line was open when the installer started: {heard}"
+        return installer(cmd, **kwargs)
+
+    monkeypatch.setattr(chromium_fetch.subprocess, "Popen", start)
+    with announcing(lambda tool, done_bytes, total_bytes: heard.append((tool, done_bytes, total_bytes))):
+        chromium_fetch.fetch_chromium(env={}, with_deps=True)
+    assert heard[0] == ("chromium", 0, None) and heard[-1] == ("chromium", 2 * MIB, 2 * MIB), heard
 
 
 def test_every_command_that_needs_a_browser_goes_through_the_one_function() -> None:

@@ -196,6 +196,38 @@ def test_the_line_of_a_refused_section_is_the_line_in_that_section() -> None:
     assert refused.value.location is not None and refused.value.location.line == 9
 
 
+UNREAD_PARAMS = [
+    ('\n[section.params]\nbogus = "1"\n', 20),
+    ('params = { bogus = "1" }\n', 18),
+    ('params.bogus = "1"\n', 18),
+]
+"""The three ways a project writes a section's params, each on the last section of the minimal project."""
+
+
+@pytest.mark.parametrize(("written", "line"), UNREAD_PARAMS, ids=["table", "inline", "dotted"])
+def test_a_param_no_page_reads_is_refused_where_the_project_file_is_read(tmp_path, written: str, line: int) -> None:
+    """A check that passed it would let a narration be bought before the first page address refused the project."""
+    with pytest.raises(InputError) as refused:
+        Inputs.load(write_project(tmp_path, MINIMAL_TOML + written), environ={})
+    error = refused.value
+    assert "'params' names bogus, which no DeckTalk page reads." in str(error), str(error)
+    assert error.location is not None
+    assert error.location.file == Path("decktalk.toml") and error.location.line == line, error.location
+
+
+def test_a_param_a_page_reads_is_kept(tmp_path) -> None:
+    inputs = Inputs.load(write_project(tmp_path, MINIMAL_TOML + '\n[section.params]\nhud = "1"\n'), environ={})
+    section = inputs.document.section(2)
+    assert isinstance(section, PageSection)
+    assert dict(section.params) == {"hud": "1"}
+
+
+def test_the_dip_hazard_says_which_sections_a_long_dip_leaves_dark() -> None:
+    """A page section fades in from the cut only when `page_fades_in` is false, so the warning names that case."""
+    hazard = next(key.hazard for key in content_keys() if key.id == "transition.dip_seconds")
+    assert hazard is not None and "when `page_fades_in` is false" in hazard
+
+
 def test_every_bounded_content_default_sits_inside_its_own_range() -> None:
     """A default outside its range would be refused the moment a project wrote it back."""
     keys = content_keys()

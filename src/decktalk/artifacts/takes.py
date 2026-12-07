@@ -126,7 +126,7 @@ class TakeInputs(_Digested):
     voice: str = Field(description="The provider's id for the voice, which is a published name and not a secret.")
     model: str = Field(description="The provider's model id, which changes how the same words are read.")
     output_format: str = Field(description="The audio format asked for, such as mp3_44100_128.")
-    settings: str = Field(description="The provider's voice settings as compact JSON with its keys sorted.")
+    settings: str = Field(description="The provider's voice settings as JSON on one line with its keys sorted.")
     text: str = Field(description="The exact text sent to the voice, with its pause tags.")
 
     @model_validator(mode="after")

@@ -115,7 +115,7 @@ def install(ctx: Context) -> InstallResult:
     was already there and fetches nothing.
     """
     session = sessions.of(ctx)
-    if machines.installs_system_libraries() and session.asks and not session.confirm(_SUDO_QUESTION, default=True):
+    if machines.asks_for_password() and session.asks and not session.confirm(_SUDO_QUESTION, default=True):
         raise ApprovalRequired(
             "installing Chromium's system libraries needs a password that was not given.",
             hint="Run decktalk install again when you can give one, or install the libraries yourself.",
