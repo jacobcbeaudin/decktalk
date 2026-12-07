@@ -405,6 +405,18 @@ def test_check_says_which_voice_reads_how_many_turns_on_which_bill(tmp_path: Pat
     assert "The voice guest reads 1 turn of 30 characters on dtsp, which bills nothing." in said
 
 
+def test_check_prints_no_rate_for_a_voice_whose_rate_nobody_stated(tmp_path: Path) -> None:
+    """The default rate is zero, and a line pricing the voice at $0.00 would contradict the price after it."""
+    inputs = a_project(tmp_path, toml=TOML + '\n[voices.narrator]\nid = "n"\n', cues=CUES)
+    run = a_run(tmp_path)
+    said = notes(run)
+    result = check(inputs, run, pages=False)
+    (reads,) = [line for line in said if line.startswith("The voice narrator reads")]
+    assert reads.endswith("on elevenlabs, at a rate elevenlabs.dollars_per_1000_characters does not state.")
+    assert "$0.00" not in reads
+    assert "DeckTalk cannot price it" in result.cost.sentence
+
+
 def test_every_program_the_project_names_is_listed_before_anything_runs(tmp_path: Path) -> None:
     """A reviewer reads what a project would start before a build starts it, whether or not it was recorded."""
     drawn = 'page = "deck/index.html"\nscene = "2"\n'
